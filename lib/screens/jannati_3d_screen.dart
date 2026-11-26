@@ -259,14 +259,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// مستقل، فنحتفظ بها هنا لنعرف متى صار الإصبعان معًا ونقيس حركتهما.
   final Map<int, Offset> _scenePointers = <int, Offset>{};
   Offset? _twoFingerMid;
-  Offset _twoFingerAccum = Offset.zero;
-  int _twoFingerMode = _kTwoFingerUndecided;
+  double? _twoFingerPrevDist;
   bool _twoFingerTouched = false;
-
-  /// إيماءة الإصبعين: يمين/شمال = دوران، أعلى/أسفل = تقريب وإبعاد.
-  static const int _kTwoFingerUndecided = 0;
-  static const int _kTwoFingerRotate = 1;
-  static const int _kTwoFingerZoom = 2;
 
   /// الموديل المفحوص حاليًا (لمسة على شجرة تفتح بطاقته الزجاجية).
   RewardType? _inspectedType;
@@ -3575,56 +3569,68 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     return (points[0] + points[1]) / 2;
   }
 
+  double? _twoFingerDistance() {
+    if (_scenePointers.length < 2) return null;
+    final points = _scenePointers.values.take(2).toList(growable: false);
+    return (points[0] - points[1]).distance;
+  }
+
   void _beginTwoFinger() {
     _twoFingerTouched = true;
     _twoFingerMid = _twoFingerMidpoint();
-    _twoFingerAccum = Offset.zero;
-    _twoFingerMode = _kTwoFingerUndecided;
+    _twoFingerPrevDist = _twoFingerDistance();
   }
 
   void _endTwoFinger() {
     _twoFingerMid = null;
-    _twoFingerAccum = Offset.zero;
-    _twoFingerMode = _kTwoFingerUndecided;
+    _twoFingerPrevDist = null;
   }
 
-  /// إصبعان: يمين/شمال يدوّر، أعلى/أسفل يقرّب ويبعد.
-  ///
-  /// `OrbitControls` لا يعرف هذا التمييز: `DOLLY_ROTATE` يدوّر بأي اتجاه،
-  /// ويقرّب فقط عند تغيّر المسافة بين الإصبعين. لذلك عُطّل `TWO` في `initPage`
-  /// وتولّينا الإيماءة هنا. الاتجاه يُقفل بعد أول ١٢ بكسل حتى لا تهتز الكاميرا
-  /// بين الدوران والتقريب في السحبة المائلة.
+  /// تحكم قياسي انسيابي كألعاب الهاتف الطبيعية:
+  /// - إصبع واحد: سحب وتحرك مباشر في جميع الاتجاهات (Pan).
+  /// - إصبعان يمين/شمال: دوران سلس للكاميرا بزاوية ٣٦٠ درجة حول الجزيرة.
+  /// - إصبعان فوق/تحت أو قرص (Pinch): تقريب وإبعاد الكاميرا بسلاسة بدون قفل محور.
   void _moveTwoFinger() {
     final mid = _twoFingerMidpoint();
+    final dist = _twoFingerDistance();
     if (mid == null) return;
-    final last = _twoFingerMid;
+
+    final lastMid = _twoFingerMid;
+    final lastDist = _twoFingerPrevDist;
     _twoFingerMid = mid;
-    if (last == null) return;
-    final delta = mid - last;
+    _twoFingerPrevDist = dist;
 
-    if (_twoFingerMode == _kTwoFingerUndecided) {
-      _twoFingerAccum += delta;
-      if (_twoFingerAccum.distance < 12) return;
-      _twoFingerMode = _twoFingerAccum.dx.abs() >= _twoFingerAccum.dy.abs()
-          ? _kTwoFingerRotate
-          : _kTwoFingerZoom;
+    final viewportHeight = _controls.domElement.clientHeight;
+    final vh = viewportHeight > 0 ? viewportHeight : 800;
+
+    // 1. الدوران الأفقي بحركة الإصبعين يميناً ويساراً (Orbit Rotation)
+    if (lastMid != null) {
+      final delta = mid - lastMid;
+      if (delta.dx.abs() > 0.5) {
+        _controls.rotateLeft(2 * pi * delta.dx / vh * _controls.rotateSpeed);
+      }
+
+      // 2. التقريب والإبعاد بالحركة الرأسية للأصابع (سحب لأعلى يقرّب، ولأسفل يبعد)
+      if (delta.dy.abs() > 1.0) {
+        final step = pow(0.96, -delta.dy / 14).toDouble();
+        if (step < 1.0) {
+          _controls.dollyIn(step);
+        } else {
+          _controls.dollyOut(1.0 / step);
+        }
+      }
     }
 
-    if (_twoFingerMode == _kTwoFingerRotate) {
-      final viewportHeight = _controls.domElement.clientHeight;
-      if (viewportHeight <= 0) return;
-      _controls.rotateLeft(
-        2 * pi * delta.dx / viewportHeight * _controls.rotateSpeed,
-      );
-      return;
-    }
-
-    // سحب لأعلى (dy سالب) يقرّب، ولأسفل يبعد. ١٨ بكسل ≈ خطوة عجلة واحدة.
-    final step = pow(0.95, -delta.dy / 18).toDouble();
-    if (step < 1) {
-      _controls.dollyIn(step);
-    } else {
-      _controls.dollyOut(1 / step);
+    // 3. التقريب والإبعاد بمسافة القرص (Pinch Zoom) لمزيد من الطبيعية كأي لعبة موبايل
+    if (dist != null && lastDist != null && lastDist > 0) {
+      final pinchRatio = dist / lastDist;
+      if ((pinchRatio - 1.0).abs() > 0.008) {
+        if (pinchRatio > 1.0) {
+          _controls.dollyIn(1.0 / pinchRatio);
+        } else {
+          _controls.dollyOut(1.0 / pinchRatio);
+        }
+      }
     }
   }
 
@@ -5206,14 +5212,14 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
     _controls = three_jsm.OrbitControls(_camera, _globalKey);
     _controls.enableDamping = true;
-    _controls.dampingFactor = 0.06;
+    _controls.dampingFactor = 0.08;
     _controls.minDistance = 18;
     _controls.maxDistance = 340;
     // ٨٥° تقريبًا: تسمح بالنزول إلى مستوى الأرض تقريبًا بدل التوقف عند ٧٢°.
     _controls.maxPolarAngle = 1.483;
-    _controls.panSpeed = 1.0;
+    _controls.panSpeed = 1.25;
     _controls.screenSpacePanning = true;
-    _controls.rotateSpeed = 0.7;
+    _controls.rotateSpeed = 0.85;
     // السحب الأساسي (فأرة يسار / إصبع واحد) = تحريك، لا دوران حول نقطة ثابتة.
     // التدوير يبقى على الفأرة اليمنى، وإيماءة الإصبعين تُعالج في
     // `_moveTwoFinger`: يمين/شمال دوران، أعلى/أسفل تقريب وإبعاد. لذلك لا نُعطي
