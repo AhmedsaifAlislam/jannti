@@ -7,8 +7,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.util.SizeF
 import android.widget.RemoteViews
 import com.example.jannti.R
 
@@ -72,14 +74,15 @@ class JannatiWidgetProvider : AppWidgetProvider() {
 
         fun updateAllWidgets(context: Context) {
             val appWidgetManager = AppWidgetManager.getInstance(context)
-            // 1. Update 3x2 Full Interactive Garden Widgets
+
+            // 1. Update Full / Responsive Interactive Garden Widgets
             val counterComponent = ComponentName(context, JannatiWidgetProvider::class.java)
             val counterIds = appWidgetManager.getAppWidgetIds(counterComponent)
             if (counterIds.isNotEmpty()) {
                 JannatiWidgetProvider().onUpdate(context, appWidgetManager, counterIds)
             }
 
-            // 2. Update 1x1 Mini Tasbeeh Widgets
+            // 2. Update Mini Tasbeeh Widgets
             val miniComponent = ComponentName(context, JannatiMiniWidgetProvider::class.java)
             val miniIds = appWidgetManager.getAppWidgetIds(miniComponent)
             if (miniIds.isNotEmpty()) {
@@ -107,6 +110,128 @@ class JannatiWidgetProvider : AppWidgetProvider() {
                 }
             }
         }
+
+        fun getIncrementPendingIntent(context: Context): PendingIntent {
+            val intent = Intent(context, JannatiWidgetProvider::class.java).apply {
+                action = ACTION_INCREMENT
+            }
+            return PendingIntent.getBroadcast(
+                context, 201, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        fun getCyclePendingIntent(context: Context): PendingIntent {
+            val intent = Intent(context, JannatiWidgetProvider::class.java).apply {
+                action = ACTION_CYCLE_DHIKR
+            }
+            return PendingIntent.getBroadcast(
+                context, 202, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        fun getOpenAppIntent(context: Context): PendingIntent {
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra("route", "/counter")
+            }
+            return PendingIntent.getActivity(
+                context, 301, launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        // 1x1 Mini Layout builder
+        fun build1x1Views(context: Context, dhikr: WidgetDhikrItem, count: Int): RemoteViews {
+            return RemoteViews(context.packageName, R.layout.widget_1x1_layout).apply {
+                setImageViewResource(R.id.img_reward_model_1x1, dhikr.iconRes)
+                setTextViewText(R.id.txt_counter_1x1, toArabicDigits(count))
+                setOnClickPendingIntent(R.id.btn_increment_1x1, getIncrementPendingIntent(context))
+                setOnClickPendingIntent(R.id.img_reward_model_1x1, getOpenAppIntent(context))
+                setOnClickPendingIntent(R.id.widget_1x1_root, getOpenAppIntent(context))
+            }
+        }
+
+        // 2x1 Horizontal Layout builder
+        fun build2x1Views(context: Context, dhikr: WidgetDhikrItem, count: Int): RemoteViews {
+            return RemoteViews(context.packageName, R.layout.widget_2x1_layout).apply {
+                setImageViewResource(R.id.img_reward_model_2x1, dhikr.iconRes)
+                setTextViewText(R.id.txt_dhikr_title_2x1, dhikr.text)
+                setTextViewText(R.id.txt_counter_number_2x1, toArabicDigits(count))
+                setOnClickPendingIntent(R.id.btn_increment_2x1, getIncrementPendingIntent(context))
+                setOnClickPendingIntent(R.id.img_reward_model_2x1, getOpenAppIntent(context))
+                setOnClickPendingIntent(R.id.widget_2x1_root, getOpenAppIntent(context))
+            }
+        }
+
+        // 1x2 Vertical Layout builder
+        fun build1x2Views(context: Context, dhikr: WidgetDhikrItem, count: Int): RemoteViews {
+            return RemoteViews(context.packageName, R.layout.widget_1x2_layout).apply {
+                setImageViewResource(R.id.img_reward_model_1x2, dhikr.iconRes)
+                setTextViewText(R.id.txt_counter_number_1x2, toArabicDigits(count))
+                setTextViewText(R.id.txt_dhikr_title_1x2, dhikr.text)
+                setOnClickPendingIntent(R.id.btn_increment_1x2, getIncrementPendingIntent(context))
+                setOnClickPendingIntent(R.id.img_reward_model_1x2, getOpenAppIntent(context))
+                setOnClickPendingIntent(R.id.widget_1x2_root, getOpenAppIntent(context))
+            }
+        }
+
+        // 2x2 Square Layout builder
+        fun build2x2Views(context: Context, dhikr: WidgetDhikrItem, count: Int): RemoteViews {
+            return RemoteViews(context.packageName, R.layout.widget_2x2_layout).apply {
+                setImageViewResource(R.id.img_reward_model_2x2, dhikr.iconRes)
+                setTextViewText(R.id.txt_dhikr_title_2x2, dhikr.text)
+                setTextViewText(R.id.txt_counter_number_2x2, toArabicDigits(count))
+                setOnClickPendingIntent(R.id.btn_cycle_dhikr_2x2, getCyclePendingIntent(context))
+                setOnClickPendingIntent(R.id.btn_increment_2x2, getIncrementPendingIntent(context))
+                setOnClickPendingIntent(R.id.img_reward_model_2x2, getOpenAppIntent(context))
+                setOnClickPendingIntent(R.id.widget_2x2_root, getOpenAppIntent(context))
+            }
+        }
+
+        // 3x2 Full Interactive Layout builder
+        fun buildFullViews(context: Context, dhikr: WidgetDhikrItem, count: Int): RemoteViews {
+            return RemoteViews(context.packageName, R.layout.widget_counter_layout).apply {
+                setTextViewText(R.id.txt_dhikr_title, dhikr.text)
+                setTextViewText(R.id.txt_counter_number, toArabicDigits(count))
+                setTextViewText(R.id.txt_rewards_count, "${toArabicDigits(count)} ${dhikr.rewardLabel}")
+                setImageViewResource(R.id.img_reward_model, dhikr.iconRes)
+
+                setOnClickPendingIntent(R.id.btn_increment, getIncrementPendingIntent(context))
+                setOnClickPendingIntent(R.id.btn_cycle_dhikr, getCyclePendingIntent(context))
+                setOnClickPendingIntent(R.id.btn_open_app, getOpenAppIntent(context))
+                setOnClickPendingIntent(R.id.brand_container, getOpenAppIntent(context))
+                setOnClickPendingIntent(R.id.img_reward_model, getOpenAppIntent(context))
+                setOnClickPendingIntent(R.id.widget_root, getOpenAppIntent(context))
+            }
+        }
+
+        // Responsive selector: maps sizes on Android 12+ or evaluates options on older Android
+        fun buildResponsiveViews(context: Context, dhikr: WidgetDhikrItem, count: Int, options: Bundle?): RemoteViews {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val viewMapping = mapOf(
+                    SizeF(50f, 50f) to build1x1Views(context, dhikr, count),
+                    SizeF(110f, 50f) to build2x1Views(context, dhikr, count),
+                    SizeF(50f, 110f) to build1x2Views(context, dhikr, count),
+                    SizeF(120f, 110f) to build2x2Views(context, dhikr, count),
+                    SizeF(220f, 110f) to buildFullViews(context, dhikr, count)
+                )
+                return RemoteViews(viewMapping)
+            }
+
+            // Fallback for pre-Android 12 launchers
+            val minWidth = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 200
+            val minHeight = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) ?: 110
+
+            return when {
+                minWidth < 100 && minHeight < 100 -> build1x1Views(context, dhikr, count)
+                minWidth >= 100 && minHeight < 100 -> build2x1Views(context, dhikr, count)
+                minWidth < 100 && minHeight >= 100 -> build1x2Views(context, dhikr, count)
+                minWidth in 100..219 && minHeight >= 100 -> build2x2Views(context, dhikr, count)
+                else -> buildFullViews(context, dhikr, count)
+            }
+        }
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -115,72 +240,31 @@ class JannatiWidgetProvider : AppWidgetProvider() {
 
         val currentIndex = prefs.getInt(KEY_DHIKR_INDEX, 0) % dhikrList.size
         val currentDhikr = dhikrList[currentIndex]
-
-        // Safely read count from flutter prefs or widget prefs
         val count = getSafeDhikrCount(flutterPrefs, prefs, currentDhikr.id)
-        val totalHarvest = prefs.getInt(KEY_TOTAL_HARVEST, count)
 
         for (appWidgetId in appWidgetIds) {
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-            val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-
-            if (minWidth in 1..99) {
-                // 1x1 Mini Widget Layout
-                val views = RemoteViews(context.packageName, R.layout.widget_1x1_layout)
-                views.setImageViewResource(R.id.img_reward_model_1x1, currentDhikr.iconRes)
-                views.setTextViewText(R.id.txt_counter_1x1, toArabicDigits(count))
-
-                // PendingIntent for +1 direct tap
-                val incrementIntent = Intent(context, JannatiWidgetProvider::class.java).apply {
-                    action = ACTION_INCREMENT
-                }
-                val incrementPending = PendingIntent.getBroadcast(
-                    context, 101, incrementIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                views.setOnClickPendingIntent(R.id.btn_increment_1x1, incrementPending)
-
-                // Open App on model click
-                views.setOnClickPendingIntent(R.id.img_reward_model_1x1, getOpenAppIntent(context))
-
-                appWidgetManager.updateAppWidget(appWidgetId, views)
-            } else {
-                // Interactive 2x2 / 3x2 Full Widget Layout
-                val views = RemoteViews(context.packageName, R.layout.widget_counter_layout)
-                views.setTextViewText(R.id.txt_dhikr_title, currentDhikr.text)
-                views.setTextViewText(R.id.txt_counter_number, toArabicDigits(count))
-                views.setTextViewText(R.id.txt_rewards_count, "${toArabicDigits(count)} ${currentDhikr.rewardLabel}")
-                views.setImageViewResource(R.id.img_reward_model, currentDhikr.iconRes)
-
-                // 1. Direct Increment Button (Stay on Home Screen!)
-                val incrementIntent = Intent(context, JannatiWidgetProvider::class.java).apply {
-                    action = ACTION_INCREMENT
-                }
-                val incrementPending = PendingIntent.getBroadcast(
-                    context, 201, incrementIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                views.setOnClickPendingIntent(R.id.btn_increment, incrementPending)
-
-                // 2. Cycle Dhikr Button (Switch Dhikr & Associated Model on Home Screen!)
-                val cycleIntent = Intent(context, JannatiWidgetProvider::class.java).apply {
-                    action = ACTION_CYCLE_DHIKR
-                }
-                val cyclePending = PendingIntent.getBroadcast(
-                    context, 202, cycleIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                views.setOnClickPendingIntent(R.id.btn_cycle_dhikr, cyclePending)
-
-                // 3. Open App / Garden 3D Screen Button
-                val openAppPending = getOpenAppIntent(context)
-                views.setOnClickPendingIntent(R.id.btn_open_app, openAppPending)
-                views.setOnClickPendingIntent(R.id.brand_container, openAppPending)
-                views.setOnClickPendingIntent(R.id.img_reward_model, openAppPending)
-
-                appWidgetManager.updateAppWidget(appWidgetId, views)
-            }
+            val views = buildResponsiveViews(context, currentDhikr, count, options)
+            appWidgetManager.updateAppWidget(appWidgetId, views)
         }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+
+        val currentIndex = prefs.getInt(KEY_DHIKR_INDEX, 0) % dhikrList.size
+        val currentDhikr = dhikrList[currentIndex]
+        val count = getSafeDhikrCount(flutterPrefs, prefs, currentDhikr.id)
+
+        val views = buildResponsiveViews(context, currentDhikr, count, newOptions)
+        appWidgetManager.updateAppWidget(appWidgetId, views)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -230,17 +314,6 @@ class JannatiWidgetProvider : AppWidgetProvider() {
                 updateAllWidgets(context)
             }
         }
-    }
-
-    private fun getOpenAppIntent(context: Context): PendingIntent {
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra("route", "/counter")
-        }
-        return PendingIntent.getActivity(
-            context, 301, launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
     }
 
     private fun triggerSoftHaptic(context: Context) {
