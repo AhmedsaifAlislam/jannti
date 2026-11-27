@@ -237,7 +237,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   bool _isCinematicTour = false;
   int _currentWaypointIndex = 0;
   int _tourSegmentStartMs = 0;
-  String _currentTourLabel = 'أفق الفردوس العام 🌴✨';
+  // ValueNotifier لتحديث label الجولة بدون setState كامل (يتجنب إعادة بناء كل الشجرة)
+  final ValueNotifier<String> _tourLabelNotifier =
+      ValueNotifier('أفق الفردوس العام 🌴✨');
   static const int _kCinematicSegmentMs = 5800; // 5.8 ثوانٍ لكل محطة
 
   static final List<_CinematicWaypoint> _tourWaypoints = [
@@ -3569,8 +3571,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       _autoRotate = false;
       _currentWaypointIndex = 0;
       _tourSegmentStartMs = DateTime.now().millisecondsSinceEpoch;
-      _currentTourLabel = _tourWaypoints[0].label;
     });
+    _tourLabelNotifier.value = _tourWaypoints[0].label;
     HapticFeedback.mediumImpact();
   }
 
@@ -4449,6 +4451,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                       fontSize: 11,
                       color: Colors.white.withValues(alpha: 0.75),
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
@@ -4598,13 +4602,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                   ],
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  _currentTourLabel,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                ValueListenableBuilder<String>(
+                  valueListenable: _tourLabelNotifier,
+                  builder: (_, label, child) => Text(
+                    label,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ],
@@ -5293,8 +5300,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         } else {
           _currentWaypointIndex = toIndex;
           _tourSegmentStartMs = now;
-          _currentTourLabel = toWp.label;
-          if (mounted) setState(() {});
+          // ValueNotifier يُحدّث الـLabel بدون setState كامل → لا يعيد بناء كل الشاشة
+          _tourLabelNotifier.value = toWp.label;
         }
       }
     }
@@ -5614,8 +5621,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         t.x = t.x.clamp(_kPanMinX, _kPanMaxX).toDouble();
         t.y = t.y.clamp(_kPanMinY, _kPanMaxY).toDouble();
         t.z = t.z.clamp(_kPanMinZ, _kPanMaxZ).toDouble();
-        _controls.update();
       }
+      // OrbitControls.update() مطلوب دائمًا حتى أثناء الجولة السينمائية:
+      // بدونه يتراكم الـstate الداخلي للتحكم ويسبب ارتجاجًا عند العودة.
+      _controls.update();
       render();
     }
 
@@ -5629,6 +5638,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _periodTicker?.cancel();
     _decorTicker?.cancel();
     _clock.stop();
+    _tourLabelNotifier.dispose();
     _three3dRender.dispose();
     super.dispose();
   }

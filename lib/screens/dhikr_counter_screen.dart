@@ -531,30 +531,26 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // 1. Ambient Spiritual Glow Background (Tap-Anywhere)
+          // 1. Ambient Spiritual Glow Background
           Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: (details) => _onTasbeehTap(tapPosition: details.globalPosition),
-              child: AnimatedBuilder(
-                animation: _pulseController,
-                builder: (context, child) {
-                  final glow = 0.25 + _pulseController.value * 0.15;
-                  return Container(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: Alignment.center,
-                        radius: 0.85,
-                        colors: [
-                          const Color(0xFF1B5E34).withValues(alpha: glow),
-                          const Color(0xFF082216),
-                          const Color(0xFF020E08),
-                        ],
-                      ),
+            child: AnimatedBuilder(
+              animation: _pulseController,
+              builder: (context, child) {
+                final glow = 0.25 + _pulseController.value * 0.15;
+                return Container(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment.center,
+                      radius: 0.85,
+                      colors: [
+                        const Color(0xFF1B5E34).withValues(alpha: glow),
+                        const Color(0xFF082216),
+                        const Color(0xFF020E08),
+                      ],
                     ),
-                  );
-                },
-              ),
+                  ),
+                );
+              },
             ),
           ),
 
@@ -579,11 +575,11 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen>
                   // Target Cycle Selector Pills (33 / 100 / ∞)
                   _buildTargetSelector(),
 
-                  // Centerpiece: The Sacred Blooming Lotus Counter & Tap-Anywhere zone
+                  // Centerpiece: The Sacred Blooming Lotus Counter
                   Expanded(
                     child: GestureDetector(
                       behavior: HitTestBehavior.translucent,
-                      onTapDown: (details) => _onTasbeehTap(tapPosition: details.globalPosition),
+                      onTap: () => _onTasbeehTap(),
                       child: Center(
                         child: ScaleTransition(
                           scale: _tapScale,
@@ -680,22 +676,7 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen>
             ),
           ),
 
-          // 3. Dynamic Water Light Touch Ripples
-          ..._zenRipples.map((ripple) {
-            return AnimatedBuilder(
-              animation: ripple.controller,
-              builder: (context, _) {
-                return CustomPaint(
-                  painter: _ZenTouchRipplePainter(
-                    center: ripple.position,
-                    progress: ripple.controller.value,
-                  ),
-                );
-              },
-            );
-          }),
-
-          // 4. Floating Golden Seeds Drops
+          // 3. Floating Golden Seeds Drops
           ..._buildFloatingSeedSprites(),
           // 5. Celebration burst overlay (cycle completion)
           Positioned.fill(child: _buildCelebrationOverlay()),
