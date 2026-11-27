@@ -1151,11 +1151,11 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Widget _buildLuxuryBottomNav() {
-    // زجاج حقيقي: ما تحت الشريط يُموَّه بـ BackdropFilter، والطبقة السوداء
-    // الخفيفة جدًا تعطي الزجاج عمقه بدل أن تحجبه. الحد الرفيع الفاتح هو ما
-    // يجعل الحافة تُقرأ كزجاج لا كبقعة داكنة.
+    // احتساب أزرار نظام أندرويد (أزرار سامسونج الثلاثية 48dp أو شريط السحب):
+    // يرفع شريط الزجاج فوق أزرار النظام حتى لا يُغطى أو يحجب بالكامل.
+    final bottomInset = MediaQuery.of(context).padding.bottom;
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      margin: EdgeInsets.fromLTRB(16, 0, 16, 12 + bottomInset),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
         boxShadow: [

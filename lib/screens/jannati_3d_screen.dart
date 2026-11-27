@@ -5177,7 +5177,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         (_height * _dpr).toInt(),
         pars,
       );
-      _renderTarget.samples = 4;
+      // رفع أداء المشهد على هواتف الفئات الاقتصادية (Adreno 610 / Mali-G52):
+      // إلغاء كلفة الـ MSAA resolve الباهظة في كل إطار لمنح سلاسة 60 إطار كاملة.
+      _renderTarget.samples = 0;
       _renderer!.setRenderTarget(_renderTarget);
       _sourceTexture = _renderer!.getRenderTargetGLTexture(_renderTarget);
     }
