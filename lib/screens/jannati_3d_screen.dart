@@ -1153,6 +1153,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           parent.add(copy);
         }
         debugPrint('🏝 nature ${rows.length}× $path');
+        // تحرير مسار الإطارات (Event Loop) لضمان دوران أنيميشن التحميل بنعومة فائقة دون تقطيع
+        await Future<void>.delayed(Duration.zero);
       } catch (e) {
         debugPrint('⚠️ nature island failed: $path $e');
       }
@@ -1178,7 +1180,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
             if (_assetsDone >= _assetsTotal) {
               _markSceneReady();
             } else if (mounted) {
-              setState(() {});
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && !_sceneReady) setState(() {});
+              });
             }
           }),
     );
@@ -3603,34 +3607,28 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final viewportHeight = _controls.domElement.clientHeight;
     final vh = viewportHeight > 0 ? viewportHeight : 800;
 
-    // 1. الدوران الأفقي بحركة الإصبعين يميناً ويساراً (Orbit Rotation)
     if (lastMid != null) {
       final delta = mid - lastMid;
-      if (delta.dx.abs() > 0.5) {
-        _controls.rotateLeft(2 * pi * delta.dx / vh * _controls.rotateSpeed);
+
+      // 1. الدوران الأفقي بحركة الإصبعين يميناً ويساراً (Orbit Rotation 360°)
+      if (delta.dx.abs() > 0.8) {
+        _controls.rotateLeft(2 * pi * delta.dx / vh * _controls.rotateSpeed * 1.35);
       }
 
-      // 2. التقريب والإبعاد بالحركة الرأسية للأصابع (سحب لأعلى يقرّب، ولأسفل يبعد)
-      if (delta.dy.abs() > 1.0) {
-        final step = pow(0.96, -delta.dy / 14).toDouble();
-        if (step < 1.0) {
-          _controls.dollyIn(step);
-        } else {
-          _controls.dollyOut(1.0 / step);
+      // 2. التقريب والإبعاد حصرياً بضم وفتح الصباعين (Pinch Zoom):
+      // ألغينا السحب الرأسي للأصابع لمنع أي تداخل مع الدوران
+      if (dist != null && lastDist != null && lastDist > 0) {
+        final distDelta = (dist - lastDist).abs();
+        if (distDelta > 1.2) {
+          final ratio = dist / lastDist;
+          // فتح الصباعين (ratio > 1) = تقريب الكاميرا (Zoom In) -> scaleFactor < 1
+          // ضم الصباعين (ratio < 1) = إبعاد الكاميرا (Zoom Out) -> scaleFactor > 1
+          final scaleFactor = 1.0 / ratio;
+          _controls.dollyIn(scaleFactor);
         }
       }
-    }
 
-    // 3. التقريب والإبعاد بمسافة القرص (Pinch Zoom) لمزيد من الطبيعية كأي لعبة موبايل
-    if (dist != null && lastDist != null && lastDist > 0) {
-      final pinchRatio = dist / lastDist;
-      if ((pinchRatio - 1.0).abs() > 0.008) {
-        if (pinchRatio > 1.0) {
-          _controls.dollyIn(1.0 / pinchRatio);
-        } else {
-          _controls.dollyOut(1.0 / pinchRatio);
-        }
-      }
+      _controls.update();
     }
   }
 

@@ -11,6 +11,7 @@ import '../models/reward_type.dart';
 import '../services/app_update_service.dart';
 import '../services/community_stats_service.dart';
 import '../services/storage_service.dart';
+import '../services/widget_sync_service.dart';
 import '../theme/app_typography.dart';
 import '../utils/garden_assets.dart';
 import '../utils/number_formatter.dart';
@@ -97,7 +98,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final StorageService _storage = StorageService();
 
   Map<RewardType, int> _rewardCounts = {};
@@ -151,15 +152,30 @@ class _HomeScreenState extends State<HomeScreen>
       AppUpdateService().checkAndPromptUpdate(context, isManual: false);
     });
 
+    WidgetsBinding.instance.addObserver(this);
+    _storage.reconcileWidgetTaps().then((_) {
+      if (mounted) _loadData();
+    });
+
     CommunityStatsService().start();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _cancelNavAutoHide();
     CommunityStatsService().stop();
     _ambientGlowController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _storage.reconcileWidgetTaps().then((_) {
+        if (mounted) _loadData();
+      });
+    }
   }
 
   void _loadData() {
@@ -176,6 +192,7 @@ class _HomeScreenState extends State<HomeScreen>
         _rewardCounts = counts;
         _dhikrCounts = _storage.getAllDhikrCounts();
       });
+      WidgetSyncService.updateWidget();
     } catch (e) {
       debugPrint('⚠️ _loadData() failed: $e');
     }
@@ -502,6 +519,8 @@ class _HomeScreenState extends State<HomeScreen>
                     color: Colors.white,
                     fontWeight: FontWeight.w500,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 5),
                 const CommunityStatsChip(),

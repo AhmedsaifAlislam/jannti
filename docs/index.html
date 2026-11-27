@@ -28,17 +28,35 @@
 
 <link rel="preload" href="assets/fonts/cairo-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/amiri-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/site.css?v=5">
+<link rel="stylesheet" href="assets/site.css?v=6">
 </head>
 <body>
 
 <a class="skip" href="#main">تجاوز إلى المحتوى</a>
 
+<!-- ═══════════ شريط الإعلان العلوي ═══════════ -->
+<div class="announce-bar" id="announceBar" role="banner" aria-label="آخر الأخبار">
+  <span class="announce-inner">
+    <span class="announce-badge">🌟 جديد</span>
+    <span>ودجت الشاشة الرئيسية — سبّح وشاهد جنتك تكبر مباشرة من شاشتك!</span>
+    <a href="#faq" class="announce-link">اعرف أكثر ←</a>
+  </span>
+  <button class="announce-close" id="announceClose" aria-label="إغلاق الشريط">✕</button>
+</div>
+
 <header class="site-head" id="siteHead">
+  <!-- خط ذهبي متوهج يمشي تحت الهيدر -->
+  <div class="head-glow-line" aria-hidden="true"></div>
   <div class="wrap head-inner">
     <a class="brand" href="index.html" aria-label="جنتي — الصفحة الرئيسية">
-      <img src="assets/img/icon-192.png" alt="شعار جنتي" width="40" height="40" class="brand-img">
-      <span><strong class="brand-title-gold">جَنَّتِي</strong><small class="brand-sub">وَاحَةُ الذِّكْرِ وَغِرَاسُ الجَنَّة</small></span>
+      <div class="brand-logo-wrap">
+        <img src="assets/img/icon-192.png" alt="شعار جنتي" width="44" height="44" class="brand-img">
+        <span class="brand-logo-glow" aria-hidden="true"></span>
+      </div>
+      <span>
+        <strong class="brand-title-gold">جَنَّتِي</strong>
+        <small class="brand-sub">وَاحَةُ الذِّكْرِ وَغِرَاسُ الجَنَّة</small>
+      </span>
     </a>
     <nav class="nav" aria-label="أقسام الصفحة">
       <a href="#how">كيف يعمل</a>
@@ -48,9 +66,13 @@
       <a href="#journey">الرحلة</a>
       <a href="#faq">الأسئلة</a>
     </nav>
-    <a class="btn btn-primary btn-sm head-cta" href="https://github.com/AhmedsaifAlislam/jannti/releases/latest/download/app-arm64-v8a-release.apk">
-      ⬇️ تحميل تطبيق جنّتي
-    </a>
+    <div class="head-actions">
+      <span class="head-version-badge">v1.0</span>
+      <a class="btn btn-primary btn-sm head-cta" href="https://github.com/AhmedsaifAlislam/jannti/releases/latest/download/app-arm64-v8a-release.apk">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/></svg>
+        تحميل تطبيق جنّتي
+      </a>
+    </div>
   </div>
 </header>
 
@@ -415,6 +437,6 @@
 }
 </script>
 
-<script src="assets/site.js?v=4" defer></script>
+<script src="assets/site.js?v=5" defer></script>
 </body>
 </html>

@@ -30,6 +30,27 @@ class AppUpdateService {
   bool _isChecking = false;
   bool get isChecking => _isChecking;
 
+  /// استعلام عن تقدم تنزيل الـ APK من الـ DownloadManager
+  Future<Map<String, dynamic>> getDownloadProgress() async {
+    try {
+      final result = await _channel.invokeMapMethod<String, dynamic>(
+        'getApkDownloadProgress',
+      );
+      return result ?? {'status': 'idle', 'progress': 0.0};
+    } catch (_) {
+      return {'status': 'idle', 'progress': 0.0};
+    }
+  }
+
+  /// تثبيت الـ APK المحمّل مسبقًا
+  Future<void> installDownloadedApk() async {
+    try {
+      await _channel.invokeMethod('installDownloadedApk');
+    } catch (e) {
+      debugPrint('⚠️ Install error: $e');
+    }
+  }
+
   /// Fetches remote version info from [updateConfigUrl]
   Future<AppVersionInfo?> fetchRemoteVersion() async {
     try {

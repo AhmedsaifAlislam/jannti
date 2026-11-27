@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../data/adhkar_data.dart';
 import '../models/reward.dart';
 import '../models/reward_type.dart';
 
@@ -50,6 +52,7 @@ class StorageService {
         _pendingDhikrCounts.clear();
         for (final entry in entries.entries) {
           await _p.setInt('dhikr_count_${entry.key}', entry.value);
+          await _p.setInt('widget_reconciled_${entry.key}', entry.value);
         }
       }
 
@@ -271,6 +274,58 @@ class StorageService {
 
   Future<void> setMixLayers(List<String> ids) =>
       _p.setStringList('mix_layers', ids);
+
+  /// مزامنة التسبيحات التي تمّت من الودجت على الشاشة الرئيسية خارج التطبيق
+  /// وتحويلها إلى غراس فعلية في [rewards_list] وتحديث العدادات فور العودة للتطبيق.
+  Future<bool> reconcileWidgetTaps() async {
+    try {
+      // 1. إعادة قراءة تفضيلات أندرويد من القرص للحصول على ما كتبه الودجت
+      await _p.reload();
+
+      final currentRewards = getAllRewards();
+      final newRewards = <Reward>[];
+      final rng = Random();
+
+      for (final dhikr in adhkarList) {
+        final currentCount = _p.getInt('dhikr_count_${dhikr.id}') ?? 0;
+        final keyReconciled = 'widget_reconciled_${dhikr.id}';
+
+        if (!_p.containsKey(keyReconciled)) {
+          await _p.setInt(keyReconciled, currentCount);
+          continue;
+        }
+
+        final lastReconciled = _p.getInt(keyReconciled) ?? currentCount;
+        if (currentCount > lastReconciled) {
+          final delta = currentCount - lastReconciled;
+          for (var i = 0; i < delta; i++) {
+            newRewards.add(Reward(
+              id: '${dhikr.id}_widget_${DateTime.now().millisecondsSinceEpoch}_$i',
+              type: dhikr.rewardType,
+              posX: rng.nextDouble(),
+              posY: 0.4 + (rng.nextDouble() * 0.5),
+              earnedAt: DateTime.now(),
+              dhikrId: dhikr.id,
+            ));
+          }
+          await _p.setInt(keyReconciled, currentCount);
+          debugPrint('🌿 Reconciled $delta widget taps for ${dhikr.id}');
+        }
+      }
+
+      if (newRewards.isNotEmpty) {
+        currentRewards.addAll(newRewards);
+        _cachedRewardsList = currentRewards;
+        final jsonList = currentRewards.map((r) => r.toJson()).toList();
+        await _p.setString('rewards_list', jsonEncode(jsonList));
+        debugPrint('🌾 Added ${newRewards.length} new rewards from home widget!');
+        return true;
+      }
+    } catch (e) {
+      debugPrint('⚠️ reconcileWidgetTaps failed: $e');
+    }
+    return false;
+  }
 
   Future<void> clearAll() async {
     await _p.clear();

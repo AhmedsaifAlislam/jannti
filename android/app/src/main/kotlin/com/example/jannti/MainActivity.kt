@@ -97,6 +97,51 @@ class MainActivity : FlutterActivity() {
                         result.error("INVALID_URL", "APK URL cannot be null or empty", null)
                     }
                 }
+                "getApkDownloadProgress" -> {
+                    val progressMap = getDownloadProgress()
+                    result.success(progressMap)
+                }
+                "installDownloadedApk" -> {
+                    val apkFile = File(
+                        getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
+                        "jannati_update.apk"
+                    )
+                    if (apkFile.exists()) {
+                        installApk(apkFile)
+                        result.success(true)
+                    } else {
+                        result.error("FILE_NOT_FOUND", "APK file not found", null)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        // --- Jannati Home Screen Widget Channel ---
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.example.jannti/widget").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "updateWidget" -> {
+                    try {
+                        JannatiWidgetProvider.updateAllWidgets(context)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("UPDATE_FAILED", e.message, null)
+                    }
+                }
+                "syncDhikr" -> {
+                    try {
+                        val id = call.argument<String>("id")
+                        val count = call.argument<Int>("count") ?: 0
+                        if (id != null) {
+                            val prefs = getSharedPreferences("JannatiWidgetPrefs", Context.MODE_PRIVATE)
+                            prefs.edit().putInt("count_$id", count).apply()
+                        }
+                        JannatiWidgetProvider.updateAllWidgets(context)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("SYNC_FAILED", e.message, null)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -197,6 +242,36 @@ class MainActivity : FlutterActivity() {
             try { unregisterReceiver(it) } catch (_: Exception) {}
             apkDownloadReceiver = null
         }
+    }
+
+    private fun getDownloadProgress(): Map<String, Any> {
+        val id = if (apkDownloadId >= 0) apkDownloadId else
+            return mapOf("status" to "idle", "progress" to 0.0)
+        val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val query = DownloadManager.Query().setFilterById(id)
+        val cursor = dm.query(query)
+        if (!cursor.moveToFirst()) {
+            cursor.close()
+            return mapOf("status" to "idle", "progress" to 0.0)
+        }
+        val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+        val downloaded = cursor.getLong(
+            cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+        )
+        val total = cursor.getLong(
+            cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+        )
+        cursor.close()
+        val progress = if (total > 0) downloaded.toDouble() / total.toDouble() else 0.0
+        val statusStr = when (status) {
+            DownloadManager.STATUS_RUNNING,
+            DownloadManager.STATUS_PENDING -> "downloading"
+            DownloadManager.STATUS_SUCCESSFUL -> "complete"
+            DownloadManager.STATUS_FAILED,
+            DownloadManager.STATUS_PAUSED -> "failed"
+            else -> "idle"
+        }
+        return mapOf("status" to statusStr, "progress" to progress)
     }
 
     // --- Audio methods ---

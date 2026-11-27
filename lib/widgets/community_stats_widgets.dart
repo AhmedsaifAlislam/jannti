@@ -58,14 +58,18 @@ class _CommunityStatsChipState extends State<CommunityStatsChip> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.people_alt_outlined, size: 13, color: color),
-                  const SizedBox(width: 5),
-                  Text(
-                    '${NumberFormatter.toArabicCompact(value)} يذكرون الآن',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: color,
+                  Icon(Icons.people_alt_outlined, size: 12, color: color),
+                  const SizedBox(width: 3),
+                  Flexible(
+                    child: Text(
+                      '${NumberFormatter.toArabicCompact(value)} يذكرون الآن',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: color,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
                     ),
                   ),
                 ],

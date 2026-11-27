@@ -141,40 +141,142 @@ p { margin: 0; }
   z-index: 1;
 }
 
+/* ---------------- شريط الإعلان العلوي ---------------- */
+.announce-bar {
+  position: relative;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: linear-gradient(90deg, rgba(14,42,30,0.98) 0%, rgba(10,32,22,0.98) 50%, rgba(14,42,30,0.98) 100%);
+  border-bottom: 1px solid rgba(232, 201, 122, 0.2);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: center;
+  overflow: hidden;
+}
+.announce-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(232,201,122,0.04) 50%, transparent 100%);
+  pointer-events: none;
+}
+.announce-inner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.announce-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #f0d78f 0%, #e8c97a 50%, #c9a75b 100%);
+  color: #0a2018;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.announce-link {
+  color: var(--gold);
+  font-weight: 700;
+  font-size: 12.5px;
+  transition: color 0.2s;
+  white-space: nowrap;
+}
+.announce-link:hover { color: #f3dfa8; }
+.announce-close {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: var(--dim);
+  font-size: 14px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  line-height: 1;
+  transition: color 0.2s, background 0.2s;
+}
+.announce-close:hover { color: var(--txt); background: rgba(255,255,255,0.07); }
+.announce-bar.is-hidden { display: none; }
+
 /* ---------------- الشريط العلوي ---------------- */
 .site-head {
   position: sticky;
   top: 0;
   z-index: 50;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  background: rgba(6, 26, 20, 0.72);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  background: rgba(6, 26, 20, 0.80);
   border-bottom: 1px solid transparent;
-  transition: border-color 0.25s ease, background 0.25s ease;
+  transition: border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
 }
 .site-head.is-scrolled {
   border-bottom-color: var(--line);
-  background: rgba(6, 26, 20, 0.92);
+  background: rgba(6, 26, 20, 0.96);
+  box-shadow: 0 1px 32px rgba(0, 0, 0, 0.35);
 }
+/* خط ذهبي متوهج يظهر عند التمرير */
+.head-glow-line {
+  position: absolute;
+  bottom: 0;
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(232,201,122,0.5) 50%, transparent);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+}
+.site-head.is-scrolled .head-glow-line { opacity: 1; }
 .head-inner {
   display: flex;
   align-items: center;
-  gap: 22px;
-  height: 70px;
+  gap: 20px;
+  height: 76px;
 }
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   color: var(--txt);
   font-weight: 700;
   font-size: 19px;
   white-space: nowrap;
 }
-.brand img {
-  width: 36px; height: 36px;
+.brand-logo-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+.brand-logo-glow {
+  position: absolute;
+  inset: -4px;
   border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(232, 201, 122, 0.35), 0 6px 18px rgba(0, 0, 0, 0.35);
+  background: radial-gradient(circle, rgba(232,201,122,0.25) 0%, transparent 70%);
+  pointer-events: none;
+  animation: logoGlowPulse 3s ease-in-out infinite;
+}
+@keyframes logoGlowPulse {
+  0%, 100% { opacity: 0.6; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+.brand img {
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgba(232, 201, 122, 0.4), 0 6px 20px rgba(0, 0, 0, 0.4);
+  position: relative;
+  z-index: 1;
 }
 .brand small {
   display: block;
@@ -207,7 +309,7 @@ p { margin: 0; }
 }
 .nav {
   display: flex;
-  gap: 4px;
+  gap: 2px;
   margin-inline-start: auto;
 }
 .nav a {
@@ -219,6 +321,27 @@ p { margin: 0; }
   transition: color 0.2s, background 0.2s;
 }
 .nav a:hover { color: var(--txt); background: rgba(255, 255, 255, 0.05); }
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.head-version-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 20px;
+  border: 1px solid rgba(232,201,122,0.3);
+  background: rgba(232,201,122,0.07);
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+.head-cta svg { flex-shrink: 0; }
+
 
 .btn {
   --h: 54px;
@@ -1053,7 +1176,15 @@ table.data td:first-child { color: var(--txt); font-weight: 500; }
 @media (max-width: 720px) {
   body { font-size: 16px; line-height: 1.85; }
   .section { padding: 62px 0; }
+  /* شريط الإعلان على الجوال */
+  .announce-bar { font-size: 12px; padding: 9px 36px 9px 12px; }
+  .announce-inner { gap: 7px; }
+  .announce-badge { font-size: 10.5px; padding: 2px 8px; }
+  /* الهيدر على الجوال */
+  .head-inner { height: 64px; gap: 12px; }
   .head-cta { display: none; }
+  .head-version-badge { display: none; }
+  .hero .cta-row .btn-primary { flex: 1 1 100%; }
   .hero .cta-row .btn-primary { flex: 1 1 100%; }
   .hero .cta-row .btn-store { flex: 1 1 100%; justify-content: center; }
   .cta-note { display: block; line-height: 1.9; }

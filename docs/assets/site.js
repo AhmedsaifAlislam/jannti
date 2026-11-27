@@ -4,6 +4,24 @@
 
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  /* ---------- شريط الإعلان: إغلاق وحفظ ---------- */
+  var announceBar = document.getElementById("announceBar");
+  var announceClose = document.getElementById("announceClose");
+  if (announceBar && announceClose) {
+    // إخفاء الشريط إن كان المستخدم أغلقه من قبل
+    if (sessionStorage.getItem("jannati_announce_closed") === "1") {
+      announceBar.classList.add("is-hidden");
+    }
+    announceClose.addEventListener("click", function () {
+      announceBar.style.transition = "opacity 0.3s, max-height 0.4s";
+      announceBar.style.opacity = "0";
+      announceBar.style.maxHeight = "0";
+      announceBar.style.overflow = "hidden";
+      setTimeout(function () { announceBar.classList.add("is-hidden"); }, 350);
+      sessionStorage.setItem("jannati_announce_closed", "1");
+    });
+  }
+
   /* ---------- الشريط العلوي: حد يظهر بعد التمرير ---------- */
   var head = document.getElementById("siteHead");
   if (head) {

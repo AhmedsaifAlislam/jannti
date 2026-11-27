@@ -9,6 +9,7 @@ import '../models/dhikr.dart';
 import '../models/reward.dart';
 import '../models/reward_type.dart';
 import '../services/storage_service.dart';
+import '../services/widget_sync_service.dart';
 import '../theme/app_typography.dart';
 import '../utils/garden_assets.dart';
 import '../utils/number_formatter.dart';
@@ -101,6 +102,7 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen>
     _tapAnimationController.dispose();
     _zenHideTimer?.cancel();
     _zenController.dispose();
+    unawaited(_storage.flushBuffer());
     if (_isZenFullscreenMode) {
       unawaited(_setWakeLock(false));
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -119,8 +121,6 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen>
       _totalCount++;
     });
 
-    unawaited(_storage.saveDhikrCount(widget.dhikr.id, _totalCount));
-
     final reward = Reward(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       type: widget.dhikr.rewardType,
@@ -129,7 +129,10 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen>
       earnedAt: DateTime.now(),
       dhikrId: widget.dhikr.id,
     );
-    unawaited(_storage.addReward(reward));
+
+    // ⚡ Ultra-fast buffered recording (zero I/O thrashing)
+    _storage.recordDhikrBuffered(widget.dhikr.id, _totalCount, reward);
+    WidgetSyncService.syncDhikr(widget.dhikr.id, _totalCount);
 
     _spawnFloatingSeed();
 
@@ -217,10 +220,16 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen>
   }
 
   void _spawnFloatingSeed() {
+    // ⚡ Limit active concurrent seed animations to 8 max to prevent CPU/memory churn
+    if (_floatingSeeds.length >= 8) {
+      final oldest = _floatingSeeds.removeAt(0);
+      oldest.controller.dispose();
+    }
+
     final key = _seedId++;
     final controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 9000),
+      duration: const Duration(milliseconds: 3500),
     );
 
     final seed = _FloatingSeed(
