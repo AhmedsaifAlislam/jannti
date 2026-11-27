@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:flutter_gl_flutterflow/flutter_gl.dart';
 import 'package:three_dart_flutterflow/three_dart.dart' as three;
@@ -90,6 +91,19 @@ class _GoldBurst {
   final three.MeshBasicMaterial material;
   final int bornAt;
   _GoldBurst(this.group, this.velocities, this.material, this.bornAt);
+}
+
+/// 🎬 محطة من محطات جولة الكاميرا السينمائية في الفردوس.
+class _CinematicWaypoint {
+  final three.Vector3 cameraPos;
+  final three.Vector3 lookTarget;
+  final String label;
+
+  const _CinematicWaypoint({
+    required this.cameraPos,
+    required this.lookTarget,
+    required this.label,
+  });
 }
 
 class _SavedEntry {
@@ -218,6 +232,51 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   three.Vector3? _flyCameraFrom;
   int _flyStartMs = 0;
   bool get _isFlying => _flyTarget != null;
+
+  // 🎬 جولة الفردوس السينمائية: تحليق انسيابي بطيء بين معالم الجنة
+  bool _isCinematicTour = false;
+  int _currentWaypointIndex = 0;
+  int _tourSegmentStartMs = 0;
+  String _currentTourLabel = 'أفق الفردوس العام 🌴✨';
+  static const int _kCinematicSegmentMs = 5800; // 5.8 ثوانٍ لكل محطة
+
+  static final List<_CinematicWaypoint> _tourWaypoints = [
+    _CinematicWaypoint(
+      cameraPos: three.Vector3(_kHomeX, _kHomeY, _kHomeZ),
+      lookTarget: three.Vector3(_kHomeTargetX, _kHomeTargetY, _kHomeTargetZ),
+      label: 'أفق الفردوس العام 🌴✨',
+    ),
+    _CinematicWaypoint(
+      cameraPos: three.Vector3(12.0, 26.0, -52.0),
+      lookTarget: three.Vector3(-1.55, 6.0, -36.10),
+      label: 'الشلال السماوي والمنبع المبارك 🌊',
+    ),
+    _CinematicWaypoint(
+      cameraPos: three.Vector3(-28.0, 13.0, -18.0),
+      lookTarget: three.Vector3(4.0, 3.0, -6.0),
+      label: 'نهر الفردوس والرياض الجارية 🌿',
+    ),
+    _CinematicWaypoint(
+      cameraPos: three.Vector3(-16.0, 7.5, 14.0),
+      lookTarget: three.Vector3(0.0, 2.5, 0.0),
+      label: 'الجسر الخشبي والفوانيس النورانية 🌉',
+    ),
+    _CinematicWaypoint(
+      cameraPos: three.Vector3(-45.0, 11.5, 36.0),
+      lookTarget: three.Vector3(-12.0, 4.0, 16.0),
+      label: 'بساتين الغراس والنخيل اليانعة 🌴',
+    ),
+    _CinematicWaypoint(
+      cameraPos: three.Vector3(50.0, 22.0, 42.0),
+      lookTarget: three.Vector3(24.0, 3.5, 22.0),
+      label: 'صرح القصر وهضبة النعيم 🏰',
+    ),
+    _CinematicWaypoint(
+      cameraPos: three.Vector3(_kHomeX, _kHomeY, _kHomeZ),
+      lookTarget: three.Vector3(_kHomeTargetX, _kHomeTargetY, _kHomeTargetZ),
+      label: 'جنة الخلد وأفق الجزيرة 🌴✨',
+    ),
+  ];
 
   // ignore: unused_field
   late three.WebGLRenderTarget _renderTarget;
@@ -3500,7 +3559,40 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _toast('حُذفت آخر مكافأة (${removed.type.displayName}) نهائيًا');
   }
 
+  void _startCinematicTour() {
+    if (_tourWaypoints.isEmpty) return;
+    _flyTarget = null;
+    _flyOriginTarget = null;
+    _flyCameraFrom = null;
+    setState(() {
+      _isCinematicTour = true;
+      _autoRotate = false;
+      _currentWaypointIndex = 0;
+      _tourSegmentStartMs = DateTime.now().millisecondsSinceEpoch;
+      _currentTourLabel = _tourWaypoints[0].label;
+    });
+    HapticFeedback.mediumImpact();
+  }
+
+  void _stopCinematicTour() {
+    if (!_isCinematicTour) return;
+    setState(() {
+      _isCinematicTour = false;
+    });
+    _controls.update();
+    HapticFeedback.lightImpact();
+  }
+
+  void _toggleCinematicTour() {
+    if (_isCinematicTour) {
+      _stopCinematicTour();
+    } else {
+      _startCinematicTour();
+    }
+  }
+
   void _resetCamera() {
+    _stopCinematicTour();
     _camera.position.set(_kHomeX, _kHomeY, _kHomeZ);
     _controls.target.set(_kHomeTargetX, _kHomeTargetY, _kHomeTargetZ);
     _camera.lookAt(_controls.target);
@@ -3517,6 +3609,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     debugPrint('👆 scene pointer bound');
 
     state.addEventListener('pointerdown', (dynamic e) {
+      if (_isCinematicTour) {
+        _stopCinematicTour();
+      }
       final id = (e.pointerId as num).toInt();
       final down = Offset(
         (e.clientX as num).toDouble(),
@@ -4075,6 +4170,18 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               ),
             ),
 
+            // 🎬 بطاقة جولة الفردوس السينمائية — تطفو أسفل الشريط العلوي
+            if (_isCinematicTour)
+              SafeArea(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 76, 16, 0),
+                    child: _buildCinematicTourPill(),
+                  ),
+                ),
+              ),
+
             // 🧾 بطاقة فحص الموديل — تنزل من تحت الشريط العلوي
             if (_inspectedType != null)
               SafeArea(
@@ -4372,6 +4479,19 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               onPressed: () => setState(() => _autoRotate = !_autoRotate),
             ),
             IconButton(
+              tooltip: _isCinematicTour
+                  ? 'إيقاف جولة الفردوس'
+                  : 'جولة الفردوس السينمائية 🎬',
+              icon: Icon(
+                _isCinematicTour ? Icons.videocam : Icons.videocam_outlined,
+                color: _isCinematicTour
+                    ? const Color(0xFFFFD700)
+                    : Colors.white70,
+                size: 20,
+              ),
+              onPressed: _toggleCinematicTour,
+            ),
+            IconButton(
               tooltip: 'إعادة ضبط المنظور الآيزومتري',
               icon: const Icon(
                 Icons.center_focus_strong,
@@ -4388,6 +4508,122 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                 size: 20,
               ),
               onPressed: _openDebugInjector,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 🎬 بطاقة تحليق جولة الفردوس السينمائية
+  Widget _buildCinematicTourPill() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0D2818).withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(
+          color: const Color(0xFFFFD700).withValues(alpha: 0.45),
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFFFD700).withValues(alpha: 0.20),
+            blurRadius: 18,
+            spreadRadius: 1,
+            offset: const Offset(0, 4),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.6),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFFFFD700).withValues(alpha: 0.2),
+              ),
+              child: const Icon(
+                Icons.videocam_rounded,
+                color: Color(0xFFFFD700),
+                size: 18,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'جولة الفردوس',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFFFFD700),
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '${_currentWaypointIndex + 1} / ${_tourWaypoints.length}',
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _currentTourLabel,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(width: 14),
+            GestureDetector(
+              onTap: _stopCinematicTour,
+              child: Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.12),
+                ),
+                child: const Icon(
+                  Icons.close_rounded,
+                  color: Colors.white70,
+                  size: 16,
+                ),
+              ),
             ),
           ],
         ),
@@ -5025,6 +5261,44 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       }
     }
 
+    // 0.1 جولة الفردوس السينمائية: تحليق انسيابي بطيء بين المعالم المباركة
+    if (_isCinematicTour && _tourWaypoints.isNotEmpty) {
+      final elapsed = now - _tourSegmentStartMs;
+      final t = (elapsed / _kCinematicSegmentMs).clamp(0.0, 1.0);
+      // منحنى انسيابي هادئ easeInOutCubic
+      final double ease = t < 0.5
+          ? 4 * t * t * t
+          : 1 - pow(-2 * t + 2, 3) / 2;
+
+      final fromWp = _tourWaypoints[_currentWaypointIndex];
+      final toIndex = (_currentWaypointIndex + 1) % _tourWaypoints.length;
+      final toWp = _tourWaypoints[toIndex];
+
+      final camX = fromWp.cameraPos.x + (toWp.cameraPos.x - fromWp.cameraPos.x) * ease;
+      final camY = fromWp.cameraPos.y + (toWp.cameraPos.y - fromWp.cameraPos.y) * ease;
+      final camZ = fromWp.cameraPos.z + (toWp.cameraPos.z - fromWp.cameraPos.z) * ease;
+
+      final targetX = fromWp.lookTarget.x + (toWp.lookTarget.x - fromWp.lookTarget.x) * ease;
+      final targetY = fromWp.lookTarget.y + (toWp.lookTarget.y - fromWp.lookTarget.y) * ease;
+      final targetZ = fromWp.lookTarget.z + (toWp.lookTarget.z - fromWp.lookTarget.z) * ease;
+
+      _camera.position.set(camX, camY, camZ);
+      _controls.target.set(targetX, targetY, targetZ);
+      _camera.lookAt(_controls.target);
+
+      if (t >= 1.0) {
+        if (toIndex == 0) {
+          // اكتملت دورة المعالم وعادت إلى الأفق العام
+          _stopCinematicTour();
+        } else {
+          _currentWaypointIndex = toIndex;
+          _tourSegmentStartMs = now;
+          _currentTourLabel = toWp.label;
+          if (mounted) setState(() {});
+        }
+      }
+    }
+
     // 1. Model Growth Animation
     for (final am in _animatedModels) {
       final elapsed = now - am.bornAt;
@@ -5325,21 +5599,23 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       // الربط ينتظر بناء [DomLikeListenable]؛ نُعيد المحاولة حتى ينجح بدل
       // الاعتماد على توقيت إطار واحد.
       if (!_scenePointerBound) _bindScenePointer();
-      if (_autoRotate && !_isFlying) {
+      if (_autoRotate && !_isFlying && !_isCinematicTour) {
         _controls.autoRotate = true;
         _controls.autoRotateSpeed = 0.4;
       } else {
         // التدوير التلقائي يدور حول الهدف، فلا يجوز أن يعمل أثناء التحليق
-        // إلى غرسة جديدة وإلا انحرف مسار الكاميرا.
+        // إلى غرسة جديدة أو أثناء جولة الفردوس السينمائية.
         _controls.autoRotate = false;
       }
       // 2. حدود ناعمة لنقطة النظر قبل حساب الأوربت: تمنع السحب الطولي من
       //    رفع الكاميرا إلى السحب أو قذف النظر خارج حدود الجنة.
-      final t = _controls.target;
-      t.x = t.x.clamp(_kPanMinX, _kPanMaxX).toDouble();
-      t.y = t.y.clamp(_kPanMinY, _kPanMaxY).toDouble();
-      t.z = t.z.clamp(_kPanMinZ, _kPanMaxZ).toDouble();
-      _controls.update();
+      if (!_isCinematicTour) {
+        final t = _controls.target;
+        t.x = t.x.clamp(_kPanMinX, _kPanMaxX).toDouble();
+        t.y = t.y.clamp(_kPanMinY, _kPanMaxY).toDouble();
+        t.z = t.z.clamp(_kPanMinZ, _kPanMaxZ).toDouble();
+        _controls.update();
+      }
       render();
     }
 
