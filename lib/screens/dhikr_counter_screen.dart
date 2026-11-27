@@ -110,15 +110,25 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen>
     super.dispose();
   }
 
-  void _onTasbeehTap() {
+  void _onTasbeehTap({Offset? tapPosition}) {
     _tapAnimationController.forward().then(
       (_) => _tapAnimationController.reverse(),
     );
-    HapticFeedback.lightImpact();
+
+    final newSessionCount = _sessionCount + 1;
+    final newTotalCount = _totalCount + 1;
+
+    // 🌊 تموج مائي ضوئي عند موضع اللمس في أي نقطة بالشاشة
+    if (tapPosition != null) {
+      _spawnTouchRipple(tapPosition);
+    }
+
+    // 📿 محرك الهابتك التكيفي الذكي
+    _triggerAdaptiveHaptic(newSessionCount);
 
     setState(() {
-      _sessionCount++;
-      _totalCount++;
+      _sessionCount = newSessionCount;
+      _totalCount = newTotalCount;
     });
 
     final reward = Reward(
@@ -145,9 +155,54 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen>
     }
   }
 
+  /// 📿 محرك الهابتك التكيفي الذكي (Adaptive Spiritual Haptic Engine):
+  /// - النقرة العادية: نبض خفيف ناعم يؤكد الذكر
+  /// - محطة الـ ٣٣: نبض مزدوج متناغم ينبه المستخدم باكتمال ثلث الدورة
+  /// - تمام المئة والختام: نبض رخيم فخم مزدوج يُشعر القلب بالسكينة
+  void _triggerAdaptiveHaptic(int count) {
+    final cycle = _targetCycle > 0 ? _targetCycle : 33;
+    final isMilestone = (count % cycle == 0 && count > 0);
+    final isThird = (count % 33 == 0 && count > 0);
+
+    if (isMilestone) {
+      HapticFeedback.heavyImpact();
+      Future.delayed(const Duration(milliseconds: 90), () {
+        HapticFeedback.heavyImpact();
+      });
+    } else if (isThird) {
+      HapticFeedback.mediumImpact();
+      Future.delayed(const Duration(milliseconds: 70), () {
+        HapticFeedback.lightImpact();
+      });
+    } else {
+      HapticFeedback.lightImpact();
+    }
+  }
+
+  /// 🌊 إنتاج تموج مائي ضوئي عند نقطة لمس الشاشة
+  void _spawnTouchRipple(Offset position) {
+    final key = _seedId++;
+    final controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+    final ripple = _ZenRipple(
+      id: key,
+      position: position,
+      controller: controller,
+    );
+
+    setState(() => _zenRipples.add(ripple));
+    controller.forward().then((_) {
+      if (mounted) {
+        setState(() => _zenRipples.removeWhere((r) => r.id == key));
+        controller.dispose();
+      }
+    });
+  }
+
   void _onCycleComplete() {
     _bloomController.forward(from: 0.0);
-    HapticFeedback.heavyImpact();
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -476,26 +531,30 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // 1. Ambient Spiritual Glow Background
+          // 1. Ambient Spiritual Glow Background (Tap-Anywhere)
           Positioned.fill(
-            child: AnimatedBuilder(
-              animation: _pulseController,
-              builder: (context, child) {
-                final glow = 0.25 + _pulseController.value * 0.15;
-                return Container(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment.center,
-                      radius: 0.85,
-                      colors: [
-                        const Color(0xFF1B5E34).withValues(alpha: glow),
-                        const Color(0xFF082216),
-                        const Color(0xFF020E08),
-                      ],
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (details) => _onTasbeehTap(tapPosition: details.globalPosition),
+              child: AnimatedBuilder(
+                animation: _pulseController,
+                builder: (context, child) {
+                  final glow = 0.25 + _pulseController.value * 0.15;
+                  return Container(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: Alignment.center,
+                        radius: 0.85,
+                        colors: [
+                          const Color(0xFF1B5E34).withValues(alpha: glow),
+                          const Color(0xFF082216),
+                          const Color(0xFF020E08),
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
 
@@ -520,97 +579,98 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen>
                   // Target Cycle Selector Pills (33 / 100 / ∞)
                   _buildTargetSelector(),
 
-                  const Spacer(),
-
-                  // Centerpiece: The Sacred Blooming Lotus Counter
-                  GestureDetector(
-                    onTap: _onTasbeehTap,
-                    child: ScaleTransition(
-                      scale: _tapScale,
-                      child: SizedBox(
-                        width: 270,
-                        height: 270,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            // 33 Petal Glowing Lotus Painter
-                            CustomPaint(
-                              size: const Size(270, 270),
-                              painter: _BloomingLotusPainter(
-                                completedPetals: currentInCycle,
-                                totalPetals: activeCycleTarget,
-                                glowIntensity: _pulseController.value,
-                              ),
-                            ),
-
-                            // Central Sacred Core Pebble
-                            Container(
-                              width: 175,
-                              height: 175,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: const RadialGradient(
-                                  colors: [
-                                    Color(0xFF2E8A4E),
-                                    Color(0xFF1B5E34),
-                                    Color(0xFF0C301A),
-                                  ],
-                                ),
-                                border: Border.all(
-                                  color: const Color(
-                                    0xFFFFD700,
-                                  ).withValues(alpha: 0.75),
-                                  width: 2.0,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: const Color(
-                                      0xFFFFD700,
-                                    ).withValues(alpha: 0.35),
-                                    blurRadius: 28,
-                                    spreadRadius: 2,
+                  // Centerpiece: The Sacred Blooming Lotus Counter & Tap-Anywhere zone
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTapDown: (details) => _onTasbeehTap(tapPosition: details.globalPosition),
+                      child: Center(
+                        child: ScaleTransition(
+                          scale: _tapScale,
+                          child: SizedBox(
+                            width: 270,
+                            height: 270,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                // 33 Petal Glowing Lotus Painter
+                                CustomPaint(
+                                  size: const Size(270, 270),
+                                  painter: _BloomingLotusPainter(
+                                    completedPetals: currentInCycle,
+                                    totalPetals: activeCycleTarget,
+                                    glowIntensity: _pulseController.value,
                                   ),
-                                  BoxShadow(
-                                    color: const Color(
-                                      0xFF00E676,
-                                    ).withValues(alpha: 0.25),
-                                    blurRadius: 40,
-                                    spreadRadius: 4,
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    NumberFormatter.toArabic(_sessionCount),
-                                    style: const TextStyle(
-                                      fontSize: 48,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFFFFD700),
-                                      height: 1.1,
+                                ),
+
+                                // Central Sacred Core Pebble
+                                Container(
+                                  width: 175,
+                                  height: 175,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: const RadialGradient(
+                                      colors: [
+                                        Color(0xFF2E8A4E),
+                                        Color(0xFF1B5E34),
+                                        Color(0xFF0C301A),
+                                      ],
                                     ),
-                                  ),
-                                  Text(
-                                    widget.dhikr.actionLabel,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: Colors.white.withValues(
-                                        alpha: 0.9,
+                                    border: Border.all(
+                                      color: const Color(
+                                        0xFFFFD700,
+                                      ).withValues(alpha: 0.75),
+                                      width: 2.0,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(
+                                          0xFFFFD700,
+                                        ).withValues(alpha: 0.35),
+                                        blurRadius: 28,
+                                        spreadRadius: 2,
                                       ),
-                                      letterSpacing: 1.2,
-                                    ),
+                                      BoxShadow(
+                                        color: const Color(
+                                          0xFF00E676,
+                                        ).withValues(alpha: 0.25),
+                                        blurRadius: 40,
+                                        spreadRadius: 4,
+                                      ),
+                                    ],
                                   ),
-                                ],
-                              ),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        NumberFormatter.toArabic(_sessionCount),
+                                        style: const TextStyle(
+                                          fontSize: 48,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFFFFD700),
+                                          height: 1.1,
+                                        ),
+                                      ),
+                                      Text(
+                                        widget.dhikr.actionLabel,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: Colors.white.withValues(
+                                            alpha: 0.9,
+                                          ),
+                                          letterSpacing: 1.2,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-
-                  const Spacer(),
 
                   // Bottom Total Rewards Strip
                   _buildBottomGardenLink(),
@@ -620,9 +680,24 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen>
             ),
           ),
 
-          // 3. Floating Golden Seeds Drops
+          // 3. Dynamic Water Light Touch Ripples
+          ..._zenRipples.map((ripple) {
+            return AnimatedBuilder(
+              animation: ripple.controller,
+              builder: (context, _) {
+                return CustomPaint(
+                  painter: _ZenTouchRipplePainter(
+                    center: ripple.position,
+                    progress: ripple.controller.value,
+                  ),
+                );
+              },
+            );
+          }),
+
+          // 4. Floating Golden Seeds Drops
           ..._buildFloatingSeedSprites(),
-          // 4. Celebration burst overlay (cycle completion)
+          // 5. Celebration burst overlay (cycle completion)
           Positioned.fill(child: _buildCelebrationOverlay()),
         ],
       ),
@@ -1349,29 +1424,11 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen>
   }
 
   void _onZenTap(Offset position) {
-    _onTasbeehTap();
+    _onTasbeehTap(tapPosition: position);
     if (!_zenChromeVisible) {
       setState(() => _zenChromeVisible = true);
     }
     _restartZenHideTimer();
-    final key = _seedId++;
-    final controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 650),
-    );
-    final ripple = _ZenRipple(
-      id: key,
-      position: position,
-      controller: controller,
-    );
-
-    setState(() => _zenRipples.add(ripple));
-    controller.forward().then((_) {
-      if (mounted) {
-        setState(() => _zenRipples.removeWhere((r) => r.id == key));
-        controller.dispose();
-      }
-    });
   }
 }
 
