@@ -4572,7 +4572,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                     const Text(
                       'جولة الفردوس',
                       style: TextStyle(
-                        fontFamily: 'Cairo',
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
                         color: Color(0xFFFFD700),
@@ -4592,7 +4591,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                       child: Text(
                         '${_currentWaypointIndex + 1} / ${_tourWaypoints.length}',
                         style: const TextStyle(
-                          fontFamily: 'Cairo',
                           fontSize: 9,
                           fontWeight: FontWeight.bold,
                           color: Colors.white,
@@ -4607,7 +4605,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                   builder: (_, label, child) => Text(
                     label,
                     style: const TextStyle(
-                      fontFamily: 'Cairo',
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
                       color: Colors.white,

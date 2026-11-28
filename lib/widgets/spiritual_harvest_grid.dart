@@ -50,7 +50,6 @@ class SpiritualHarvestGrid extends StatelessWidget {
               Text(
                 '🌿 مصفوفة الحصاد والذكر الأسبوعي',
                 style: TextStyle(
-                  fontFamily: 'Cairo',
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
                   color: Color(0xFFFFD700),
@@ -94,7 +93,6 @@ class SpiritualHarvestGrid extends StatelessWidget {
                     child: Text(
                       count > 0 ? NumberFormatter.toArabic(count) : '-',
                       style: TextStyle(
-                        fontFamily: 'Cairo',
                         fontSize: count > 99 ? 10 : 12,
                         fontWeight: FontWeight.bold,
                         color: count > 300 ? Colors.black : Colors.white,
@@ -105,7 +103,6 @@ class SpiritualHarvestGrid extends StatelessWidget {
                   Text(
                     _weekdaysAr[index],
                     style: TextStyle(
-                      fontFamily: 'Cairo',
                       fontSize: 10,
                       color: isToday
                           ? const Color(0xFFFFD700)

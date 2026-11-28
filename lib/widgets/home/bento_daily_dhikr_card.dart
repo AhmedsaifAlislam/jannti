@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/dhikr.dart';
+import '../../models/reward_type.dart';
 import '../../theme/app_typography.dart';
 import '../../utils/garden_assets.dart';
 import '../islamic_pattern_overlay.dart';
@@ -73,7 +74,6 @@ class BentoDailyDhikrCard extends StatelessWidget {
                             Text(
                               isFriday ? '🌙 صلوات الجمعة المباركة' : '✨ غرس اليوم المختار',
                               style: const TextStyle(
-                                fontFamily: 'Cairo',
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
                                 color: Color(0xFFFFD700),
@@ -106,7 +106,7 @@ class BentoDailyDhikrCard extends StatelessWidget {
                         children: [
                           Text(
                             featuredDhikr.arabicText,
-                            style: AppTypography.dhikrArabic(context).copyWith(
+                            style: AppType.verse.copyWith(
                               fontSize: 18,
                               height: 1.5,
                               color: Colors.white,
@@ -125,7 +125,6 @@ class BentoDailyDhikrCard extends StatelessWidget {
                               Text(
                                 'غراسه: ${featuredDhikr.rewardType.arabicSingular}',
                                 style: const TextStyle(
-                                  fontFamily: 'Cairo',
                                   fontSize: 12,
                                   color: Color(0xFFE8C97A),
                                 ),
