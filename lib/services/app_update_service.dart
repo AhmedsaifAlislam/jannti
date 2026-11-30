@@ -15,8 +15,8 @@ class AppUpdateService {
   factory AppUpdateService() => _instance;
   AppUpdateService._internal();
 
-  static const int currentVersionCode = 5;
-  static const String currentVersionName = '1.0.4';
+  static const int currentVersionCode = 6;
+  static const String currentVersionName = '1.0.5';
 
   // 🌐 Default remote configuration endpoint
   // مربوط بمستودعك على GitHub
