@@ -1,6 +1,7 @@
 # 📦 حالة التسليم وحصر الأفكار — 30 نوفمبر 2026
 
 > **الإصدار:** `1.0.5+6` · **الفرع:** `main` · **المنصة:** Android (APK مباشر) + Web (Landing)
+> **المنشور:** [`v1.0.5`](https://github.com/AhmedsaifAlislam/jannti/releases/tag/v1.0.5) · **الموقع:** <https://ahmedsaifalislam.github.io/jannti/>
 > **المرجع التنفيذي:** `AGENTS.md` · **الخطة الكبرى:** `docs/JANNTI_UNIFIED_MASTER_ROADMAP.md`
 
 ---
@@ -18,7 +19,7 @@
 | إزالة أداة الحقن التجريبي | ✅ منجز | حُذف زر 🧪 وكل دوال `_openDebugInjector` من HUD |
 | مزامنة رقم الإصدار | ✅ منجز | `public 1.0.5+6` · `currentVersionCode = 6` · `version.json` |
 | البناء والاختبار | ✅ منجز | `flutter analyze` نظيف · `flutter test` 132/132 |
-| APK release | ✅ جاهز | arm64 ‏44.36MB (المرشح للنشر) · armeabi/x86_64 محليًا · `versionName 1.0.5` · arm64 split `2006` |
+| APK release | ✅ منشور | arm64 ‏44.36MB على Release `v1.0.5` · armeabi/x86_64 محليًا · `versionName 1.0.5` · arm64 split `2006` |
 | التحقق البصري | ✅ منجز | `scene ready (6/6)` ولقطة HUD بلا 🧪 |
 
 ---
@@ -99,5 +100,20 @@
 3. `flutter analyze` + `flutter test` (تم: نظيف / 132).
 4. ~~بناء APK release والتحقق من الإصدار والتوقيع.~~ ✅ `arm64 2006 / 1.0.5`، توقيع debug، وSHA-256 موثّق.
 5. ~~تشغيل الويب ولقطة بصرية تؤكد اختفاء 🧪 وسلامة المشهد.~~ ✅ `6/6` ولا زر حقن.
-6. كوميت + دفع `main` + وسم `v1.0.5` + نشر Release مع الـAPK.
-7. التحقق من تحديث GitHub Pages ومن رابط `releases/latest`.
+6. ~~كوميت + دفع `main` + وسم `v1.0.5` + نشر Release مع الـAPK.~~ ✅ 2026-11-30:
+   `main = e0109d1`، الوسم `v1.0.5`، وRelease منشور بأصل arm64 (`44,359,852` بايت).
+7. ~~التحقق من تحديث GitHub Pages ومن رابط `releases/latest`.~~ ✅ التنزيل المجهول
+   أعاد نفس البايتات ونفس SHA-256، والموقع الحيّ يحمل شارة `v1.0.5`.
+
+---
+
+## 5. التحقق النهائي بعد النشر
+
+| الفحص | النتيجة |
+|-------|---------|
+| `releases/latest` | `v1.0.5` · `draft=false` · `prerelease=false` |
+| أصل APK على GitHub | `44,359,852` بايت · حالة `uploaded` |
+| تنزيل مجهول (بلا توكن) | نفس البايتات بالضبط |
+| SHA-256 بعد التنزيل | `4533ddcf…9d4d6da` — مطابق للملف المبني |
+| صفحة الإصدار | 200 · العنوان العربي والملاحظات كاملة |
+| GitHub Pages الحيّ | شارة `v1.0.5` · 44MB · أندرويد 7.0 · لا ادعاء 24MB |
