@@ -21,7 +21,7 @@ class AppVersionInfo {
     required this.title,
     required this.releaseNotes,
     required this.apkUrl,
-    required this.apkSha256,
+    this.apkSha256 = '',
     this.webUrl,
     this.forceUpdate = false,
     this.activeUsersBase,
