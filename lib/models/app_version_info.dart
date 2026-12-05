@@ -8,8 +8,6 @@ class AppVersionInfo {
   final String? apkSha256;
   final String? webUrl;
   final bool forceUpdate;
-
-  // Remote community metrics remain disabled until a verified source exists.
   final int? activeUsersBase;
   final bool activeUsersEnabled;
   final int activeUsersGrowthPerDay;
@@ -62,26 +60,7 @@ class AppVersionInfo {
   }
 
   bool get hasValidApkSha256 =>
-      RegExp(r'^[a-f0-9]{64}.hasMatch(apkSha256 ?? '');
-
-  Map<String, dynamic> toJson() {
-    return {
-      'version_name': versionName,
-      'version_code': versionCode,
-      'min_supported_version_code': minSupportedVersionCode,
-      'title': title,
-      'release_notes': releaseNotes,
-      'apk_url': apkUrl,
-      'apk_sha256': apkSha256,
-      'web_url': webUrl,
-      'force_update': forceUpdate,
-      'active_users_base': activeUsersBase,
-      'active_users_enabled': activeUsersEnabled,
-      'active_users_growth_per_day': activeUsersGrowthPerDay,
-    };
-  }
-}
-).hasMatch(apkSha256 ?? '');
+      RegExp(r'^[a-f0-9]{64}$').hasMatch(apkSha256 ?? '');
 
   Map<String, dynamic> toJson() {
     return {
