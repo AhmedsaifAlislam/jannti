@@ -43,9 +43,10 @@ class AppUpdateService {
   }
 
   /// تثبيت الـ APK المحمّل مسبقًا
-  Future<void> installDownloadedApk() async {
+  Future<void> installDownloadedApk({required String expectedSha256}) async {
+    if (!_isValidSha256(expectedSha256)) return;
     try {
-      await _channel.invokeMethod('installDownloadedApk');
+      await _channel.invokeMethod('installDownloadedApk', {'sha256': expectedSha256});
     } catch (e) {
       debugPrint('⚠️ Install error: $e');
     }
@@ -62,6 +63,7 @@ class AppUpdateService {
         final data = json.decode(utf8.decode(response.bodyBytes));
         if (data is Map<String, dynamic>) {
           final info = AppVersionInfo.fromJson(data);
+          if (!_isValidSha256(info.apkSha256)) return null;
           if (!_isTrustedReleaseUrl(info.apkUrl, requireApk: true)) return null;
           if (info.webUrl != null && !_isTrustedReleaseUrl(info.webUrl!, requireApk: false)) return null;
           return info;
@@ -118,7 +120,7 @@ class AppUpdateService {
         await JannatiUpdateDialog.show(
           context: context,
           versionInfo: remoteInfo,
-          onUpdate: () => openDownloadUrl(remoteInfo.apkUrl),
+          onUpdate: () => openDownloadUrl(remoteInfo.apkUrl, expectedSha256: remoteInfo.apkSha256),
         );
       } else {
         if (isManual) {
@@ -135,7 +137,8 @@ class AppUpdateService {
   }
 
   /// Opens the APK download URL or initiates in-app download & install
-  Future<void> openDownloadUrl(String url) async {
+  Future<void> openDownloadUrl(String url, {required String expectedSha256}) async {
+    if (!_isValidSha256(expectedSha256)) return;
     if (!_isTrustedReleaseUrl(url, requireApk: url.toLowerCase().endsWith('.apk'))) {
       debugPrint('⚠️ Rejected untrusted update URL');
       return;
@@ -146,7 +149,7 @@ class AppUpdateService {
         launchWebUrl(url);
       } else {
         if (url.toLowerCase().endsWith('.apk')) {
-          await _channel.invokeMethod('downloadAndInstallApk', {'url': url});
+          await _channel.invokeMethod('downloadAndInstallApk', {'url': url, 'sha256': expectedSha256});
         } else {
           await _channel.invokeMethod('openUrl', {'url': url});
         }
@@ -156,6 +159,65 @@ class AppUpdateService {
       debugPrint('⚠️ Error launching update URL: $e');
     }
   }
+
+  bool _isValidSha256(String value) => RegExp(r'^[a-fA-F0-9]{64}
+    final uri = Uri.tryParse(raw);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host != 'github.com' ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasPort ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return false;
+    }
+    final parts = uri.pathSegments;
+    if (parts.length < 5 ||
+        parts[0] != 'AhmedsaifAlislam' ||
+        parts[1] != 'jannti' ||
+        parts[2] != 'releases') {
+      return false;
+    }
+    if (requireApk) {
+      return parts.length == 6 &&
+          parts[3] == 'download' &&
+          parts[5].toLowerCase().endsWith('.apk');
+    }
+    return parts.length == 5 && parts[3] == 'tag';
+  }
+
+  void _showSnackBar(
+    BuildContext context,
+    String message, {
+    bool isGold = false,
+  }) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          textDirection: TextDirection.rtl,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+            color: isGold ? const Color(0xFFFFD700) : Colors.white,
+          ),
+        ),
+        backgroundColor: const Color(0xFF0D2818),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: isGold ? const Color(0xFFFFD700) : Colors.white24,
+            width: 1.2,
+          ),
+        ),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+}
+).hasMatch(value);
 
   bool _isTrustedReleaseUrl(String raw, {required bool requireApk}) {
     final uri = Uri.tryParse(raw);
