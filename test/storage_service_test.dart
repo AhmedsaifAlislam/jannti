@@ -106,4 +106,20 @@ void main() {
     );
   });
 
+  test('recovers an interrupted counter and widget-marker commit', () async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      'counter_commit_journal_v1',
+      jsonEncode({
+        'counts': {'subhanallah': 7},
+      }),
+    );
+
+    await storage.init();
+
+    expect(prefs.getInt('dhikr_count_subhanallah'), 7);
+    expect(prefs.getInt('widget_reconciled_subhanallah'), 7);
+    expect(prefs.containsKey('counter_commit_journal_v1'), isFalse);
+  });
+
 }
