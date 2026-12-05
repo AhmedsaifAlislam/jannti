@@ -52,10 +52,10 @@ class AssetDownloadService {
 
   /// Reject absolute paths, traversal segments and platform-specific drive paths.
   String? _safeArchivePath(String archiveName) {
-    final normalized = archiveName.replaceAll(r'\\', '/');
+    final normalized = archiveName.replaceAll(String.fromCharCode(92), '/');
     if (normalized.isEmpty ||
         normalized.startsWith('/') ||
-        normalized.contains(r'\x00')) {
+        normalized.contains(String.fromCharCode(0))) {
       return null;
     }
 
