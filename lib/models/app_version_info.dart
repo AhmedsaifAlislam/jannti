@@ -5,6 +5,7 @@ class AppVersionInfo {
   final String title;
   final List<String> releaseNotes;
   final String apkUrl;
+  final String apkSha256;
   final String? webUrl;
   final bool forceUpdate;
 
@@ -20,6 +21,7 @@ class AppVersionInfo {
     required this.title,
     required this.releaseNotes,
     required this.apkUrl,
+    this.apkSha256 = '',
     this.webUrl,
     this.forceUpdate = false,
     this.activeUsersBase,
@@ -46,6 +48,7 @@ class AppVersionInfo {
               .toList() ??
           [],
       apkUrl: json['apk_url']?.toString() ?? '',
+      apkSha256: json['apk_sha256']?.toString().toLowerCase() ?? '',
       webUrl: json['web_url']?.toString(),
       forceUpdate: json['force_update'] == true,
       activeUsersBase: json['active_users_base'] is int
@@ -66,6 +69,7 @@ class AppVersionInfo {
       'title': title,
       'release_notes': releaseNotes,
       'apk_url': apkUrl,
+      'apk_sha256': apkSha256,
       'web_url': webUrl,
       'force_update': forceUpdate,
       'active_users_base': activeUsersBase,

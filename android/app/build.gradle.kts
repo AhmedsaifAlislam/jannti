@@ -16,8 +16,13 @@ android {
 
     repositories {
         mavenCentral()
+        // Resolve the pinned Flutter package from this machine's Pub cache.
+        // Avoid binding the Android build to one developer's Windows home.
+        val pubCache = System.getenv("PUB_CACHE")
+            ?: System.getenv("LOCALAPPDATA")?.let { "$it/Pub/Cache" }
+            ?: "${System.getProperty("user.home")}/.pub-cache"
         flatDir {
-            dirs("C:\\Users\\Zain\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\flutter_gl_flutterflow-0.0.23\\android\\libs\\aars")
+            dirs("$pubCache/hosted/pub.dev/flutter_gl_flutterflow-0.0.23/android/libs/aars")
         }
     }
 
