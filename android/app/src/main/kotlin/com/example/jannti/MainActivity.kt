@@ -17,6 +17,8 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileInputStream
+import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.example.jannti/audio"
@@ -27,6 +29,7 @@ class MainActivity : FlutterActivity() {
 
     // APK download tracking
     private var apkDownloadId: Long = -1L
+    private var apkExpectedSha256: String? = null
     private var apkDownloadReceiver: BroadcastReceiver? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -85,16 +88,17 @@ class MainActivity : FlutterActivity() {
                 }
                 "downloadAndInstallApk" -> {
                     val url = call.argument<String>("url")
-                    if (!url.isNullOrBlank() && isTrustedUpdateUrl(url, true)) {
+                    val sha256 = call.argument<String>("sha256")?.lowercase()
+                    if (!url.isNullOrBlank() && isTrustedUpdateUrl(url, true) && isValidSha256(sha256)) {
                         try {
-                            downloadAndInstallApk(url)
+                            downloadAndInstallApk(url, sha256!!)
                             result.success(true)
                         } catch (e: Exception) {
                             Log.e(TAG, "Failed to start APK download: $url", e)
                             result.error("DOWNLOAD_FAILED", e.message, null)
                         }
                     } else {
-                        result.error("INVALID_URL", "Only trusted HTTPS GitHub release APK URLs are allowed", null)
+                        result.error("INVALID_UPDATE", "A trusted HTTPS release URL and SHA-256 are required", null)
                     }
                 }
                 "getApkDownloadProgress" -> {
@@ -102,15 +106,20 @@ class MainActivity : FlutterActivity() {
                     result.success(progressMap)
                 }
                 "installDownloadedApk" -> {
+                    val expectedSha256 = call.argument<String>("sha256")?.lowercase()
                     val apkFile = File(
                         getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
                         "jannati_update.apk"
                     )
-                    if (apkFile.exists()) {
+                    val verifiedSha256 = getSharedPreferences("JannatiUpdatePrefs", Context.MODE_PRIVATE)
+                        .getString("verified_apk_sha256", null)
+                    if (!isValidSha256(expectedSha256) || expectedSha256 != verifiedSha256 ||
+                        !apkFile.isFile || sha256OfFile(apkFile) != expectedSha256) {
+                        apkFile.delete()
+                        result.error("CHECKSUM_MISMATCH", "APK SHA-256 verification failed", null)
+                    } else {
                         installApk(apkFile)
                         result.success(true)
-                    } else {
-                        result.error("FILE_NOT_FOUND", "APK file not found", null)
                     }
                 }
                 else -> result.notImplemented()
@@ -179,8 +188,13 @@ class MainActivity : FlutterActivity() {
 
     // --- In-app APK Download + Install ---
 
-    private fun downloadAndInstallApk(url: String) {
-        require(isTrustedUpdateUrl(url, true)) { "Untrusted APK URL" }
+    private fun downloadAndInstallApk(url: String, expectedSha256: String) {
+        require(isTrustedUpdateUrl(url, true) && isValidSha256(expectedSha256)) { "Untrusted APK URL or invalid SHA-256" }
+        apkExpectedSha256 = expectedSha256
+        getSharedPreferences("JannatiUpdatePrefs", Context.MODE_PRIVATE).edit()
+            .putString("expected_apk_sha256", expectedSha256)
+            .remove("verified_apk_sha256")
+            .apply()
         Log.d(TAG, "Starting APK download: $url")
         unregisterApkReceiver()
 
@@ -218,11 +232,22 @@ class MainActivity : FlutterActivity() {
                 }
                 cursor.close()
 
-                if (success) {
-                    Log.d(TAG, "APK download complete, launching installer")
-                    installApk(apkFile)
+                val expected = apkExpectedSha256
+                    ?: getSharedPreferences("JannatiUpdatePrefs", Context.MODE_PRIVATE)
+                        .getString("expected_apk_sha256", null)
+                val verified = success && isValidSha256(expected) &&
+                    apkFile.isFile && sha256OfFile(apkFile) == expected
+                if (verified) {
+                    getSharedPreferences("JannatiUpdatePrefs", Context.MODE_PRIVATE).edit()
+                        .putString("verified_apk_sha256", expected)
+                        .apply()
+                    Log.d(TAG, "APK download complete and SHA-256 verified")
                 } else {
-                    Log.e(TAG, "APK download failed or cancelled")
+                    apkFile.delete()
+                    getSharedPreferences("JannatiUpdatePrefs", Context.MODE_PRIVATE).edit()
+                        .remove("verified_apk_sha256")
+                        .apply()
+                    Log.e(TAG, "APK download failed or SHA-256 verification failed")
                 }
                 unregisterApkReceiver()
             }
@@ -241,6 +266,22 @@ class MainActivity : FlutterActivity() {
                 IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
             )
         }
+    }
+
+    private fun isValidSha256(value: String?): Boolean =
+        value != null && Regex("^[a-fA-F0-9]{64}$").matches(value)
+
+    private fun sha256OfFile(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun installApk(apkFile: File) {
@@ -294,10 +335,13 @@ class MainActivity : FlutterActivity() {
         )
         cursor.close()
         val progress = if (total > 0) downloaded.toDouble() / total.toDouble() else 0.0
+        val verifiedSha256 = getSharedPreferences("JannatiUpdatePrefs", Context.MODE_PRIVATE)
+            .getString("verified_apk_sha256", null)
         val statusStr = when (status) {
             DownloadManager.STATUS_RUNNING,
             DownloadManager.STATUS_PENDING -> "downloading"
-            DownloadManager.STATUS_SUCCESSFUL -> "complete"
+            DownloadManager.STATUS_SUCCESSFUL ->
+                if (isValidSha256(verifiedSha256) && verifiedSha256 == apkExpectedSha256) "complete" else "failed"
             DownloadManager.STATUS_FAILED,
             DownloadManager.STATUS_PAUSED -> "failed"
             else -> "idle"
