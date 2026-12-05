@@ -48,7 +48,7 @@ This document tracks reliability and security work separately from product roadm
 
 ### Quality gate
 
-- Added CI for Flutter 3.44.0: dependency resolution, `flutter analyze`, `flutter test`, Web release build, and Android debug APK compilation.
+- Added CI for Flutter 3.50.2: dependency resolution, `flutter analyze`, `flutter test`, Web release build, and Android debug APK compilation.
 
 ### Community trust
 
