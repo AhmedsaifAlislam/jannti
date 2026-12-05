@@ -18,8 +18,6 @@ class AppUpdateService {
   static const int currentVersionCode = 6;
   static const String currentVersionName = '1.0.5';
 
-  // 🌐 Default remote configuration endpoint
-  // مربوط بمستودعك على GitHub
   static String updateConfigUrl =
       'https://raw.githubusercontent.com/AhmedsaifAlislam/jannti/main/version.json';
 
@@ -30,7 +28,6 @@ class AppUpdateService {
   bool _isChecking = false;
   bool get isChecking => _isChecking;
 
-  /// استعلام عن تقدم تنزيل الـ APK من الـ DownloadManager
   Future<Map<String, dynamic>> getDownloadProgress() async {
     try {
       final result = await _channel.invokeMapMethod<String, dynamic>(
@@ -42,7 +39,6 @@ class AppUpdateService {
     }
   }
 
-  /// تثبيت الـ APK المحمّل مسبقًا
   Future<void> installDownloadedApk() async {
     try {
       await _channel.invokeMethod('installDownloadedApk');
@@ -51,7 +47,6 @@ class AppUpdateService {
     }
   }
 
-  /// Fetches remote version info from [updateConfigUrl]
   Future<AppVersionInfo?> fetchRemoteVersion() async {
     try {
       final uri = Uri.parse(updateConfigUrl);
@@ -69,8 +64,6 @@ class AppUpdateService {
     return null;
   }
 
-  /// Checks for updates and displays the luxury dialog if an update is available.
-  /// If [isManual] is true, it displays feedback SnackBar if already up to date or failed.
   Future<void> checkAndPromptUpdate(
     BuildContext context, {
     bool isManual = false,
@@ -88,7 +81,6 @@ class AppUpdateService {
       }
 
       final remoteInfo = await fetchRemoteVersion();
-
       if (!context.mounted) return;
 
       if (remoteInfo == null) {
@@ -102,49 +94,77 @@ class AppUpdateService {
         return;
       }
 
-      // تهيئة خدمة المستخدمين النشطين من التهيئة البُعدية (بدون طلب شبكة إضافي)
       CommunityStatsService().configure(
         base: remoteInfo.activeUsersBase,
         enabled: remoteInfo.activeUsersEnabled,
         growthPerDay: remoteInfo.activeUsersGrowthPerDay,
       );
 
-      // Check if remote version is newer
       if (remoteInfo.versionCode > currentVersionCode) {
+        if (!remoteInfo.hasValidApkSha256 ||
+            !_isTrustedReleaseApkUrl(remoteInfo.apkUrl)) {
+          _showSnackBar(
+            context,
+            'تم إيقاف التحديث: رابط أو بصمة ملف APK غير موثوقين.',
+            isGold: false,
+          );
+          return;
+        }
+
         await JannatiUpdateDialog.show(
           context: context,
           versionInfo: remoteInfo,
-          onUpdate: () => openDownloadUrl(remoteInfo.apkUrl),
+          onUpdate: () => openDownloadUrl(
+            remoteInfo.apkUrl,
+            expectedSha256: remoteInfo.apkSha256,
+          ),
         );
-      } else {
-        if (isManual) {
-          _showSnackBar(
-            context,
-            'أنت تستخدم أحدث إصدار مبارك من جنّتي (v$currentVersionName) 🌿✨',
-            isGold: true,
-          );
-        }
+      } else if (isManual) {
+        _showSnackBar(
+          context,
+          'أنت تستخدم أحدث إصدار مبارك من جنّتي (v$currentVersionName) 🌿✨',
+          isGold: true,
+        );
       }
     } finally {
       _isChecking = false;
     }
   }
 
-  /// Opens the APK download URL or initiates in-app download & install
-  Future<void> openDownloadUrl(String url) async {
+  bool _isTrustedReleaseApkUrl(String value) {
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.toLowerCase() == 'github.com' &&
+        uri.userInfo.isEmpty &&
+        uri.port == 443 &&
+        uri.path.startsWith('/AhmedsaifAlislam/jannti/releases/download/') &&
+        uri.path.toLowerCase().endsWith('.apk');
+  }
+
+  Future<void> openDownloadUrl(
+    String url, {
+    String? expectedSha256,
+  }) async {
     if (url.isEmpty) return;
 
     try {
+      if (!_isTrustedReleaseApkUrl(url) ||
+          !RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(expectedSha256 ?? '')) {
+        throw const FormatException(
+          'APK update requires a trusted HTTPS release URL and SHA-256.',
+        );
+      }
+
       if (kIsWeb) {
         launchWebUrl(url);
       } else {
-        if (url.toLowerCase().endsWith('.apk')) {
-          await _channel.invokeMethod('downloadAndInstallApk', {'url': url});
-        } else {
-          await _channel.invokeMethod('openUrl', {'url': url});
-        }
+        await _channel.invokeMethod('downloadAndInstallApk', {
+          'url': url,
+          'sha256': expectedSha256!.toLowerCase(),
+        });
       }
-      debugPrint('🚀 Handled update URL: $url');
+      debugPrint('🚀 Handled verified update URL: $url');
     } catch (e) {
       debugPrint('⚠️ Error launching update URL: $e');
     }
