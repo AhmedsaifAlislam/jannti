@@ -43,14 +43,35 @@ class StorageService {
     if (raw == null || raw.isEmpty) return;
 
     final decoded = jsonDecode(raw) as Map<String, dynamic>;
+    final rewardJson = decoded['rewards'] as List<dynamic>? ?? const [];
+    if (rewardJson.isNotEmpty) {
+      final recoveredRewards = rewardJson
+          .map((item) => Reward.fromJson(item as Map<String, dynamic>))
+          .toList();
+      final merged = _getPersistedRewards();
+      final knownIds = merged.map((reward) => reward.id).toSet();
+      for (final reward in recoveredRewards) {
+        if (knownIds.add(reward.id)) merged.add(reward);
+      }
+      await _p.setString(
+        'rewards_list',
+        jsonEncode(merged.map((reward) => reward.toJson()).toList()),
+      );
+      _cachedRewardsList = merged;
+    }
+
     final counts = decoded['counts'] as Map<String, dynamic>? ?? const {};
     for (final entry in counts.entries) {
       final value = (entry.value as num).toInt();
       await _p.setInt('dhikr_count_${entry.key}', value);
       await _p.setInt('widget_reconciled_${entry.key}', value);
     }
+
     await _p.remove(_counterCommitJournalKey);
-    debugPrint('♻️ Recovered interrupted counter commit (${counts.length} items)');
+    debugPrint(
+      '♻️ Recovered interrupted storage commit '
+      '(${counts.length} counters, ${rewardJson.length} rewards)',
+    );
   }
 
   // --- ⚡ In-Memory Buffer & Fast Batching System ---
@@ -76,46 +97,62 @@ class StorageService {
 
     try {
       final countsBatch = Map<String, int>.from(_pendingDhikrCounts);
-      if (countsBatch.isNotEmpty) {
-        // The journal makes the two externally visible preference keys
-        // recoverable as one logical commit after process termination.
+      final rewardsBatch = List<Reward>.from(_pendingRewards);
+
+      if (countsBatch.isNotEmpty || rewardsBatch.isNotEmpty) {
+        // One write-ahead record covers both rewards and their associated
+        // counters/Widget markers. Startup can replay the whole logical commit.
         await _p.setString(
           _counterCommitJournalKey,
-          jsonEncode({'counts': countsBatch}),
+          jsonEncode({
+            'counts': countsBatch,
+            'rewards': rewardsBatch.map((reward) => reward.toJson()).toList(),
+          }),
         );
+
+        List<Reward>? committedRewards;
+        if (rewardsBatch.isNotEmpty) {
+          final persistedRewards = _getPersistedRewards();
+          final knownIds =
+              persistedRewards.map((reward) => reward.id).toSet();
+          committedRewards = List<Reward>.from(persistedRewards);
+          for (final reward in rewardsBatch) {
+            if (knownIds.add(reward.id)) committedRewards.add(reward);
+          }
+          await _p.setString(
+            'rewards_list',
+            jsonEncode(
+              committedRewards.map((reward) => reward.toJson()).toList(),
+            ),
+          );
+        }
+
         for (final entry in countsBatch.entries) {
           await _p.setInt('dhikr_count_${entry.key}', entry.value);
           await _p.setInt('widget_reconciled_${entry.key}', entry.value);
         }
+
+        // Clearing the journal is the commit point. Until then both batches
+        // remain in memory and can be replayed without duplicating reward IDs.
         await _p.remove(_counterCommitJournalKey);
-      }
 
-      final rewardsBatch = List<Reward>.from(_pendingRewards);
-      if (rewardsBatch.isNotEmpty) {
-        // Read only the persisted/cache base. getAllRewards() also overlays the
-        // pending batch, so using it here would append the same rewards twice.
-        final persistedRewards = _getPersistedRewards();
-        final committedRewards = <Reward>[...persistedRewards, ...rewardsBatch];
-        final jsonList = committedRewards.map((r) => r.toJson()).toList();
-        await _p.setString('rewards_list', jsonEncode(jsonList));
-
-        _cachedRewardsList = committedRewards;
-        // Remove only the exact prefix we committed; rewards recorded while the
-        // async write was in flight remain pending for the next flush.
-        if (_pendingRewards.length >= rewardsBatch.length) {
-          final sameBatch = List.generate(
-            rewardsBatch.length,
-            (index) => identical(_pendingRewards[index], rewardsBatch[index]),
-          ).every((matches) => matches);
-          if (sameBatch) _pendingRewards.removeRange(0, rewardsBatch.length);
+        if (committedRewards != null) {
+          _cachedRewardsList = committedRewards;
+          if (_pendingRewards.length >= rewardsBatch.length) {
+            final sameBatch = List.generate(
+              rewardsBatch.length,
+              (index) => identical(_pendingRewards[index], rewardsBatch[index]),
+            ).every((matches) => matches);
+            if (sameBatch) {
+              _pendingRewards.removeRange(0, rewardsBatch.length);
+            }
+          }
         }
-      }
 
-      // Retain counts changed during the write; remove only values actually
-      // committed by this batch.
-      for (final entry in countsBatch.entries) {
-        if (_pendingDhikrCounts[entry.key] == entry.value) {
-          _pendingDhikrCounts.remove(entry.key);
+        for (final entry in countsBatch.entries) {
+          if (_pendingDhikrCounts[entry.key] == entry.value) {
+            _pendingDhikrCounts.remove(entry.key);
+          }
         }
       }
 
@@ -123,7 +160,7 @@ class StorageService {
       succeeded = true;
       debugPrint('💾 Buffer flushed successfully');
     } catch (e) {
-      // Keep every uncommitted item in memory. A later flush can retry safely.
+      // The write-ahead journal and in-memory batches remain for safe retry.
       debugPrint('⚠️ flushBuffer() failed; pending data retained: $e');
     } finally {
       _isFlushing = false;
