@@ -55,12 +55,16 @@ class AppUpdateService {
   Future<AppVersionInfo?> fetchRemoteVersion() async {
     try {
       final uri = Uri.parse(updateConfigUrl);
+      if (uri.scheme != 'https' || uri.host != 'raw.githubusercontent.com' || uri.path != '/AhmedsaifAlislam/jannti/main/version.json') return null;
       final response = await http.get(uri).timeout(const Duration(seconds: 6));
 
       if (response.statusCode == 200) {
         final data = json.decode(utf8.decode(response.bodyBytes));
         if (data is Map<String, dynamic>) {
-          return AppVersionInfo.fromJson(data);
+          final info = AppVersionInfo.fromJson(data);
+          if (!_isTrustedReleaseUrl(info.apkUrl, requireApk: true)) return null;
+          if (info.webUrl != null && !_isTrustedReleaseUrl(info.webUrl!, requireApk: false)) return null;
+          return info;
         }
       }
     } catch (e) {
@@ -132,7 +136,10 @@ class AppUpdateService {
 
   /// Opens the APK download URL or initiates in-app download & install
   Future<void> openDownloadUrl(String url) async {
-    if (url.isEmpty) return;
+    if (!_isTrustedReleaseUrl(url, requireApk: url.toLowerCase().endsWith('.apk'))) {
+      debugPrint('⚠️ Rejected untrusted update URL');
+      return;
+    }
 
     try {
       if (kIsWeb) {
@@ -148,6 +155,32 @@ class AppUpdateService {
     } catch (e) {
       debugPrint('⚠️ Error launching update URL: $e');
     }
+  }
+
+  bool _isTrustedReleaseUrl(String raw, {required bool requireApk}) {
+    final uri = Uri.tryParse(raw);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host != 'github.com' ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasPort ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return false;
+    }
+    final parts = uri.pathSegments;
+    if (parts.length < 5 ||
+        parts[0] != 'AhmedsaifAlislam' ||
+        parts[1] != 'jannti' ||
+        parts[2] != 'releases') {
+      return false;
+    }
+    if (requireApk) {
+      return parts.length == 6 &&
+          parts[3] == 'download' &&
+          parts[5].toLowerCase().endsWith('.apk');
+    }
+    return parts.length == 5 && parts[3] == 'tag';
   }
 
   void _showSnackBar(
