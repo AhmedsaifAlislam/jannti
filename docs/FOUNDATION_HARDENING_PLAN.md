@@ -17,7 +17,7 @@ This document tracks reliability and security work separately from product roadm
 | F-05 | Model archive | ZIP entries were extracted using untrusted names without traversal or size checks | High | Fixed in branch |
 | F-06 | Model archive | A partial extraction could leave a mixed/incomplete active model directory | High | Fixed in branch using staging and directory swap |
 | F-07 | Android release | Release build currently signs with the debug signing config | High | Open — requires owner-managed production keystore |
-| F-08 | Android build portability | Gradle contains a developer-machine absolute Pub Cache path | High | Open |
+| F-08 | Android build portability | Gradle contained a developer-machine absolute Pub Cache path | High | Fixed in branch — resolves PUB_CACHE / Windows LOCALAPPDATA / user cache fallback |
 | F-09 | Repository governance | `main` is unprotected and has no required status checks | High | Open — configure repository settings |
 | F-10 | CI | No quality workflow was present in the repository | High | Added in branch |
 | F-11 | Social proof | Community counter was generated from a configurable base plus synthetic time-varying drift; it was not a live active-user count | Medium | Fixed in branch — counter disabled until verified metrics exist |
@@ -45,6 +45,10 @@ This document tracks reliability and security work separately from product roadm
 - Extract into a staging directory and swap only after validation; restore the previous directory if the swap fails.
 - Recover the previous model directory if the process stops between the backup and staging rename steps.
 - Close the HTTP client on all exit paths.
+
+### Android build portability
+
+- Replaced the machine-specific Pub Cache path with environment-aware resolution. The release signing configuration is intentionally unchanged until the exact signing key used by v1.0.5 is safely available; changing it would break in-place upgrades.
 
 ### Quality gate
 
