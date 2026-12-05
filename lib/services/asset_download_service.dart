@@ -46,9 +46,9 @@ class AssetDownloadService {
     }
   }
 
-  static const int _maxArchiveBytes = 32 * 1024 * 1024;
-  static const int _maxExtractedBytes = 128 * 1024 * 1024;
-  static const int _maxArchiveFiles = 256;
+  static const int _maxArchiveBytes = 16 * 1024 * 1024;
+  static const int _maxExtractedBytes = 64 * 1024 * 1024;
+  static const int _maxArchiveFiles = 128;
 
   /// Reject absolute paths, traversal segments and platform-specific drive paths.
   String? _safeArchivePath(String archiveName) {
@@ -148,6 +148,19 @@ class AssetDownloadService {
       final targetDir = Directory('${appDir.path}/3d_models');
       final stagingDir = Directory('${appDir.path}/3d_models.staging');
       final backupDir = Directory('${appDir.path}/3d_models.backup');
+
+      // Recover the previous complete model set if the process stopped after
+      // moving it to backup but before promoting the staging directory.
+      if (await backupDir.exists()) {
+        final targetExists = await targetDir.exists();
+        final targetIsEmpty = targetExists && targetDir.listSync().isEmpty;
+        if (!targetExists || targetIsEmpty) {
+          if (targetIsEmpty) await targetDir.delete(recursive: true);
+          await backupDir.rename(targetDir.path);
+        } else {
+          await backupDir.delete(recursive: true);
+        }
+      }
 
       if (await stagingDir.exists()) {
         await stagingDir.delete(recursive: true);
