@@ -322,52 +322,75 @@ class StorageService {
   /// وتحويلها إلى غراس فعلية في [rewards_list] وتحديث العدادات فور العودة للتطبيق.
   Future<bool> reconcileWidgetTaps() async {
     try {
-      // 1. إعادة قراءة تفضيلات أندرويد من القرص للحصول على ما كتبه الودجت
-      await _p.reload();
+      // Commit app-side buffered work first so the widget reconciliation starts
+      // from a stable persisted snapshot.
+      await flushBuffer();
+      if (_pendingDhikrCounts.isNotEmpty || _pendingRewards.isNotEmpty) {
+        debugPrint('⚠️ Widget reconciliation deferred: pending writes remain.');
+        return false;
+      }
 
-      final currentRewards = getAllRewards();
+      await _p.reload();
+      _cachedRewardsList = null;
+
+      final currentRewards = _getPersistedRewards();
+      final existingIds = currentRewards.map((reward) => reward.id).toSet();
       final newRewards = <Reward>[];
+      final markerUpdates = <String, int>{};
       final rng = Random();
+      final now = DateTime.now();
 
       for (final dhikr in adhkarList) {
         final currentCount = _p.getInt('dhikr_count_${dhikr.id}') ?? 0;
-        final keyReconciled = 'widget_reconciled_${dhikr.id}';
+        final markerKey = 'widget_reconciled_${dhikr.id}';
 
-        if (!_p.containsKey(keyReconciled)) {
-          await _p.setInt(keyReconciled, currentCount);
+        if (!_p.containsKey(markerKey)) {
+          markerUpdates[markerKey] = currentCount;
           continue;
         }
 
-        final lastReconciled = _p.getInt(keyReconciled) ?? currentCount;
-        if (currentCount > lastReconciled) {
-          final delta = currentCount - lastReconciled;
-          for (var i = 0; i < delta; i++) {
-            newRewards.add(Reward(
-              id: '${dhikr.id}_widget_${DateTime.now().millisecondsSinceEpoch}_$i',
-              type: dhikr.rewardType,
-              posX: rng.nextDouble(),
-              posY: 0.4 + (rng.nextDouble() * 0.5),
-              earnedAt: DateTime.now(),
-              dhikrId: dhikr.id,
-            ));
-          }
-          await _p.setInt(keyReconciled, currentCount);
-          debugPrint('🌿 Reconciled $delta widget taps for ${dhikr.id}');
+        final lastReconciled = _p.getInt(markerKey) ?? currentCount;
+        if (currentCount <= lastReconciled) continue;
+
+        // Stable IDs make a retry after a crash between reward persistence and
+        // marker persistence idempotent: already-written taps are not recreated.
+        for (var tapIndex = lastReconciled; tapIndex < currentCount; tapIndex++) {
+          final id = '${dhikr.id}_widget_$tapIndex';
+          if (!existingIds.add(id)) continue;
+
+          newRewards.add(Reward(
+            id: id,
+            type: dhikr.rewardType,
+            posX: rng.nextDouble(),
+            posY: 0.4 + (rng.nextDouble() * 0.5),
+            earnedAt: now.add(Duration(microseconds: tapIndex)),
+            dhikrId: dhikr.id,
+          ));
         }
+        markerUpdates[markerKey] = currentCount;
+      }
+
+      // Persist rewards before advancing reconciliation markers. If the app
+      // stops between these writes, deterministic IDs prevent duplicates on retry.
+      if (newRewards.isNotEmpty) {
+        final updatedRewards = <Reward>[...currentRewards, ...newRewards];
+        final jsonList = updatedRewards.map((reward) => reward.toJson()).toList();
+        await _p.setString('rewards_list', jsonEncode(jsonList));
+        _cachedRewardsList = updatedRewards;
+      }
+
+      for (final entry in markerUpdates.entries) {
+        await _p.setInt(entry.key, entry.value);
       }
 
       if (newRewards.isNotEmpty) {
-        currentRewards.addAll(newRewards);
-        _cachedRewardsList = currentRewards;
-        final jsonList = currentRewards.map((r) => r.toJson()).toList();
-        await _p.setString('rewards_list', jsonEncode(jsonList));
         debugPrint('🌾 Added ${newRewards.length} new rewards from home widget!');
-        return true;
       }
+      return newRewards.isNotEmpty || markerUpdates.isNotEmpty;
     } catch (e) {
       debugPrint('⚠️ reconcileWidgetTaps failed: $e');
+      return false;
     }
-    return false;
   }
 
   Future<void> clearAll() async {
