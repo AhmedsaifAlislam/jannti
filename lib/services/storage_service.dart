@@ -41,36 +41,62 @@ class StorageService {
   DateTime _lastFlushTime = DateTime.now();
   bool _isFlushing = false;
 
-  /// Flushes all pending in-memory dhikr counts and rewards to persistent storage.
+  /// Flush pending values without dropping the in-memory batch before persistence
+  /// succeeds. Repeated writes are idempotent, so a partially completed flush can
+  /// safely be retried.
   Future<void> flushBuffer() async {
     if (_isFlushing) return;
     _isFlushing = true;
+    var succeeded = false;
+
     try {
-      // 1. Flush pending dhikr counts
-      if (_pendingDhikrCounts.isNotEmpty) {
-        final entries = Map<String, int>.from(_pendingDhikrCounts);
-        _pendingDhikrCounts.clear();
-        for (final entry in entries.entries) {
-          await _p.setInt('dhikr_count_${entry.key}', entry.value);
-          await _p.setInt('widget_reconciled_${entry.key}', entry.value);
+      final countsBatch = Map<String, int>.from(_pendingDhikrCounts);
+      for (final entry in countsBatch.entries) {
+        await _p.setInt('dhikr_count_${entry.key}', entry.value);
+        await _p.setInt('widget_reconciled_${entry.key}', entry.value);
+      }
+
+      final rewardsBatch = List<Reward>.from(_pendingRewards);
+      if (rewardsBatch.isNotEmpty) {
+        // Read only the persisted/cache base. getAllRewards() also overlays the
+        // pending batch, so using it here would append the same rewards twice.
+        final persistedRewards = _getPersistedRewards();
+        final committedRewards = <Reward>[...persistedRewards, ...rewardsBatch];
+        final jsonList = committedRewards.map((r) => r.toJson()).toList();
+        await _p.setString('rewards_list', jsonEncode(jsonList));
+
+        _cachedRewardsList = committedRewards;
+        // Remove only the exact prefix we committed; rewards recorded while the
+        // async write was in flight remain pending for the next flush.
+        if (_pendingRewards.length >= rewardsBatch.length) {
+          final sameBatch = List.generate(
+            rewardsBatch.length,
+            (index) => identical(_pendingRewards[index], rewardsBatch[index]),
+          ).every((matches) => matches);
+          if (sameBatch) _pendingRewards.removeRange(0, rewardsBatch.length);
         }
       }
 
-      // 2. Flush pending rewards in a single serialized write
-      if (_pendingRewards.isNotEmpty) {
-        final currentRewards = getAllRewards();
-        currentRewards.addAll(_pendingRewards);
-        _pendingRewards.clear();
-        _cachedRewardsList = currentRewards;
-        final jsonList = currentRewards.map((r) => r.toJson()).toList();
-        await _p.setString('rewards_list', jsonEncode(jsonList));
-        debugPrint('💾 Buffer flushed: ${currentRewards.length} total rewards');
+      // Retain counts changed during the write; remove only values actually
+      // committed by this batch.
+      for (final entry in countsBatch.entries) {
+        if (_pendingDhikrCounts[entry.key] == entry.value) {
+          _pendingDhikrCounts.remove(entry.key);
+        }
       }
+
       _lastFlushTime = DateTime.now();
+      succeeded = true;
+      debugPrint('💾 Buffer flushed successfully');
     } catch (e) {
-      debugPrint('⚠️ flushBuffer() failed: $e');
+      // Keep every uncommitted item in memory. A later flush can retry safely.
+      debugPrint('⚠️ flushBuffer() failed; pending data retained: $e');
     } finally {
       _isFlushing = false;
+      if (succeeded &&
+          (_pendingDhikrCounts.isNotEmpty || _pendingRewards.isNotEmpty)) {
+        unawaited(flushBuffer());
+      }
     }
   }
 
@@ -80,8 +106,8 @@ class StorageService {
     _pendingDhikrCounts[dhikrId] = newTotalCount;
     _pendingRewards.add(reward);
 
-    // Keep memory cache up to date
-    _cachedRewardsList?.add(reward);
+    // The cache contains persisted rewards only. Pending rewards are overlaid
+    // by getAllRewards(), never copied into the cache before commit.
 
     final now = DateTime.now();
     if (_pendingRewards.length >= 15 ||
@@ -139,12 +165,11 @@ class StorageService {
 
   Future<void> addReward(Reward reward) async {
     try {
-      final rewards = getAllRewards();
-      rewards.add(reward);
-      _cachedRewardsList = rewards;
-      final jsonList = rewards.map((r) => r.toJson()).toList();
-      await _p.setString('rewards_list', jsonEncode(jsonList));
-      debugPrint('💾 Saved: rewards_list (${rewards.length} items)');
+      _pendingRewards.add(reward);
+      await flushBuffer();
+      if (_pendingRewards.contains(reward)) {
+        throw StateError('Reward could not be persisted; it remains pending.');
+      }
     } catch (e) {
       debugPrint('⚠️ addReward() failed: $e');
       rethrow;
@@ -157,10 +182,10 @@ class StorageService {
   /// writing once avoids N sequential `setString` calls for large test counts.
   Future<void> saveRewards(List<Reward> rewards) async {
     try {
-      _cachedRewardsList = List.from(rewards);
-      _pendingRewards.clear();
       final jsonList = rewards.map((r) => r.toJson()).toList();
       await _p.setString('rewards_list', jsonEncode(jsonList));
+      _cachedRewardsList = List<Reward>.from(rewards);
+      _pendingRewards.clear();
       debugPrint('💾 Saved: rewards_list (${rewards.length} items)');
     } catch (e) {
       debugPrint('⚠️ saveRewards() failed: $e');
@@ -177,36 +202,36 @@ class StorageService {
     return removed;
   }
 
-  List<Reward> getAllRewards() {
+  /// Returns the persisted reward list without the in-memory pending overlay.
+  /// The returned list is always a defensive copy.
+  List<Reward> _getPersistedRewards() {
     if (_cachedRewardsList != null) {
-      final combined = List<Reward>.from(_cachedRewardsList!);
-      if (_pendingRewards.isNotEmpty) {
-        combined.addAll(_pendingRewards);
-      }
-      return combined;
+      return List<Reward>.from(_cachedRewardsList!);
     }
 
-    try {
-      final jsonString = _p.getString('rewards_list');
-      if (jsonString == null || jsonString.isEmpty) {
-        debugPrint('📂 Loaded: rewards_list = empty');
-        _cachedRewardsList = [];
-        return List<Reward>.from(_pendingRewards);
-      }
-      final jsonList = jsonDecode(jsonString) as List<dynamic>;
-      final rewards = jsonList
-          .map((e) => Reward.fromJson(e as Map<String, dynamic>))
-          .toList();
-      _cachedRewardsList = List.from(rewards);
-      debugPrint('📂 Loaded: rewards_list (${rewards.length} items)');
-      if (_pendingRewards.isNotEmpty) {
-        rewards.addAll(_pendingRewards);
-      }
-      return rewards;
-    } catch (e) {
-      // قراءة آمنة: بيانات مزرعة تالفة يجب ألا تُسقط التطبيق.
-      debugPrint('⚠️ getAllRewards() failed — data may be corrupted: $e');
+    final jsonString = _p.getString('rewards_list');
+    if (jsonString == null || jsonString.isEmpty) {
+      _cachedRewardsList = <Reward>[];
       return <Reward>[];
+    }
+
+    final jsonList = jsonDecode(jsonString) as List<dynamic>;
+    final rewards = jsonList
+        .map((e) => Reward.fromJson(e as Map<String, dynamic>))
+        .toList();
+    _cachedRewardsList = List<Reward>.from(rewards);
+    debugPrint('📂 Loaded: rewards_list (${rewards.length} items)');
+    return rewards;
+  }
+
+  List<Reward> getAllRewards() {
+    try {
+      // Pending rewards are appended exactly once, regardless of cache state.
+      return <Reward>[..._getPersistedRewards(), ..._pendingRewards];
+    } catch (e) {
+      // Never crash a screen because of malformed local data.
+      debugPrint('⚠️ getAllRewards() failed — data may be corrupted: $e');
+      return List<Reward>.from(_pendingRewards);
     }
   }
 
@@ -329,5 +354,8 @@ class StorageService {
 
   Future<void> clearAll() async {
     await _p.clear();
+    _pendingDhikrCounts.clear();
+    _pendingRewards.clear();
+    _cachedRewardsList = <Reward>[];
   }
 }
