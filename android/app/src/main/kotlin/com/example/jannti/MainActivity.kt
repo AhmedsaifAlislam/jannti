@@ -68,7 +68,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "openUrl" -> {
                     val url = call.argument<String>("url")
-                    if (!url.isNullOrBlank()) {
+                    if (!url.isNullOrBlank() && isTrustedUpdateUrl(url, false)) {
                         try {
                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -80,12 +80,12 @@ class MainActivity : FlutterActivity() {
                             result.error("OPEN_URL_FAILED", e.message, null)
                         }
                     } else {
-                        result.error("INVALID_URL", "URL cannot be null or empty", null)
+                        result.error("INVALID_URL", "Only trusted HTTPS GitHub release URLs are allowed", null)
                     }
                 }
                 "downloadAndInstallApk" -> {
                     val url = call.argument<String>("url")
-                    if (!url.isNullOrBlank()) {
+                    if (!url.isNullOrBlank() && isTrustedUpdateUrl(url, true)) {
                         try {
                             downloadAndInstallApk(url)
                             result.success(true)
@@ -94,7 +94,7 @@ class MainActivity : FlutterActivity() {
                             result.error("DOWNLOAD_FAILED", e.message, null)
                         }
                     } else {
-                        result.error("INVALID_URL", "APK URL cannot be null or empty", null)
+                        result.error("INVALID_URL", "Only trusted HTTPS GitHub release APK URLs are allowed", null)
                     }
                 }
                 "getApkDownloadProgress" -> {
@@ -147,9 +147,40 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // Accept only release assets/pages belonging to this exact repository.
+    // Android's package installer enforces package-signature compatibility.
+    private fun isTrustedUpdateUrl(rawUrl: String, requireApk: Boolean): Boolean {
+        return try {
+            val uri = Uri.parse(rawUrl)
+            val segments = uri.pathSegments
+            val common = uri.scheme == "https" &&
+                uri.host == "github.com" &&
+                uri.userInfo == null &&
+                uri.port == -1 &&
+                uri.query == null &&
+                uri.fragment == null &&
+                segments.size >= 4 &&
+                segments[0] == "AhmedsaifAlislam" &&
+                segments[1] == "jannti"
+            common && if (requireApk) {
+                segments.size == 6 &&
+                    segments[2] == "releases" &&
+                    segments[3] == "download" &&
+                    segments[5].endsWith(".apk", ignoreCase = true)
+            } else {
+                segments.size == 5 &&
+                    segments[2] == "releases" &&
+                    segments[3] == "tag"
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     // --- In-app APK Download + Install ---
 
     private fun downloadAndInstallApk(url: String) {
+        require(isTrustedUpdateUrl(url, true)) { "Untrusted APK URL" }
         Log.d(TAG, "Starting APK download: $url")
         unregisterApkReceiver()
 
