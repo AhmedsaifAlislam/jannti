@@ -179,6 +179,9 @@ class StorageService {
     try {
       _pendingRewards.add(reward);
       await flushBuffer();
+      while (_pendingRewards.contains(reward) && _isFlushing) {
+        await _flushCompleter?.future;
+      }
       if (_pendingRewards.contains(reward)) {
         throw StateError('Reward could not be persisted; it remains pending.');
       }
