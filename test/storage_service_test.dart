@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:jannti/data/adhkar_data.dart';
 import 'package:jannti/models/reward.dart';
 import 'package:jannti/models/reward_type.dart';
 import 'package:jannti/services/storage_service.dart';
@@ -81,4 +82,28 @@ void main() {
     expect(prefs.getInt('dhikr_count_subhanallah'), 2);
     expect(prefs.getInt('widget_reconciled_subhanallah'), 2);
   });
+  test('widget reconciliation is idempotent across repeated runs', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final dhikrId = adhkarList.first.id;
+    await prefs.setInt('dhikr_count_$dhikrId', 5);
+    await prefs.setInt('widget_reconciled_$dhikrId', 2);
+
+    expect(await storage.reconcileWidgetTaps(), isTrue);
+    expect(await storage.reconcileWidgetTaps(), isFalse);
+
+    final widgetRewards = storage
+        .getAllRewards()
+        .where((item) => item.dhikrId == dhikrId)
+        .toList();
+    expect(widgetRewards, hasLength(3));
+    expect(
+      widgetRewards.map((item) => item.id).toSet(),
+      {
+        '${dhikrId}_widget_2',
+        '${dhikrId}_widget_3',
+        '${dhikrId}_widget_4',
+      },
+    );
+  });
+
 }
