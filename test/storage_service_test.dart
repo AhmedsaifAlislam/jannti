@@ -112,6 +112,7 @@ void main() {
       'counter_commit_journal_v1',
       jsonEncode({
         'counts': {'subhanallah': 7},
+        'rewards': [reward('journal-reward').toJson()],
       }),
     );
 
@@ -120,6 +121,7 @@ void main() {
     expect(prefs.getInt('dhikr_count_subhanallah'), 7);
     expect(prefs.getInt('widget_reconciled_subhanallah'), 7);
     expect(prefs.containsKey('counter_commit_journal_v1'), isFalse);
+    expect(storage.getAllRewards().map((item) => item.id), ['journal-reward']);
   });
 
 }
