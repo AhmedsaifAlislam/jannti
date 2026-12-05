@@ -8,6 +8,7 @@ import '../models/reward.dart';
 import '../models/reward_type.dart';
 
 class StorageService {
+  static const String _counterCommitJournalKey = 'counter_commit_journal_v1';
   static final StorageService _instance = StorageService._internal();
   static StorageService get instance => _instance;
 
@@ -20,6 +21,7 @@ class StorageService {
   Future<void> init() async {
     try {
       _prefs = await SharedPreferences.getInstance();
+      await _recoverCounterCommitJournal();
       debugPrint('💾 SharedPreferences ready');
     } catch (e) {
       debugPrint('⚠️ StorageService.init() failed: $e');
@@ -32,6 +34,23 @@ class StorageService {
       throw StateError('StorageService not initialized. Call init() first.');
     }
     return _prefs!;
+  }
+
+  /// Replays a counter/Widget marker pair if the process stopped midway
+  /// through a multi-key SharedPreferences flush.
+  Future<void> _recoverCounterCommitJournal() async {
+    final raw = _p.getString(_counterCommitJournalKey);
+    if (raw == null || raw.isEmpty) return;
+
+    final decoded = jsonDecode(raw) as Map<String, dynamic>;
+    final counts = decoded['counts'] as Map<String, dynamic>? ?? const {};
+    for (final entry in counts.entries) {
+      final value = (entry.value as num).toInt();
+      await _p.setInt('dhikr_count_${entry.key}', value);
+      await _p.setInt('widget_reconciled_${entry.key}', value);
+    }
+    await _p.remove(_counterCommitJournalKey);
+    debugPrint('♻️ Recovered interrupted counter commit (${counts.length} items)');
   }
 
   // --- ⚡ In-Memory Buffer & Fast Batching System ---
@@ -57,9 +76,18 @@ class StorageService {
 
     try {
       final countsBatch = Map<String, int>.from(_pendingDhikrCounts);
-      for (final entry in countsBatch.entries) {
-        await _p.setInt('dhikr_count_${entry.key}', entry.value);
-        await _p.setInt('widget_reconciled_${entry.key}', entry.value);
+      if (countsBatch.isNotEmpty) {
+        // The journal makes the two externally visible preference keys
+        // recoverable as one logical commit after process termination.
+        await _p.setString(
+          _counterCommitJournalKey,
+          jsonEncode({'counts': countsBatch}),
+        );
+        for (final entry in countsBatch.entries) {
+          await _p.setInt('dhikr_count_${entry.key}', entry.value);
+          await _p.setInt('widget_reconciled_${entry.key}', entry.value);
+        }
+        await _p.remove(_counterCommitJournalKey);
       }
 
       final rewardsBatch = List<Reward>.from(_pendingRewards);
