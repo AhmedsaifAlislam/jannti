@@ -101,7 +101,7 @@ class _JannatiUpdateDialogState extends State<JannatiUpdateDialog> {
   // ─── تثبيت فوري بعد اكتمال التنزيل ────────
   void _installApk() {
     HapticFeedback.heavyImpact();
-    AppUpdateService().installDownloadedApk();
+    AppUpdateService().installDownloadedApk(expectedSha256: widget.versionInfo.apkSha256);
   }
 
   // ─── إعادة المحاولة ─────────────────────────
