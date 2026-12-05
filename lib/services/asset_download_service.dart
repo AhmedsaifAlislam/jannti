@@ -11,7 +11,7 @@ String? safeArchiveRelativePath(String filename) {
   if (filename.isEmpty || filename.contains('\u0000')) return null;
 
   // ZIP paths use '/', but reject Windows separators and drive/UNC paths too.
-  final normalized = filename.replaceAll('\\\\', '/');
+  final normalized = filename.replaceAll(String.fromCharCode(92), '/');
   if (normalized.startsWith('/') ||
       RegExp(r'^[a-zA-Z]:').hasMatch(normalized)) {
     return null;
