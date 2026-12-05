@@ -20,7 +20,7 @@ This document tracks reliability and security work separately from product roadm
 | F-08 | Android build portability | Gradle contains a developer-machine absolute Pub Cache path | High | Open |
 | F-09 | Repository governance | `main` is unprotected and has no required status checks | High | Open — configure repository settings |
 | F-10 | CI | No quality workflow was present in the repository | High | Added in branch |
-| F-11 | Social proof | Community counter is generated from a configurable base plus synthetic time-varying drift; it is not a live active-user count | Medium | Open — remove or replace with measured/consented analytics |
+| F-11 | Social proof | Community counter was generated from a configurable base plus synthetic time-varying drift; it was not a live active-user count | Medium | Fixed in branch — counter disabled until verified metrics exist |
 | F-12 | Package identity | Android namespace/applicationId remain `com.example.jannti` | Medium | Open — changing it is a migration/release decision, not a casual refactor |
 | F-13 | Storage engine | SharedPreferences stores the complete rewards JSON document | Medium | Open — evaluate SQLite/Drift migration with backward-compatible import |
 | F-14 | Update trust | Remote version metadata and APK download flow need cryptographic artifact verification and strict URL/version validation | High | Open — requires native download/install review |
@@ -43,11 +43,16 @@ This document tracks reliability and security work separately from product roadm
 - Bound compressed bytes, extracted bytes, and archive entry count.
 - Normalize ZIP path separators and reject absolute paths, traversal segments, drive-prefixed paths, and duplicate names.
 - Extract into a staging directory and swap only after validation; restore the previous directory if the swap fails.
+- Recover the previous model directory if the process stops between the backup and staging rename steps.
 - Close the HTTP client on all exit paths.
 
 ### Quality gate
 
 - Added CI for Flutter 3.44.0: dependency resolution, `flutter analyze`, `flutter test`, and Web release build.
+
+### Community trust
+
+- Disabled the synthetic active-user chip in the service and remote config. It must remain disabled until a real, privacy-respecting metric source is implemented.
 
 ## Required verification before merge
 
