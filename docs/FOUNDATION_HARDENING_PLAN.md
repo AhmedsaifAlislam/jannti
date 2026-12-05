@@ -48,7 +48,7 @@ This document tracks reliability and security work separately from product roadm
 
 ### Quality gate
 
-- Added CI for Flutter 3.44.0: dependency resolution, `flutter analyze`, `flutter test`, and Web release build.
+- Added CI for Flutter 3.44.0: dependency resolution, `flutter analyze`, `flutter test`, Web release build, and Android debug APK compilation.
 
 ### Community trust
 
@@ -56,7 +56,7 @@ This document tracks reliability and security work separately from product roadm
 
 ## Required verification before merge
 
-- [ ] CI green on this branch.
+- [ ] CI green on this branch, including Android Kotlin compilation.
 - [ ] Storage tests pass, including repeated flush and widget reconciliation retry scenarios.
 - [ ] Add a failure-injection test for failed SharedPreferences writes (requires an injectable persistence adapter).
 - [ ] Test archive traversal, duplicate paths, oversized payloads, corrupt ZIPs, and interrupted staging on Android.
