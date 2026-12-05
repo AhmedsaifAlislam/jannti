@@ -13,5 +13,6 @@
   "apk_url": "https://github.com/AhmedsaifAlislam/jannti/releases/download/v1.0.5/app-arm64-v8a-release.apk",
   "web_url": "https://github.com/AhmedsaifAlislam/jannti/releases/tag/v1.0.5",
   "force_update": false,
-  "active_users_enabled": false
+  "active_users_enabled": false,
+  "apk_sha256": "4533ddcf20a6a326f452ea5a3e7700c437a3fb02ecc20f10ddbd8d46b9d4d6da"
 }
