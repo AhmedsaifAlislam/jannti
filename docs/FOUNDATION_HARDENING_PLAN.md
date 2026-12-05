@@ -23,7 +23,7 @@ This document tracks reliability and security work separately from product roadm
 | F-11 | Social proof | Community counter was generated from a configurable base plus synthetic time-varying drift; it was not a live active-user count | Medium | Fixed in branch — counter disabled until verified metrics exist |
 | F-12 | Package identity | Android namespace/applicationId remain `com.example.jannti` | Medium | Open — changing it is a migration/release decision, not a casual refactor |
 | F-13 | Storage engine | SharedPreferences stores the complete rewards JSON document | Medium | Open — evaluate SQLite/Drift migration with backward-compatible import |
-| F-14 | Update trust | Remote version metadata and APK download flow need cryptographic artifact verification and strict URL/version validation | High | Open — requires native download/install review |
+| F-14 | Update trust | Remote version metadata and APK download flow lacked artifact verification and strict URL validation | High | Fixed in branch — trusted HTTPS release URL + SHA-256 checked natively before install |
 
 ## Changes made in this branch
 
@@ -61,7 +61,8 @@ This document tracks reliability and security work separately from product roadm
 - [ ] Add a failure-injection test for failed SharedPreferences writes (requires an injectable persistence adapter).
 - [ ] Test archive traversal, duplicate paths, oversized payloads, corrupt ZIPs, and interrupted staging on Android.
 - [ ] Verify the existing `models-v1` archive layout matches the required marker `tier1/palm_seedling.glb`.
-- [ ] Review Android native download/install implementation and package identity.
+- [ ] Test native SHA-256 verification against the real release APK and a deliberately corrupted APK.
+- [ ] Review Android package identity and production signing.
 - [ ] Establish production signing outside the repository; never commit keystore material.
 - [ ] Configure branch protection and require the CI job before merge.
 - [ ] Confirm current users' stored reward and widget data survive an upgrade from v1.0.5.
