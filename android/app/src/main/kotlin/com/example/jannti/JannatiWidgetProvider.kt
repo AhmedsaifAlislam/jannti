@@ -8,8 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.os.VibrationEffect
-import android.os.Vibrator
 import android.util.SizeF
 import android.widget.RemoteViews
 import com.example.jannti.R
@@ -112,7 +110,7 @@ class JannatiWidgetProvider : AppWidgetProvider() {
         }
 
         fun getIncrementPendingIntent(context: Context): PendingIntent {
-            val intent = Intent(context, JannatiWidgetProvider::class.java).apply {
+            val intent = Intent(context, JannatiWidgetActionReceiver::class.java).apply {
                 action = ACTION_INCREMENT
             }
             return PendingIntent.getBroadcast(
@@ -122,7 +120,7 @@ class JannatiWidgetProvider : AppWidgetProvider() {
         }
 
         fun getCyclePendingIntent(context: Context): PendingIntent {
-            val intent = Intent(context, JannatiWidgetProvider::class.java).apply {
+            val intent = Intent(context, JannatiWidgetActionReceiver::class.java).apply {
                 action = ACTION_CYCLE_DHIKR
             }
             return PendingIntent.getBroadcast(
@@ -267,66 +265,4 @@ class JannatiWidgetProvider : AppWidgetProvider() {
         appWidgetManager.updateAppWidget(appWidgetId, views)
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
-
-        when (intent.action) {
-            ACTION_INCREMENT -> {
-                val currentIndex = prefs.getInt(KEY_DHIKR_INDEX, 0) % dhikrList.size
-                val currentDhikr = dhikrList[currentIndex]
-
-                val currentCount = getSafeDhikrCount(flutterPrefs, prefs, currentDhikr.id)
-                val newCount = currentCount + 1
-
-                // Save to widget prefs
-                prefs.edit().putInt("count_${currentDhikr.id}", newCount).apply()
-
-                // Save to Flutter shared prefs as Long (standard FlutterSharedPreferences format)
-                val flutterKey = "flutter.dhikr_count_${currentDhikr.id}"
-                try {
-                    flutterPrefs.edit().putLong(flutterKey, newCount.toLong()).apply()
-                } catch (_: Exception) {
-                    try {
-                        flutterPrefs.edit().putInt(flutterKey, newCount).apply()
-                    } catch (_: Exception) {}
-                }
-
-                // Soft haptic feedback on tap
-                triggerSoftHaptic(context)
-
-                // Instantly update widget
-                updateAllWidgets(context)
-            }
-
-            ACTION_CYCLE_DHIKR -> {
-                val currentIndex = prefs.getInt(KEY_DHIKR_INDEX, 0)
-                val nextIndex = (currentIndex + 1) % dhikrList.size
-                prefs.edit().putInt(KEY_DHIKR_INDEX, nextIndex).apply()
-
-                triggerSoftHaptic(context)
-                updateAllWidgets(context)
-            }
-
-            ACTION_UPDATE_FROM_APP -> {
-                updateAllWidgets(context)
-            }
-        }
-    }
-
-    private fun triggerSoftHaptic(context: Context) {
-        try {
-            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            if (vibrator != null && vibrator.hasVibrator()) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator.vibrate(VibrationEffect.createOneShot(25, VibrationEffect.DEFAULT_AMPLITUDE))
-                } else {
-                    @Suppress("DEPRECATION")
-                    vibrator.vibrate(25)
-                }
-            }
-        } catch (_: Exception) {}
-    }
 }
