@@ -335,13 +335,14 @@ class MainActivity : FlutterActivity() {
         )
         cursor.close()
         val progress = if (total > 0) downloaded.toDouble() / total.toDouble() else 0.0
-        val verifiedSha256 = getSharedPreferences("JannatiUpdatePrefs", Context.MODE_PRIVATE)
-            .getString("verified_apk_sha256", null)
+        val updatePrefs = getSharedPreferences("JannatiUpdatePrefs", Context.MODE_PRIVATE)
+        val verifiedSha256 = updatePrefs.getString("verified_apk_sha256", null)
+        val expectedSha256 = updatePrefs.getString("expected_apk_sha256", null)
         val statusStr = when (status) {
             DownloadManager.STATUS_RUNNING,
             DownloadManager.STATUS_PENDING -> "downloading"
             DownloadManager.STATUS_SUCCESSFUL ->
-                if (isValidSha256(verifiedSha256) && verifiedSha256 == apkExpectedSha256) "complete" else "failed"
+                if (isValidSha256(verifiedSha256) && verifiedSha256 == expectedSha256) "complete" else "failed"
             DownloadManager.STATUS_FAILED,
             DownloadManager.STATUS_PAUSED -> "failed"
             else -> "idle"
