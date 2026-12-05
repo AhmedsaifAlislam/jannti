@@ -40,13 +40,19 @@ class StorageService {
   List<Reward>? _cachedRewardsList;
   DateTime _lastFlushTime = DateTime.now();
   bool _isFlushing = false;
+  Completer<void>? _flushCompleter;
 
   /// Flush pending values without dropping the in-memory batch before persistence
   /// succeeds. Repeated writes are idempotent, so a partially completed flush can
   /// safely be retried.
   Future<void> flushBuffer() async {
-    if (_isFlushing) return;
+    if (_isFlushing) {
+      await _flushCompleter?.future;
+      return;
+    }
     _isFlushing = true;
+    final completion = Completer<void>();
+    _flushCompleter = completion;
     var succeeded = false;
 
     try {
@@ -93,6 +99,8 @@ class StorageService {
       debugPrint('⚠️ flushBuffer() failed; pending data retained: $e');
     } finally {
       _isFlushing = false;
+      _flushCompleter = null;
+      if (!completion.isCompleted) completion.complete();
       if (succeeded &&
           (_pendingDhikrCounts.isNotEmpty || _pendingRewards.isNotEmpty)) {
         unawaited(flushBuffer());
