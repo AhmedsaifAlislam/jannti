@@ -398,5 +398,6 @@ class StorageService {
     _pendingDhikrCounts.clear();
     _pendingRewards.clear();
     _cachedRewardsList = <Reward>[];
+    _lastFlushTime = DateTime.now();
   }
 }
