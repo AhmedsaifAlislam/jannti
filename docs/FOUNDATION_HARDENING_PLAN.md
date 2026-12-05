@@ -33,7 +33,7 @@ This document tracks reliability and security work separately from product roadm
 - Flush snapshots pending data and only removes the exact committed batch after successful writes.
 - New pending values arriving during an awaited write remain queued.
 - Failed writes retain pending data for retry.
-- A small write-ahead journal replays counter and Widget reconciliation-marker pairs if the process stops between their separate SharedPreferences writes.
+- A write-ahead journal replays the reward batch together with its counters and Widget reconciliation markers if the process stops between their separate SharedPreferences writes.
 - Direct reward writes and counter writes no longer discard pending state before persistence.
 - Widget reconciliation now uses deterministic reward IDs and persists rewards before advancing reconciliation markers.
 - `clearAll()` clears both persistent and in-memory state.
