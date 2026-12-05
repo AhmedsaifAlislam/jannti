@@ -152,7 +152,7 @@ class _JannatiUpdateDialogState extends State<JannatiUpdateDialog> {
             const SizedBox(height: 10),
             // نص Play Protect
             const Text(
-              '🔒 التطبيق مفتوح المصدر وآمن 100٪ — قد تظهر رسالة حماية Play من أندرويد، اضغط "تثبيت على أي حال".',
+              '🔒 سيتم التحقق من بصمة ملف التحديث قبل فتح المثبّت. قد تظهر رسالة Play Protect من أندرويد.',
               style: TextStyle(fontSize: 11, color: Colors.white38, height: 1.5),
               textAlign: TextAlign.center,
             ),
@@ -278,7 +278,7 @@ class _JannatiUpdateDialogState extends State<JannatiUpdateDialog> {
             ),
             const SizedBox(height: 8),
             const Text(
-              '🔒 قد تظهر رسالة Play Protect — اضغط "تثبيت على أي حال".',
+              '🔒 تم التحقق من بصمة ملف التحديث قبل فتح المثبّت. اتبع تعليمات أندرويد لإكمال التثبيت.',
               style: TextStyle(fontSize: 11, color: Colors.white38, height: 1.5),
               textAlign: TextAlign.center,
             ),
