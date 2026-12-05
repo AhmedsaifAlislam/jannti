@@ -1,3 +1,7 @@
+val pubCacheRoot = System.getenv("PUB_CACHE")
+    ?: System.getenv("LOCALAPPDATA")?.let { "$it/Pub/Cache" }
+    ?: "${System.getProperty("user.home")}/.pub-cache"
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -17,7 +21,7 @@ android {
     repositories {
         mavenCentral()
         flatDir {
-            dirs("C:\\Users\\Zain\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\flutter_gl_flutterflow-0.0.23\\android\\libs\\aars")
+            dirs("$pubCacheRoot/hosted/pub.dev/flutter_gl_flutterflow-0.0.23/android/libs/aars")
         }
     }
 
