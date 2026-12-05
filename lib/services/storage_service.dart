@@ -118,11 +118,15 @@ class StorageService {
 
   Future<void> saveDhikrCount(String dhikrId, int count) async {
     final key = 'dhikr_count_$dhikrId';
-    _pendingDhikrCounts.remove(dhikrId);
     try {
       await _p.setInt(key, count);
+      // Do not discard a newer buffered value recorded while this write awaited.
+      if (_pendingDhikrCounts[dhikrId] == count) {
+        _pendingDhikrCounts.remove(dhikrId);
+      }
       debugPrint('💾 Saved: $key = $count');
     } catch (e) {
+      // Leave the pending value intact so a later flush can retry it.
       debugPrint('⚠️ saveDhikrCount() failed for $key: $e');
       rethrow;
     }
@@ -181,13 +185,27 @@ class StorageService {
   /// Used by the temporary debug injector and by the permanent undo action;
   /// writing once avoids N sequential `setString` calls for large test counts.
   Future<void> saveRewards(List<Reward> rewards) async {
+    // A replacement consumes the pending batch visible when the operation
+    // starts. Rewards recorded while the disk write is awaiting remain pending.
+    final pendingAtStart = List<Reward>.from(_pendingRewards);
     try {
-      final jsonList = rewards.map((r) => r.toJson()).toList();
+      final snapshot = List<Reward>.from(rewards);
+      final jsonList = snapshot.map((r) => r.toJson()).toList();
       await _p.setString('rewards_list', jsonEncode(jsonList));
-      _cachedRewardsList = List<Reward>.from(rewards);
-      _pendingRewards.clear();
-      debugPrint('💾 Saved: rewards_list (${rewards.length} items)');
+      _cachedRewardsList = snapshot;
+
+      if (_pendingRewards.length >= pendingAtStart.length) {
+        final sameBatch = List.generate(
+          pendingAtStart.length,
+          (index) => identical(_pendingRewards[index], pendingAtStart[index]),
+        ).every((matches) => matches);
+        if (sameBatch) {
+          _pendingRewards.removeRange(0, pendingAtStart.length);
+        }
+      }
+      debugPrint('💾 Saved: rewards_list (${snapshot.length} items)');
     } catch (e) {
+      // The cache and pending list are left unchanged on persistence failure.
       debugPrint('⚠️ saveRewards() failed: $e');
       rethrow;
     }
