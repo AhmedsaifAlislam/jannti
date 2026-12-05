@@ -345,12 +345,24 @@ class MainActivity : FlutterActivity() {
         )
         cursor.close()
         val progress = if (total > 0) downloaded.toDouble() / total.toDouble() else 0.0
-        val statusStr = when (status) {
-            DownloadManager.STATUS_RUNNING,
-            DownloadManager.STATUS_PENDING -> "downloading"
-            DownloadManager.STATUS_SUCCESSFUL -> "complete"
-            DownloadManager.STATUS_FAILED,
-            DownloadManager.STATUS_PAUSED -> "failed"
+        val apkFile = File(
+            getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
+            "jannati_update.apk"
+        )
+        val expectedHash = expectedApkSha256 ?: getSharedPreferences(
+            "JannatiUpdatePrefs",
+            Context.MODE_PRIVATE
+        ).getString("expected_apk_sha256", null)
+        val integrityOk = status != DownloadManager.STATUS_SUCCESSFUL ||
+            verifyApkSha256(apkFile, expectedHash)
+
+        val statusStr = when {
+            status == DownloadManager.STATUS_SUCCESSFUL && integrityOk -> "complete"
+            status == DownloadManager.STATUS_SUCCESSFUL && !integrityOk -> "failed"
+            status == DownloadManager.STATUS_RUNNING ||
+                status == DownloadManager.STATUS_PENDING -> "downloading"
+            status == DownloadManager.STATUS_FAILED ||
+                status == DownloadManager.STATUS_PAUSED -> "failed"
             else -> "idle"
         }
         return mapOf("status" to statusStr, "progress" to progress)
