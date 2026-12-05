@@ -111,10 +111,23 @@ class AppUpdateService {
 
       // Check if remote version is newer
       if (remoteInfo.versionCode > currentVersionCode) {
+        if (!remoteInfo.hasValidApkSha256 ||
+            !_isTrustedReleaseApkUrl(remoteInfo.apkUrl)) {
+          _showSnackBar(
+            context,
+            'تم إيقاف التحديث: رابط أو بصمة ملف APK غير موثوقين.',
+            isGold: false,
+          );
+          return;
+        }
+
         await JannatiUpdateDialog.show(
           context: context,
           versionInfo: remoteInfo,
-          onUpdate: () => openDownloadUrl(remoteInfo.apkUrl),
+          onUpdate: () => openDownloadUrl(
+            remoteInfo.apkUrl,
+            expectedSha256: remoteInfo.apkSha256,
+          ),
         );
       } else {
         if (isManual) {
@@ -130,21 +143,75 @@ class AppUpdateService {
     }
   }
 
-  /// Opens the APK download URL or initiates in-app download & install
-  Future<void> openDownloadUrl(String url) async {
+  bool _isTrustedReleaseApkUrl(String value) {
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.toLowerCase() == 'github.com' &&
+        uri.userInfo.isEmpty &&
+        uri.port == 443 &&
+        uri.path.startsWith('/AhmedsaifAlislam/jannti/releases/download/') &&
+        uri.path.toLowerCase().endsWith('.apk');
+  }
+
+  /// Only install APKs from the project's HTTPS GitHub Releases with a
+  /// SHA-256 supplied by the version manifest.
+  Future<void> openDownloadUrl(
+    String url, {
+    String? expectedSha256,
+  }) async {
     if (url.isEmpty) return;
 
     try {
+      if (!_isTrustedReleaseApkUrl(url) ||
+          !RegExp(r'^[a-fA-F0-9]{64}
+
+  void _showSnackBar(
+    BuildContext context,
+    String message, {
+    bool isGold = false,
+  }) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          textDirection: TextDirection.rtl,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+            color: isGold ? const Color(0xFFFFD700) : Colors.white,
+          ),
+        ),
+        backgroundColor: const Color(0xFF0D2818),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: isGold ? const Color(0xFFFFD700) : Colors.white24,
+            width: 1.2,
+          ),
+        ),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+}
+).hasMatch(expectedSha256 ?? '')) {
+        throw const FormatException(
+          'APK update requires a trusted HTTPS release URL and SHA-256.',
+        );
+      }
+
       if (kIsWeb) {
         launchWebUrl(url);
       } else {
-        if (url.toLowerCase().endsWith('.apk')) {
-          await _channel.invokeMethod('downloadAndInstallApk', {'url': url});
-        } else {
-          await _channel.invokeMethod('openUrl', {'url': url});
-        }
+        await _channel.invokeMethod('downloadAndInstallApk', {
+          'url': url,
+          'sha256': expectedSha256!.toLowerCase(),
+        });
       }
-      debugPrint('🚀 Handled update URL: $url');
+      debugPrint('🚀 Handled verified update URL: $url');
     } catch (e) {
       debugPrint('⚠️ Error launching update URL: $e');
     }
