@@ -18,8 +18,6 @@ class AppUpdateService {
   static const int currentVersionCode = 6;
   static const String currentVersionName = '1.0.5';
 
-  // 🌐 Default remote configuration endpoint
-  // مربوط بمستودعك على GitHub
   static String updateConfigUrl =
       'https://raw.githubusercontent.com/AhmedsaifAlislam/jannti/main/version.json';
 
@@ -30,7 +28,6 @@ class AppUpdateService {
   bool _isChecking = false;
   bool get isChecking => _isChecking;
 
-  /// استعلام عن تقدم تنزيل الـ APK من الـ DownloadManager
   Future<Map<String, dynamic>> getDownloadProgress() async {
     try {
       final result = await _channel.invokeMapMethod<String, dynamic>(
@@ -42,7 +39,6 @@ class AppUpdateService {
     }
   }
 
-  /// تثبيت الـ APK المحمّل مسبقًا
   Future<void> installDownloadedApk() async {
     try {
       await _channel.invokeMethod('installDownloadedApk');
@@ -51,7 +47,6 @@ class AppUpdateService {
     }
   }
 
-  /// Fetches remote version info from [updateConfigUrl]
   Future<AppVersionInfo?> fetchRemoteVersion() async {
     try {
       final uri = Uri.parse(updateConfigUrl);
@@ -69,8 +64,6 @@ class AppUpdateService {
     return null;
   }
 
-  /// Checks for updates and displays the luxury dialog if an update is available.
-  /// If [isManual] is true, it displays feedback SnackBar if already up to date or failed.
   Future<void> checkAndPromptUpdate(
     BuildContext context, {
     bool isManual = false,
@@ -88,7 +81,6 @@ class AppUpdateService {
       }
 
       final remoteInfo = await fetchRemoteVersion();
-
       if (!context.mounted) return;
 
       if (remoteInfo == null) {
@@ -102,14 +94,13 @@ class AppUpdateService {
         return;
       }
 
-      // تهيئة خدمة المستخدمين النشطين من التهيئة البُعدية (بدون طلب شبكة إضافي)
+      // Community figures are disabled until a verified source exists.
       CommunityStatsService().configure(
         base: remoteInfo.activeUsersBase,
         enabled: remoteInfo.activeUsersEnabled,
         growthPerDay: remoteInfo.activeUsersGrowthPerDay,
       );
 
-      // Check if remote version is newer
       if (remoteInfo.versionCode > currentVersionCode) {
         if (!remoteInfo.hasValidApkSha256 ||
             !_isTrustedReleaseApkUrl(remoteInfo.apkUrl)) {
@@ -129,14 +120,12 @@ class AppUpdateService {
             expectedSha256: remoteInfo.apkSha256,
           ),
         );
-      } else {
-        if (isManual) {
-          _showSnackBar(
-            context,
-            'أنت تستخدم أحدث إصدار مبارك من جنّتي (v$currentVersionName) 🌿✨',
-            isGold: true,
-          );
-        }
+      } else if (isManual) {
+        _showSnackBar(
+          context,
+          'أنت تستخدم أحدث إصدار مبارك من جنّتي (v$currentVersionName) 🌿✨',
+          isGold: true,
+        );
       }
     } finally {
       _isChecking = false;
@@ -154,8 +143,8 @@ class AppUpdateService {
         uri.path.toLowerCase().endsWith('.apk');
   }
 
-  /// Only install APKs from the project's HTTPS GitHub Releases with a
-  /// SHA-256 supplied by the version manifest.
+  /// Only install APKs from this repository's HTTPS Releases with a manifest
+  /// SHA-256. Native Android verifies the downloaded bytes before installation.
   Future<void> openDownloadUrl(
     String url, {
     String? expectedSha256,
@@ -164,40 +153,7 @@ class AppUpdateService {
 
     try {
       if (!_isTrustedReleaseApkUrl(url) ||
-          !RegExp(r'^[a-fA-F0-9]{64}
-
-  void _showSnackBar(
-    BuildContext context,
-    String message, {
-    bool isGold = false,
-  }) {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          textDirection: TextDirection.rtl,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
-            color: isGold ? const Color(0xFFFFD700) : Colors.white,
-          ),
-        ),
-        backgroundColor: const Color(0xFF0D2818),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: isGold ? const Color(0xFFFFD700) : Colors.white24,
-            width: 1.2,
-          ),
-        ),
-        duration: const Duration(seconds: 3),
-      ),
-    );
-  }
-}
-).hasMatch(expectedSha256 ?? '')) {
+          !RegExp("^[a-fA-F0-9]{64}$").hasMatch(expectedSha256 ?? '')) {
         throw const FormatException(
           'APK update requires a trusted HTTPS release URL and SHA-256.',
         );
