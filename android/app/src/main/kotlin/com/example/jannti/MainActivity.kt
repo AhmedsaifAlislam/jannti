@@ -17,6 +17,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.example.jannti/audio"
@@ -28,6 +29,7 @@ class MainActivity : FlutterActivity() {
     // APK download tracking
     private var apkDownloadId: Long = -1L
     private var apkDownloadReceiver: BroadcastReceiver? = null
+    private var expectedApkSha256: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -85,16 +87,21 @@ class MainActivity : FlutterActivity() {
                 }
                 "downloadAndInstallApk" -> {
                     val url = call.argument<String>("url")
-                    if (!url.isNullOrBlank()) {
+                    val sha256 = call.argument<String>("sha256")
+                    if (!url.isNullOrBlank() && !sha256.isNullOrBlank()) {
                         try {
-                            downloadAndInstallApk(url)
+                            downloadAndInstallApk(url, sha256)
                             result.success(true)
                         } catch (e: Exception) {
-                            Log.e(TAG, "Failed to start APK download: $url", e)
+                            Log.e(TAG, "Failed to start APK download", e)
                             result.error("DOWNLOAD_FAILED", e.message, null)
                         }
                     } else {
-                        result.error("INVALID_URL", "APK URL cannot be null or empty", null)
+                        result.error(
+                            "INVALID_UPDATE_METADATA",
+                            "A trusted APK URL and SHA-256 are required",
+                            null
+                        )
                     }
                 }
                 "getApkDownloadProgress" -> {
@@ -107,8 +114,21 @@ class MainActivity : FlutterActivity() {
                         "jannati_update.apk"
                     )
                     if (apkFile.exists()) {
-                        installApk(apkFile)
-                        result.success(true)
+                        val storedHash = getSharedPreferences(
+                            "JannatiUpdatePrefs",
+                            Context.MODE_PRIVATE
+                        ).getString("expected_apk_sha256", null)
+                        expectedApkSha256 = storedHash
+                        if (verifyApkSha256(apkFile, storedHash)) {
+                            installApk(apkFile)
+                            result.success(true)
+                        } else {
+                            result.error(
+                                "APK_INTEGRITY_FAILED",
+                                "Downloaded APK failed SHA-256 verification",
+                                null
+                            )
+                        }
                     } else {
                         result.error("FILE_NOT_FOUND", "APK file not found", null)
                     }
@@ -149,8 +169,29 @@ class MainActivity : FlutterActivity() {
 
     // --- In-app APK Download + Install ---
 
-    private fun downloadAndInstallApk(url: String) {
-        Log.d(TAG, "Starting APK download: $url")
+    private fun downloadAndInstallApk(url: String, sha256: String) {
+        val parsed = Uri.parse(url)
+        require(
+            parsed.scheme == "https" &&
+                parsed.host.equals("github.com", ignoreCase = true) &&
+                parsed.userInfo.isNullOrEmpty() &&
+                parsed.port == -1 &&
+                parsed.path.orEmpty().startsWith(
+                    "/AhmedsaifAlislam/jannti/releases/download/"
+                ) &&
+                parsed.path.orEmpty().endsWith(".apk", ignoreCase = true)
+        ) { "APK URL is not an approved HTTPS GitHub Release URL" }
+        require(Regex("^[a-fA-F0-9]{64}$").matches(sha256)) {
+            "A valid SHA-256 digest is required"
+        }
+
+        expectedApkSha256 = sha256.lowercase()
+        getSharedPreferences("JannatiUpdatePrefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("expected_apk_sha256", expectedApkSha256)
+            .apply()
+
+        Log.d(TAG, "Starting verified APK download")
         unregisterApkReceiver()
 
         val apkFile = File(
@@ -159,7 +200,7 @@ class MainActivity : FlutterActivity() {
         )
         if (apkFile.exists()) apkFile.delete()
 
-        val request = DownloadManager.Request(Uri.parse(url)).apply {
+        val request = DownloadManager.Request(parsed).apply {
             setTitle("تحديث جنتي")
             setDescription("جار تنزيل التحديث...")
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
@@ -187,11 +228,12 @@ class MainActivity : FlutterActivity() {
                 }
                 cursor.close()
 
-                if (success) {
-                    Log.d(TAG, "APK download complete, launching installer")
+                if (success && verifyApkSha256(apkFile, expectedApkSha256)) {
+                    Log.d(TAG, "APK SHA-256 verified; launching installer")
                     installApk(apkFile)
                 } else {
-                    Log.e(TAG, "APK download failed or cancelled")
+                    Log.e(TAG, "APK download failed or SHA-256 verification failed")
+                    apkFile.delete()
                 }
                 unregisterApkReceiver()
             }
@@ -212,8 +254,48 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun verifyApkSha256(apkFile: File, expected: String?): Boolean {
+        if (expected == null ||
+            !Regex("^[a-fA-F0-9]{64}$").matches(expected) ||
+            !apkFile.isFile ||
+            apkFile.length() <= 0L
+        ) {
+            return false
+        }
+
+        return try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            apkFile.inputStream().buffered().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            MessageDigest.isEqual(
+                expected.lowercase().toByteArray(Charsets.US_ASCII),
+                actual.toByteArray(Charsets.US_ASCII)
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "APK integrity verification failed", e)
+            false
+        }
+    }
+
     private fun installApk(apkFile: File) {
         try {
+            val expected = expectedApkSha256 ?: getSharedPreferences(
+                "JannatiUpdatePrefs",
+                Context.MODE_PRIVATE
+            ).getString("expected_apk_sha256", null)
+            if (!verifyApkSha256(apkFile, expected)) {
+                Log.e(TAG, "Refusing to install APK with invalid SHA-256")
+                apkFile.delete()
+                return
+            }
+
             val apkUri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 FileProvider.getUriForFile(
                     this,
