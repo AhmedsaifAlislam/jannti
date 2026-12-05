@@ -43,3 +43,6 @@ jobs:
 
       - name: Build Web release
         run: flutter build web --release
+
+      - name: Compile Android debug APK
+        run: flutter build apk --debug
