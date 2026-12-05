@@ -1,12 +1,13 @@
-val pubCacheRoot = System.getenv("PUB_CACHE")
-    ?: System.getenv("LOCALAPPDATA")?.let { "$it/Pub/Cache" }
-    ?: "${System.getProperty("user.home")}/.pub-cache"
-
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val pubCacheRoot = System.getenv("PUB_CACHE")
+    ?: System.getenv("LOCALAPPDATA")?.let { "$it/Pub/Cache" }
+    ?: "${System.getProperty("user.home")}/.pub-cache"
+
 
 android {
     namespace = "com.example.jannti"
