@@ -112,7 +112,7 @@ void main() {
 
       // At least one bank reaches the perimeter; neither bank may extend
       // beyond it. The final cross-section is clipped to the real shoreline.
-      expect([leftGap, rightGap].reduce(math.min), closeTo(0, 1e-4));
+      expect(math.min(leftGap, rightGap), closeTo(0, 1e-4));
       expect(leftGap, greaterThanOrEqualTo(-1e-4));
       expect(rightGap, greaterThanOrEqualTo(-1e-4));
     });
@@ -154,6 +154,3 @@ void main() {
   });
 }
 
-double _sin(double value) => _math.sin(value);
-double _cos(double value) => _math.cos(value);
-double _atan2(double y, double x) => _math.atan2(y, x);
