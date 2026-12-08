@@ -31,6 +31,12 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Analyze Dart and Flutter sources
+        run: flutter analyze
+
+      - name: Run automated tests
+        run: flutter test --reporter expanded
+
       - name: Build Flutter web preview
         run: flutter build web --release --base-href /jannti/
 
