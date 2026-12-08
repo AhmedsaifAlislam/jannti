@@ -1,4 +1,4 @@
-import 'dart:math' as _math;
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jannti/three/procedural_paradise_prototype.dart';
@@ -95,14 +95,26 @@ void main() {
       final position = water.geometry.getAttribute('position');
       final left = position.count - 2;
       final right = position.count - 1;
-      final x = (position.getX(left) + position.getX(right)) / 2 / 92;
-      final z = (position.getZ(left) + position.getZ(right)) / 2 / 72;
-      final radial = _math.sqrt(x * x + z * z);
-      final angle = _atan2(z, x);
-      final shoreline = 1 + 0.025 * _sin(angle * 7) +
-          0.018 * _cos(angle * 11);
+      final radialDistance = (int index) {
+        final x = position.getX(index) / 92;
+        final z = position.getZ(index) / 72;
+        return math.sqrt(x * x + z * z);
+      };
+      final shorelineRadius = (int index) {
+        final x = position.getX(index) / 92;
+        final z = position.getZ(index) / 72;
+        final angle = math.atan2(z, x);
+        return 1 + 0.025 * math.sin(angle * 7) +
+            0.018 * math.cos(angle * 11);
+      };
+      final leftGap = shorelineRadius(left) - radialDistance(left);
+      final rightGap = shorelineRadius(right) - radialDistance(right);
 
-      expect(radial, closeTo(shoreline, 1e-4));
+      // At least one bank reaches the perimeter; neither bank may extend
+      // beyond it. The final cross-section is clipped to the real shoreline.
+      expect([leftGap, rightGap].reduce(math.min), closeTo(0, 1e-4));
+      expect(leftGap, greaterThanOrEqualTo(-1e-4));
+      expect(rightGap, greaterThanOrEqualTo(-1e-4));
     });
 
     test('الشلال يبدأ من ضفتي آخر مقطع ويتجه مع تدفق النهر', () {
