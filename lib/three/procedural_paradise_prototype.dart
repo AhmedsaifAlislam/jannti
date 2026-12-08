@@ -90,10 +90,10 @@ class ProceduralParadisePrototype {
       ..computeBoundingSphere();
 
     final material = three.MeshPhongMaterial({
-      'color': 0xC8D39A,
-      'emissive': 0x252712,
-      'specular': 0x5A6240,
-      'shininess': 12,
+      'color': 0x4F9854,
+      'emissive': 0x101D0C,
+      'specular': 0x405C35,
+      'shininess': 8,
       'flatShading': false,
       'side': three.DoubleSide,
     });
@@ -226,10 +226,10 @@ class ProceduralParadisePrototype {
       ..computeBoundingBox()
       ..computeBoundingSphere();
     final waterMaterial = three.MeshPhongMaterial({
-      'color': 0x43C9DD,
-      'emissive': 0x0A424A,
-      'specular': 0xB8FFFF,
-      'shininess': 72,
+      'color': 0x27B9CC,
+      'emissive': 0x06333A,
+      'specular': 0xD2FFFF,
+      'shininess': 54,
       'side': three.DoubleSide,
     });
     final group = three.Group()..name = 'prototype_continuous_river';
@@ -277,10 +277,10 @@ class ProceduralParadisePrototype {
       ..computeBoundingBox()
       ..computeBoundingSphere();
     final fallMaterial = three.MeshPhongMaterial({
-      'color': 0x8AE8E9,
-      'emissive': 0x164F55,
+      'color': 0x62D8DE,
+      'emissive': 0x103D43,
       'specular': 0xFFFFFF,
-      'shininess': 90,
+      'shininess': 72,
       'side': three.DoubleSide,
     });
     group.add(three.Mesh(fallGeometry, fallMaterial)
@@ -440,9 +440,9 @@ class ProceduralParadisePrototype {
       ..computeBoundingBox()
       ..computeBoundingSphere();
     final material = three.MeshPhongMaterial({
-      'color': 0xD1B77D,
-      'emissive': 0x2A2110,
-      'shininess': 4,
+      'color': 0xD5A85F,
+      'emissive': 0x30200A,
+      'shininess': 3,
       'flatShading': true,
       'side': three.DoubleSide,
     });
@@ -467,10 +467,10 @@ class ProceduralParadisePrototype {
     );
     final geometry = three.BoxGeometry(12.0, 0.28, 5.8);
     final material = three.MeshPhongMaterial({
-      'color': 0xD8BE8B,
-      'emissive': 0x211A0D,
-      'specular': 0x55452C,
-      'shininess': 5,
+      'color': 0xC99B55,
+      'emissive': 0x291A08,
+      'specular': 0x6A512E,
+      'shininess': 4,
       'flatShading': true,
     });
     return three.Mesh(geometry, material)
@@ -543,10 +543,10 @@ class ProceduralParadisePrototype {
       ..computeBoundingSphere();
 
     final material = three.MeshPhongMaterial({
-      'color': 0xB59B79,
-      'emissive': 0x241B11,
-      'specular': 0x5A4834,
-      'shininess': 8,
+      'color': 0x98734F,
+      'emissive': 0x1D120A,
+      'specular': 0x57402B,
+      'shininess': 6,
       'flatShading': true,
       'side': three.DoubleSide,
     });
