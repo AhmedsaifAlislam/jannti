@@ -56,8 +56,7 @@ class ProceduralParadisePrototype {
       final t = ring / rings;
       for (var segment = 0; segment < radialSegments; segment++) {
         final angle = segment * math.pi * 2 / radialSegments;
-        final edgeWobble = 1 + 0.025 * math.sin(angle * 7) +
-            0.018 * math.cos(angle * 11);
+        final edgeWobble = _shorelineWobble(angle);
         final x = math.cos(angle) * radiusX * t * edgeWobble;
         final z = math.sin(angle) * radiusZ * t * edgeWobble;
         positions
@@ -101,6 +100,24 @@ class ProceduralParadisePrototype {
   }
 
 
+  /// Returns the same height field used by the terrain mesh for a world-space
+  /// point. Kept public so geometry tests can verify that generated surfaces
+  /// conform to the exact terrain function rather than a copied approximation.
+  static double terrainHeightAt(
+    double x,
+    double z, {
+    required double radiusX,
+    required double radiusZ,
+  }) {
+    final nx = x / radiusX;
+    final nz = z / radiusZ;
+    final radial = math.sqrt(nx * nx + nz * nz);
+    return _height(nx, nz, math.min(1.0, radial));
+  }
+
+  static double _shorelineWobble(double angle) =>
+      1 + 0.025 * math.sin(angle * 7) + 0.018 * math.cos(angle * 11);
+
   /// One continuous water ribbon follows the terrain and feeds a vertical
   /// waterfall sheet at the shoreline. Its outlet is deliberately on the
   /// shared island boundary rather than ending in the meadow.
@@ -113,7 +130,13 @@ class ProceduralParadisePrototype {
     const p0 = (-0.34, -0.72);
     const p1 = (-0.18, -0.30);
     const p2 = (0.22, 0.12);
-    const p3 = (0.08, 0.94);
+    final outletAngle = math.atan2(0.94, 0.08);
+    final outletDirectionLength = math.sqrt(0.08 * 0.08 + 0.94 * 0.94);
+    final outletRadius = _shorelineWobble(outletAngle);
+    final p3 = (
+      0.08 / outletDirectionLength * outletRadius,
+      0.94 / outletDirectionLength * outletRadius,
+    );
     final positions = <double>[];
     final indices = <int>[];
     final centreline = <(double, double)>[];
@@ -145,17 +168,15 @@ class ProceduralParadisePrototype {
       final leftZ = point.$2 + nz * halfWidth;
       final rightX = point.$1 - nx * halfWidth;
       final rightZ = point.$2 - nz * halfWidth;
-      final terrainY = _height(
-        point.$1 / radiusX,
-        point.$2 / radiusZ,
-        math.min(1.0, math.sqrt(
-          math.pow(point.$1 / radiusX, 2) +
-          math.pow(point.$2 / radiusZ, 2),
-        )),
+      final leftY = terrainHeightAt(
+        leftX, leftZ, radiusX: radiusX, radiusZ: radiusZ,
+      );
+      final rightY = terrainHeightAt(
+        rightX, rightZ, radiusX: radiusX, radiusZ: radiusZ,
       );
       positions
-        ..addAll(<double>[leftX, terrainY + 0.20, leftZ])
-        ..addAll(<double>[rightX, terrainY + 0.20, rightZ]);
+        ..addAll(<double>[leftX, leftY + 0.20, leftZ])
+        ..addAll(<double>[rightX, rightY + 0.20, rightZ]);
     }
 
     for (var i = 0; i < samples; i++) {
@@ -189,16 +210,27 @@ class ProceduralParadisePrototype {
     // The final centreline sample is the river outlet. The waterfall starts
     // at that exact position and descends below the cliff rim.
     final outlet = centreline.last;
-    final outletY = _height(
-      outlet.$1 / radiusX,
-      outlet.$2 / radiusZ,
-      0.94,
-    ) + 0.18;
+    final beforeOutlet = centreline[centreline.length - 2];
+    final tangentX = outlet.$1 - beforeOutlet.$1;
+    final tangentZ = outlet.$2 - beforeOutlet.$2;
+    final tangentLength = math.sqrt(
+      tangentX * tangentX + tangentZ * tangentZ,
+    );
+    final flowX = tangentX / tangentLength;
+    final flowZ = tangentZ / tangentLength;
+    final leftTop = (positions[positions.length - 6],
+        positions[positions.length - 4], positions[positions.length - 5]);
+    final rightTop = (positions[positions.length - 3],
+        positions[positions.length - 1], positions[positions.length - 2]);
+    const fallDepth = 8.0;
+    const fallDrift = 1.2;
     final fallPositions = <double>[
-      outlet.$1 - halfWidth, outletY, outlet.$2,
-      outlet.$1 + halfWidth, outletY, outlet.$2,
-      outlet.$1 - halfWidth * 0.82, outletY - 8.0, outlet.$2 + 1.2,
-      outlet.$1 + halfWidth * 0.82, outletY - 8.0, outlet.$2 + 1.2,
+      leftTop.$1, leftTop.$2, leftTop.$3,
+      rightTop.$1, rightTop.$2, rightTop.$3,
+      leftTop.$1 + flowX * fallDrift, leftTop.$2 - fallDepth,
+      leftTop.$3 + flowZ * fallDrift,
+      rightTop.$1 + flowX * fallDrift, rightTop.$2 - fallDepth,
+      rightTop.$3 + flowZ * fallDrift,
     ];
     final fallGeometry = three.BufferGeometry()
       ..setAttribute(
@@ -418,8 +450,7 @@ class ProceduralParadisePrototype {
 
     for (var segment = 0; segment < radialSegments; segment++) {
       final angle = segment * math.pi * 2 / radialSegments;
-      final wobble = 1 + 0.025 * math.sin(angle * 7) +
-          0.018 * math.cos(angle * 11);
+      final wobble = _shorelineWobble(angle);
       final x = math.cos(angle) * radiusX * wobble;
       final z = math.sin(angle) * radiusZ * wobble;
       final top = _height(x / radiusX, z / radiusZ, 1);
