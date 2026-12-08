@@ -37,6 +37,13 @@ Stylized fantasy paradise: rich but controlled detail, coherent shapes, readable
 - All meshes have valid bounds and normals.
 - Camera orbit/zoom does not make required terrain disappear.
 
+### Automated geometry regression tests
+- The island terrain and cliff share identical shoreline vertex samples.
+- Each river-bank vertex is sampled against the same deformed concentric terrain height field.
+- The river outlet is projected onto the actual wobbled shoreline, not an approximate ellipse.
+- The waterfall's upper edge reuses the final river-bank vertices and its sheet follows the final flow tangent.
+- Generated terrain, cliff, river and waterfall positions and bounds are finite and valid.
+
 ### Rendering
 - Test original materials on Android, not just a diagnostic flat material.
 - Check shader compile/link logs, texture/material state and depth behaviour on device.
