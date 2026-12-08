@@ -92,15 +92,15 @@ void main() {
     });
 
     test('مصب النهر يقع على محيط الجزيرة الفعلي', () {
-      final position = water.geometry.getAttribute('position');
+      final position = water.geometry!.getAttribute('position')!;
       final left = position.count - 2;
       final right = position.count - 1;
-      final radialDistance = (int index) {
+      double radialDistance(int index) {
         final x = position.getX(index) / 92;
         final z = position.getZ(index) / 72;
         return math.sqrt(x * x + z * z);
       };
-      final shorelineRadius = (int index) {
+      double shorelineRadius(int index) {
         final x = position.getX(index) / 92;
         final z = position.getZ(index) / 72;
         final angle = math.atan2(z, x);
@@ -118,7 +118,7 @@ void main() {
     });
 
     test('الشلال يبدأ من ضفتي آخر مقطع ويتجه مع تدفق النهر', () {
-      final river = water.geometry.getAttribute('position');
+      final river = water.geometry!.getAttribute('position')!;
       final fall = waterfall.geometry!.getAttribute('position')!;
       final left = river.count - 2;
       final right = river.count - 1;
