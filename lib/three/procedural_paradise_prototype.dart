@@ -543,9 +543,9 @@ class ProceduralParadisePrototype {
       ..computeBoundingSphere();
 
     final material = three.MeshPhongMaterial({
-      'color': 0x76634D,
-      'emissive': 0x171008,
-      'specular': 0x30251B,
+      'color': 0xB59B79,
+      'emissive': 0x241B11,
+      'specular': 0x5A4834,
       'shininess': 8,
       'flatShading': true,
       'side': three.DoubleSide,
