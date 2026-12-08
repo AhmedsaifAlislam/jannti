@@ -137,6 +137,55 @@ void main() {
       expect(rightGap, greaterThanOrEqualTo(-1e-4));
     });
 
+
+    test('مجرى النهر متصل بعرض صالح ولا يحتوي مقاطع مطوية', () {
+      final geometry = water.geometry!;
+      final position = geometry.getAttribute('position')!;
+      final indices = geometry.index!;
+      const sections = 73;
+
+      expect(position.count, sections * 2);
+      expect(indices.count, (sections - 1) * 6);
+
+      for (var section = 0; section < sections; section++) {
+        final left = section * 2;
+        final right = left + 1;
+        final dx = position.getX(left) - position.getX(right);
+        final dy = position.getY(left) - position.getY(right);
+        final dz = position.getZ(left) - position.getZ(right);
+        final width = math.sqrt(dx * dx + dy * dy + dz * dz);
+        expect(width, greaterThan(3.0), reason: 'river width at section $section');
+        expect(width, lessThan(5.0), reason: 'river width at section $section');
+      }
+
+      for (var i = 0; i < indices.count; i += 3) {
+        final a = indices.getX(i).toInt();
+        final b = indices.getX(i + 1).toInt();
+        final c = indices.getX(i + 2).toInt();
+        expect(a, inInclusiveRange(0, position.count - 1));
+        expect(b, inInclusiveRange(0, position.count - 1));
+        expect(c, inInclusiveRange(0, position.count - 1));
+
+        final ab = (
+          position.getX(b) - position.getX(a),
+          position.getY(b) - position.getY(a),
+          position.getZ(b) - position.getZ(a),
+        );
+        final ac = (
+          position.getX(c) - position.getX(a),
+          position.getY(c) - position.getY(a),
+          position.getZ(c) - position.getZ(a),
+        );
+        final crossX = ab.$2 * ac.$3 - ab.$3 * ac.$2;
+        final crossY = ab.$3 * ac.$1 - ab.$1 * ac.$3;
+        final crossZ = ab.$1 * ac.$2 - ab.$2 * ac.$1;
+        final twiceArea = math.sqrt(
+          crossX * crossX + crossY * crossY + crossZ * crossZ,
+        );
+        expect(twiceArea, greaterThan(1e-5), reason: 'river triangle $i');
+      }
+    });
+
     test('الشلال يبدأ من ضفتي آخر مقطع ويتجه مع تدفق النهر', () {
       final river = water.geometry!.getAttribute('position')!;
       final fall = waterfall.geometry!.getAttribute('position')!;
