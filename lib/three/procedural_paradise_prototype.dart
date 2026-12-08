@@ -134,8 +134,8 @@ class ProceduralParadisePrototype {
 
     for (var i = 0; i <= samples; i++) {
       final point = centreline[i];
-      final before = centreline[math.max(0, i - 1)];
-      final after = centreline[math.min(samples, i + 1)];
+      final before = centreline[math.max(0, i - 1).toInt()];
+      final after = centreline[math.min(samples, i + 1).toInt()];
       final dx = after.$1 - before.$1;
       final dz = after.$2 - before.$2;
       final length = math.sqrt(dx * dx + dz * dz);
@@ -337,8 +337,8 @@ class ProceduralParadisePrototype {
     }
     for (var i = 0; i <= samples; i++) {
       final point = points[i];
-      final before = points[math.max(0, i - 1)];
-      final after = points[math.min(samples, i + 1)];
+      final before = points[math.max(0, i - 1).toInt()];
+      final after = points[math.min(samples, i + 1).toInt()];
       final dx = after.$1 - before.$1;
       final dz = after.$2 - before.$2;
       final length = math.sqrt(dx * dx + dz * dz);
@@ -424,7 +424,7 @@ class ProceduralParadisePrototype {
       final z = math.sin(angle) * radiusZ * wobble;
       final top = _height(x / radiusX, z / radiusZ, 1);
       positions
-        ..addAll(<double>[x, top - 0.08, z])
+        ..addAll(<double>[x, top, z])
         ..addAll(<double>[x * 1.025, top - depth, z * 1.025]);
     }
 
