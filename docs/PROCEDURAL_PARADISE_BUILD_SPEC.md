@@ -151,11 +151,11 @@ The archipelago is a later stage, not a reason to delay main-island approval:
 
 | Use | Reference colour |
 |---|---|
-| Meadow base | `#C8D39A` |
+| Meadow base | `#4F9854` |
 | Forest canopy | `#245A3D` |
 | Lit foliage | `#75A957` |
-| Cliff / warm rock | `#B59B79` |
-| River / waterfall | `#43C9DD` |
+| Cliff / warm rock | `#98734F` |
+| River / waterfall | `#27B9CC` / `#62D8DE` |
 | Mist | `#B9DCCF` |
 | Golden light | `#F2D49A` |
 | Flower accent | `#D8C3E8` |
@@ -188,3 +188,24 @@ These are prototype art-direction references. Tune them from actual screenshots;
 - The current implementation pass updates the meadow, water, path and rock material family; reduces the main-island conifer layout to eleven; and adds a low sandy bridge at the path/river crossing.
 - Geometry tests cover shoreline continuity, river bank heights, outlet projection, waterfall attachment, bridge placement and conifer count.
 - The archipelago and region dressing remain the next implementation block after the main-island screenshot is reviewed.
+
+
+## Island polish pass — 2026-12-09
+
+The prototype's first visual polish pass restores a warm, verdant identity while
+keeping the approved island geometry and deterministic layout unchanged.
+
+- Meadow material: deeper natural green (`#4F9854`) with reduced emissive lift.
+- Prototype lighting: ambient intensity reduced from 1.05 to 0.72, warm key
+  reduced from 1.45 to 1.05, and cool fill reduced from 0.55 to 0.22.
+- Main river and waterfall: deeper turquoise/cyan values with restrained
+  emissive contribution and specular response.
+- Path and bridge: warmer, darker sand values to restore a readable crossing.
+- Cliff and rocks: warmer, darker earth/stone values to separate the island
+  underside and scattered stones from the meadow.
+- Tree count, tree positions, terrain dimensions, river topology, waterfall
+  attachment, path topology and bridge placement are unchanged.
+
+The pass remains pending visual acceptance. CI success is not a substitute for
+reviewing a browser capture; the current execution environment does not provide
+a local Flutter runtime or browser screenshot capability.
