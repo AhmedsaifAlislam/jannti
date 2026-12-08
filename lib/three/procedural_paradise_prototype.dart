@@ -218,10 +218,16 @@ class ProceduralParadisePrototype {
     );
     final flowX = tangentX / tangentLength;
     final flowZ = tangentZ / tangentLength;
-    final leftTop = (positions[positions.length - 6],
-        positions[positions.length - 4], positions[positions.length - 5]);
-    final rightTop = (positions[positions.length - 3],
-        positions[positions.length - 1], positions[positions.length - 2]);
+    final leftTop = (
+      positions[positions.length - 6],
+      positions[positions.length - 5],
+      positions[positions.length - 4],
+    );
+    final rightTop = (
+      positions[positions.length - 3],
+      positions[positions.length - 2],
+      positions[positions.length - 1],
+    );
     const fallDepth = 8.0;
     const fallDrift = 1.2;
     final fallPositions = <double>[
