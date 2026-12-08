@@ -209,3 +209,23 @@ keeping the approved island geometry and deterministic layout unchanged.
 The pass remains pending visual acceptance. CI success is not a substitute for
 reviewing a browser capture; the current execution environment does not provide
 a local Flutter runtime or browser screenshot capability.
+
+## Watercourse hardening pass — 2026-12-09
+
+The next execution block is focused on closing the primary watercourse gate
+before adding secondary pools or the floating archipelago.
+
+- Added a section-by-section river-width guard: all 73 cross-sections must stay
+  within a controlled width band, including the shoreline-clipped outlet.
+- Added index-count and index-range checks for the complete river ribbon.
+- Added a non-degenerate triangle-area check so a collapsed/folded water strip
+  cannot pass merely because its vertices and bounds are finite.
+- Existing checks continue to verify terrain-conforming banks, true shoreline
+  outlet placement, and the waterfall's shared upper edge and downstream drift.
+
+This is a geometry-regression hardening pass; it intentionally does not change
+river placement, materials, waterfall dimensions, the bridge, or production
+scene code. Secondary pools and additional cascades remain gated on visual
+review of the primary river and waterfall. CI must pass, followed by browser
+and CPH2637 captures; no visual acceptance is inferred from automated tests.
+
