@@ -99,14 +99,14 @@ void main() {
         final x = position.getX(index) / 92;
         final z = position.getZ(index) / 72;
         return math.sqrt(x * x + z * z);
-      };
+      }
       double shorelineRadius(int index) {
         final x = position.getX(index) / 92;
         final z = position.getZ(index) / 72;
         final angle = math.atan2(z, x);
         return 1 + 0.025 * math.sin(angle * 7) +
             0.018 * math.cos(angle * 11);
-      };
+      }
       final leftGap = shorelineRadius(left) - radialDistance(left);
       final rightGap = shorelineRadius(right) - radialDistance(right);
 
