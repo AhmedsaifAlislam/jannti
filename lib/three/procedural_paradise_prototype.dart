@@ -37,6 +37,7 @@ class ProceduralParadisePrototype {
       depth: cliffDepth,
     ));
     root.add(_buildRiver(radiusX: radiusX, radiusZ: radiusZ));
+    root.add(_buildDetails(radiusX: radiusX, radiusZ: radiusZ));
     return root;
   }
 
@@ -218,6 +219,168 @@ class ProceduralParadisePrototype {
     group.add(three.Mesh(fallGeometry, fallMaterial)
       ..name = 'prototype_connected_waterfall');
     return group;
+  }
+
+
+  /// Lightweight procedural dressing: one conforming path, shared low-poly
+  /// tree/rock geometry and deterministic placement. No per-frame work.
+  static three.Group _buildDetails({
+    required double radiusX,
+    required double radiusZ,
+  }) {
+    final group = three.Group()..name = 'prototype_procedural_details';
+    group.add(_buildPath(radiusX: radiusX, radiusZ: radiusZ));
+
+    final trunkGeometry = three.CylinderGeometry(0.48, 0.72, 4.8, 7);
+    final crownGeometry = three.ConeGeometry(3.1, 6.8, 7);
+    final crownSmallGeometry = three.ConeGeometry(2.45, 5.2, 7);
+    final trunkMaterial = three.MeshPhongMaterial({
+      'color': 0x765039,
+      'flatShading': true,
+    });
+    final crownMaterials = <three.MeshPhongMaterial>[
+      three.MeshPhongMaterial({'color': 0x2F7D43, 'flatShading': true}),
+      three.MeshPhongMaterial({'color': 0x438F4A, 'flatShading': true}),
+      three.MeshPhongMaterial({'color': 0x5B9F50, 'flatShading': true}),
+    ];
+
+    const treeSites = <(double, double, double)>[
+      (-0.66, -0.36, 1.00),
+      (-0.72, 0.05, 0.88),
+      (-0.55, 0.58, 0.92),
+      (-0.18, 0.70, 1.08),
+      (0.36, 0.66, 0.95),
+      (0.69, 0.36, 1.12),
+      (0.72, -0.16, 0.90),
+      (0.45, -0.62, 1.05),
+      (-0.22, -0.67, 0.92),
+      (0.10, 0.48, 0.78),
+      (-0.43, 0.16, 0.82),
+      (0.48, 0.12, 0.86),
+    ];
+    for (var i = 0; i < treeSites.length; i++) {
+      final site = treeSites[i];
+      final x = site.$1 * radiusX;
+      final z = site.$2 * radiusZ;
+      final radial = math.sqrt(
+        math.pow(x / radiusX, 2) + math.pow(z / radiusZ, 2),
+      );
+      final y = _height(x / radiusX, z / radiusZ, radial);
+      final tree = three.Group()
+        ..name = 'prototype_tree_$i'
+        ..position.set(x, y, z)
+        ..scale.setScalar(site.$3);
+      tree.add(three.Mesh(trunkGeometry, trunkMaterial)
+        ..position.y = 2.4);
+      final crown = crownMaterials[i % crownMaterials.length];
+      tree.add(three.Mesh(crownGeometry, crown)
+        ..position.y = 7.0);
+      tree.add(three.Mesh(crownSmallGeometry, crown)
+        ..position.set(0, 10.1, 0));
+      group.add(tree);
+    }
+
+    final rockGeometry = three.DodecahedronGeometry(1.0, 0);
+    final rockMaterials = <three.MeshPhongMaterial>[
+      three.MeshPhongMaterial({'color': 0x8A806E, 'flatShading': true}),
+      three.MeshPhongMaterial({'color': 0xA3977F, 'flatShading': true}),
+    ];
+    const rockSites = <(double, double, double)>[
+      (-0.78, -0.08, 1.8), (-0.61, 0.72, 1.3),
+      (-0.08, 0.84, 1.5), (0.62, 0.72, 1.7),
+      (0.80, 0.02, 1.5), (0.65, -0.57, 1.4),
+      (0.02, -0.82, 1.6), (-0.72, -0.55, 1.3),
+      (-0.34, 0.52, 1.0), (0.38, 0.43, 1.2),
+    ];
+    for (var i = 0; i < rockSites.length; i++) {
+      final site = rockSites[i];
+      final x = site.$1 * radiusX;
+      final z = site.$2 * radiusZ;
+      final radial = math.sqrt(
+        math.pow(x / radiusX, 2) + math.pow(z / radiusZ, 2),
+      );
+      final rock = three.Mesh(rockGeometry, rockMaterials[i % 2])
+        ..name = 'prototype_rock_$i'
+        ..position.set(x, _height(x / radiusX, z / radiusZ, radial) + 0.35, z)
+        ..scale.set(site.$3, site.$3 * 0.68, site.$3 * 0.82)
+        ..rotation.set(i * 0.13, i * 0.71, i * 0.09);
+      group.add(rock);
+    }
+    return group;
+  }
+
+  static three.Mesh _buildPath({
+    required double radiusX,
+    required double radiusZ,
+  }) {
+    const samples = 52;
+    const halfWidth = 2.35;
+    const p0 = (-0.70, 0.22);
+    const p1 = (-0.34, 0.42);
+    const p2 = (0.30, 0.12);
+    const p3 = (0.69, 0.30);
+    final positions = <double>[];
+    final indices = <int>[];
+    final points = <(double, double)>[];
+    for (var i = 0; i <= samples; i++) {
+      final t = i / samples;
+      final u = 1 - t;
+      final x = (u * u * u * p0.$1 +
+          3 * u * u * t * p1.$1 +
+          3 * u * t * t * p2.$1 +
+          t * t * t * p3.$1) * radiusX;
+      final z = (u * u * u * p0.$2 +
+          3 * u * u * t * p1.$2 +
+          3 * u * t * t * p2.$2 +
+          t * t * t * p3.$2) * radiusZ;
+      points.add((x, z));
+    }
+    for (var i = 0; i <= samples; i++) {
+      final point = points[i];
+      final before = points[math.max(0, i - 1)];
+      final after = points[math.min(samples, i + 1)];
+      final dx = after.$1 - before.$1;
+      final dz = after.$2 - before.$2;
+      final length = math.sqrt(dx * dx + dz * dz);
+      final nx = -dz / length;
+      final nz = dx / length;
+      final y = _height(
+        point.$1 / radiusX,
+        point.$2 / radiusZ,
+        math.min(1.0, math.sqrt(
+          math.pow(point.$1 / radiusX, 2) +
+          math.pow(point.$2 / radiusZ, 2),
+        )),
+      ) + 0.24;
+      positions
+        ..addAll(<double>[
+          point.$1 + nx * halfWidth, y, point.$2 + nz * halfWidth,
+        ])
+        ..addAll(<double>[
+          point.$1 - nx * halfWidth, y, point.$2 - nz * halfWidth,
+        ]);
+    }
+    for (var i = 0; i < samples; i++) {
+      final a = i * 2;
+      indices.addAll(<int>[a, a + 1, a + 2, a + 1, a + 3, a + 2]);
+    }
+    final geometry = three.BufferGeometry()
+      ..setAttribute(
+        'position',
+        three.Float32BufferAttribute(Float32Array.from(positions), 3),
+      )
+      ..setIndex(indices)
+      ..computeVertexNormals()
+      ..computeBoundingBox()
+      ..computeBoundingSphere();
+    final material = three.MeshPhongMaterial({
+      'color': 0xB88A55,
+      'emissive': 0x211408,
+      'shininess': 4,
+      'flatShading': true,
+      'side': three.DoubleSide,
+    });
+    return three.Mesh(geometry, material)..name = 'prototype_conforming_path';
   }
 
   static double _height(double nx, double nz, double radial) {
