@@ -22,6 +22,7 @@ import '../widgets/jannati_logo.dart';
 import 'audio_sanctuary_screen.dart';
 import 'dhikr_counter_screen.dart';
 import 'jannati_3d_screen.dart';
+
 import 'notification_settings_screen.dart';
 import 'onboarding_screen.dart';
 import 'stats_screen.dart';
@@ -713,6 +714,60 @@ class _HomeScreenState extends State<HomeScreen>
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                         color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+
+          // New procedural paradise preview — isolated from the saved garden.
+          Expanded(
+            flex: 10,
+            child: InkWell(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const Jannati3DScreen(prototypeMode: true),
+                  ),
+                );
+              },
+              borderRadius: BorderRadius.circular(18),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF183B24).withValues(alpha: 0.96),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: const Color(0xFF75D66B).withValues(alpha: 0.75),
+                    width: 1.2,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF75D66B).withValues(alpha: 0.12),
+                      blurRadius: 10,
+                    ),
+                  ],
+                ),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.auto_awesome, color: Color(0xFFB8F28B), size: 15),
+                    SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        'الجنة الجديدة',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ],
