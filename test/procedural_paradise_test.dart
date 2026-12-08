@@ -32,23 +32,23 @@ void main() {
 
     test('كل رؤوس الأسطح المولدة أعداد منتهية', () {
       for (final mesh in [terrain, cliff, water, waterfall]) {
-        final position = mesh.geometry.getAttribute('position');
-        expect(position, isNotNull, reason: mesh.name);
+        final geometry = mesh.geometry!;
+        final position = geometry.getAttribute('position')!;
         for (var i = 0; i < position.count; i++) {
           expect(position.getX(i).isFinite, isTrue, reason: '${mesh.name} x[$i]');
           expect(position.getY(i).isFinite, isTrue, reason: '${mesh.name} y[$i]');
           expect(position.getZ(i).isFinite, isTrue, reason: '${mesh.name} z[$i]');
         }
-        expect(mesh.geometry.boundingBox, isNotNull, reason: mesh.name);
-        expect(mesh.geometry.boundingSphere, isNotNull, reason: mesh.name);
+        expect(geometry.boundingBox, isNotNull, reason: mesh.name);
+        expect(geometry.boundingSphere, isNotNull, reason: mesh.name);
       }
     });
 
     test('محيط التضاريس وأعلى الجرف يستخدمان الرؤوس نفسها', () {
       const segments = 96;
       const rings = 36;
-      final terrainPosition = terrain.geometry.getAttribute('position');
-      final cliffPosition = cliff.geometry.getAttribute('position');
+      final terrainPosition = terrain.geometry!.getAttribute('position')!;
+      final cliffPosition = cliff.geometry!.getAttribute('position')!;
 
       for (var segment = 0; segment < segments; segment++) {
         final terrainIndex = rings * segments + segment;
@@ -72,7 +72,7 @@ void main() {
     });
 
     test('كل ضفة نهر تتبع ارتفاع التضاريس عند رأسها الفعلي', () {
-      final position = water.geometry.getAttribute('position');
+      final position = water.geometry!.getAttribute('position')!;
       for (var i = 0; i < position.count; i++) {
         final x = position.getX(i);
         final y = position.getY(i);
@@ -119,7 +119,7 @@ void main() {
 
     test('الشلال يبدأ من ضفتي آخر مقطع ويتجه مع تدفق النهر', () {
       final river = water.geometry.getAttribute('position');
-      final fall = waterfall.geometry.getAttribute('position');
+      final fall = waterfall.geometry!.getAttribute('position')!;
       final left = river.count - 2;
       final right = river.count - 1;
 
