@@ -159,9 +159,9 @@ void main() {
       }
 
       for (var i = 0; i < indices.count; i += 3) {
-        final a = indices.getX(i).toInt();
-        final b = indices.getX(i + 1).toInt();
-        final c = indices.getX(i + 2).toInt();
+        final a = indices.getX(i)!.toInt();
+        final b = indices.getX(i + 1)!.toInt();
+        final c = indices.getX(i + 2)!.toInt();
         expect(a, inInclusiveRange(0, position.count - 1));
         expect(b, inInclusiveRange(0, position.count - 1));
         expect(c, inInclusiveRange(0, position.count - 1));
