@@ -452,6 +452,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   @override
   void initState() {
     super.initState();
+    // The prototype is a read-only sandbox: do not load, expire, or persist
+    // any of the user's production garden data.
+    if (widget.prototypeMode) return;
     final int savedMode = _storage.getDayLightMode();
     _lightMode = (savedMode >= 0 && savedMode < DayLightMode.values.length)
         ? DayLightMode.values[savedMode]
