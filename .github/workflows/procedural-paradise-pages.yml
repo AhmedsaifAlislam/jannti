@@ -38,7 +38,7 @@ jobs:
         run: flutter test test/procedural_paradise_test.dart --reporter expanded
 
       - name: Build Flutter web preview
-        run: flutter build web --release --base-href /jannti/
+        run: flutter build web --release --target lib/procedural_paradise_preview.dart --base-href /jannti/
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
