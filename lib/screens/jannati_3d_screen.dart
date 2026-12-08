@@ -23,6 +23,7 @@ import '../three/model_fit.dart';
 import '../three/model_sway.dart';
 import '../three/model_texture.dart';
 import '../three/nature_layout.dart';
+import '../three/procedural_paradise_prototype.dart';
 import '../utils/garden_assets.dart';
 import '../utils/number_formatter.dart';
 import '../widgets/paradise_loader.dart';
@@ -150,7 +151,7 @@ class _SavedEntry {
 }
 
 class Jannati3DScreen extends StatefulWidget {
-  const Jannati3DScreen({super.key, this.embedded = false, this.onExit});
+  const Jannati3DScreen({super.key, this.embedded = false, this.onExit, this.prototypeMode = false});
 
   /// عند التضمين تُعرض الشاشة كتبويب داخل [HomeScreen] بدل مسار مستقل:
   /// لا `Scaffold` ثانٍ ولا `Navigator.pop`، والخروج يعود للرئيسية عبر [onExit].
@@ -158,6 +159,9 @@ class Jannati3DScreen extends StatefulWidget {
 
   /// زر الرجوع في الشريط العلوي عند التضمين. يُتجاهل في المسار المستقل.
   final VoidCallback? onExit;
+
+  /// Opens the isolated procedural prototype without loading production assets.
+  final bool prototypeMode;
 
   @override
   State<Jannati3DScreen> createState() => _Jannati3DScreenState();
@@ -4127,6 +4131,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         final currentW = constraints.maxWidth;
         final currentH = constraints.maxHeight;
         _onResize(currentW, currentH);
+        if (widget.prototypeMode) {
+          return _buildPrototypeSceneLayout(currentW, currentH);
+        }
 
         return Stack(
           children: [
@@ -4246,6 +4253,103 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         );
       },
     );
+  }
+
+
+  /// Minimal test HUD for the isolated asset-free environment.
+  Widget _buildPrototypeSceneLayout(double width, double height) {
+    return Stack(
+      children: [
+        SizedBox(
+          width: width,
+          height: height,
+          child: three_jsm.DomLikeListenable(
+            key: _globalKey,
+            builder: (context) => Container(
+              width: width,
+              height: height,
+              color: const Color(0xFF123D32),
+              child: Builder(
+                builder: (context) => kIsWeb
+                    ? HtmlElementView(viewType: _three3dRender.textureId!.toString())
+                    : Texture(textureId: _three3dRender.textureId!),
+              ),
+            ),
+          ),
+        ),
+        SafeArea(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0D2818).withValues(alpha: 0.94),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: const Color(0xFFFFD700).withValues(alpha: 0.5)),
+                ),
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.arrow_back, color: Colors.white),
+                      ),
+                      const SizedBox(width: 6),
+                      const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('الجنة الجديدة', style: TextStyle(color: Color(0xFFFFD700), fontWeight: FontWeight.bold, fontSize: 16)),
+                          Text('نموذج إجرائي تجريبي · بدون أصول خارجية', style: TextStyle(color: Colors.white70, fontSize: 10)),
+                        ],
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        tooltip: 'إعادة ضبط الكاميرا',
+                        onPressed: _resetPrototypeCamera,
+                        icon: const Icon(Icons.center_focus_strong, color: Color(0xFFFFD700)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        SafeArea(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0D2818).withValues(alpha: 0.88),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: const Text(
+                  'إصبع واحد: تحريك · إصبعان: دوران وتقريب',
+                  textDirection: TextDirection.rtl,
+                  style: TextStyle(color: Colors.white, fontSize: 11),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _resetPrototypeCamera() {
+    _controls.target.set(0, 1, 0);
+    _camera.position.set(132, 112, 138);
+    _controls.update();
   }
 
   /// 🚪 حاجب أول إقلاع (9.5): جزيرة مصغّرة تنمو مع الأصول.
@@ -4968,6 +5072,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
   void render() {
     final gl = _three3dRender.gl;
+    if (widget.prototypeMode) {
+      _renderer!.render(_scene, _camera);
+      gl.flush();
+      if (!kIsWeb) _three3dRender.updateTexture(_sourceTexture);
+      return;
+    }
     final now = DateTime.now().millisecondsSinceEpoch;
     _frameCount++;
 
@@ -5247,6 +5357,27 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     };
     _controls.touches = {'ONE': three.TOUCH.PAN};
     _controls.target.set(_kHomeTargetX, _kHomeTargetY, _kHomeTargetZ);
+
+    if (widget.prototypeMode) {
+      // Compact camera framing for the smaller, isolated procedural island.
+      _camera.position.set(132, 112, 138);
+      _controls.target.set(0, 1, 0);
+      _controls.minDistance = 35;
+      _controls.maxDistance = 290;
+      _scene.add(three.AmbientLight(0xD5E8D0, 1.05));
+      final keyLight = three.DirectionalLight(0xFFF0C2, 1.45)
+        ..position.set(65, 100, 35);
+      _scene.add(keyLight);
+      final fillLight = three.DirectionalLight(0x82B9D0, 0.55)
+        ..position.set(-70, 35, -60);
+      _scene.add(fillLight);
+      _scene.add(ProceduralParadisePrototype.build());
+      _loaded = true;
+      setState(() {});
+      WidgetsBinding.instance.addPostFrameCallback((_) => _bindScenePointer());
+      animate();
+      return;
+    }
 
     // مصادر الإضاءة — تُنشأ مرة واحدة (بقيم الظهيرة الأصلية) ثم تُعدَّل قيمها
     // مع دورة اليوم في [_applySpec] بلا حذف/إضافة.
