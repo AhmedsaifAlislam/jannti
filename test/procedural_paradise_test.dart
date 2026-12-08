@@ -21,6 +21,7 @@ void main() {
     late three.Mesh cliff;
     late three.Mesh water;
     late three.Mesh waterfall;
+    late three.Mesh bridge;
 
     setUp(() {
       island = ProceduralParadisePrototype.build();
@@ -28,6 +29,25 @@ void main() {
       cliff = meshNamed(island, 'prototype_continuous_cliff');
       water = meshNamed(island, 'prototype_river_surface');
       waterfall = meshNamed(island, 'prototype_connected_waterfall');
+      bridge = meshNamed(island, 'prototype_low_sandy_bridge');
+    });
+
+    test('الجسر منخفض ومتمركز عند تقاطع المسار والنهر', () {
+      expect(bridge.position.x, closeTo(0.0736 * 92, 1e-3));
+      expect(bridge.position.z, closeTo(0.2579 * 72, 1e-3));
+      expect(bridge.position.y.isFinite, isTrue);
+      expect(bridge.geometry, isNotNull);
+    });
+
+    test('توزيع الجزيرة الرئيسية يحتوي 11 شجرة صنوبر', () {
+      var treeCount = 0;
+      island.traverse((object) {
+        if (object is three.Group &&
+            object.name.startsWith('prototype_tree_')) {
+          treeCount++;
+        }
+      });
+      expect(treeCount, 11);
     });
 
     test('كل رؤوس الأسطح المولدة أعداد منتهية', () {
