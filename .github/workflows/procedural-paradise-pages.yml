@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout prototype branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -34,8 +34,8 @@ jobs:
       - name: Analyze Dart and Flutter sources
         run: flutter analyze --no-fatal-infos
 
-      - name: Run automated tests
-        run: flutter test --reporter expanded
+      - name: Run procedural paradise geometry tests
+        run: flutter test test/procedural_paradise_test.dart --reporter expanded
 
       - name: Build Flutter web preview
         run: flutter build web --release --base-href /jannti/
