@@ -116,7 +116,7 @@ class ProceduralParadisePrototype {
     // The shoreline is radially displaced by _shorelineWobble. Invert that
     // same mapping to recover the terrain mesh's concentric-ring parameter.
     final ring = radial / _shorelineWobble(angle);
-    return _height(nx, nz, ring.clamp(0.0, 1.0));
+    return _height(nx, nz, ring.clamp(0.0, 1.0).toDouble());
   }
 
   static double _shorelineWobble(double angle) =>
