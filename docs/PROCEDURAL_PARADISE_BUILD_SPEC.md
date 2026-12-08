@@ -60,3 +60,21 @@ Stylized fantasy paradise: rich but controlled detail, coherent shapes, readable
 - No release publication.
 - No replacement of the current Jannati3DScreen.
 - No edits to rewards, storage, user counters, audio, or unrelated UI.
+
+
+## Current prototype entry point
+- The home screen quick selector includes **«الجنة الجديدة»**.
+- It opens `Jannati3DScreen(prototypeMode: true)` as a separate route.
+- Prototype mode skips production garden loading and does not read, expire, or write saved 3D garden entries.
+- It uses the same Flutter GL / three_dart rendering path as the production scene, so Android rendering can be compared on-device.
+- Prototype contents currently include continuous terrain, a perimeter cliff, a procedural river and waterfall sheet, a terrain-conforming path, and deterministic low-poly trees and rocks.
+- The preview HUD provides back navigation and camera reset. One-finger pan and two-finger orbit/pinch are inherited from the existing scene controls.
+
+## Immediate verification
+Run on the project checkout:
+```powershell
+flutter analyze
+flutter test
+flutter run -d RWIFDAGUZDL7WWEI
+```
+Then verify the new button opens the preview, the production «جنتي» tab remains unchanged, and no production garden data changes after entering and leaving the prototype. Capture Android screenshots and measure frame pacing before expanding vegetation density or adding more geometry.
