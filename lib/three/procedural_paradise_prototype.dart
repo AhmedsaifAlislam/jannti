@@ -348,8 +348,8 @@ class ProceduralParadisePrototype {
 
     final rockGeometry = three.DodecahedronGeometry(1.0, 0);
     final rockMaterials = <three.MeshPhongMaterial>[
-      three.MeshPhongMaterial({'color': 0xB8B9B2, 'flatShading': true}),
-      three.MeshPhongMaterial({'color': 0xD0C9B8, 'flatShading': true}),
+      three.MeshPhongMaterial({'color': 0x9EA69A, 'flatShading': true}),
+      three.MeshPhongMaterial({'color': 0xC1B69E, 'flatShading': true}),
     ];
     const rockSites = <(double, double, double)>[
       (-0.78, -0.08, 1.8), (-0.61, 0.72, 1.3),
