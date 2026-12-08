@@ -5367,11 +5367,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       _controls.target.set(0, 1, 0);
       _controls.minDistance = 35;
       _controls.maxDistance = 290;
-      _scene.add(three.AmbientLight(0xD5E8D0, 1.05));
-      final keyLight = three.DirectionalLight(0xFFF0C2, 1.45)
+      _scene.add(three.AmbientLight(0xB5D0B0, 0.72));
+      final keyLight = three.DirectionalLight(0xFFE6A8, 1.05)
         ..position.set(65, 100, 35);
       _scene.add(keyLight);
-      final fillLight = three.DirectionalLight(0x82B9D0, 0.55)
+      final fillLight = three.DirectionalLight(0x477D68, 0.22)
         ..position.set(-70, 35, -60);
       _scene.add(fillLight);
       _scene.add(ProceduralParadisePrototype.build());
