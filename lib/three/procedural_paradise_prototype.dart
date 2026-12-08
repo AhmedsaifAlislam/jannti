@@ -36,6 +36,7 @@ class ProceduralParadisePrototype {
       radiusZ: radiusZ,
       depth: cliffDepth,
     ));
+    root.add(_buildRiver(radiusX: radiusX, radiusZ: radiusZ));
     return root;
   }
 
@@ -54,8 +55,10 @@ class ProceduralParadisePrototype {
       final t = ring / rings;
       for (var segment = 0; segment < radialSegments; segment++) {
         final angle = segment * math.pi * 2 / radialSegments;
-        final x = math.cos(angle) * radiusX * t;
-        final z = math.sin(angle) * radiusZ * t;
+        final edgeWobble = 1 + 0.025 * math.sin(angle * 7) +
+            0.018 * math.cos(angle * 11);
+        final x = math.cos(angle) * radiusX * t * edgeWobble;
+        final z = math.sin(angle) * radiusZ * t * edgeWobble;
         positions
           ..add(x)
           ..add(_height(x / radiusX, z / radiusZ, t))
@@ -94,6 +97,127 @@ class ProceduralParadisePrototype {
       'side': three.DoubleSide,
     });
     return three.Mesh(geometry, material)..name = 'prototype_continuous_terrain';
+  }
+
+
+  /// One continuous water ribbon follows the terrain and feeds a vertical
+  /// waterfall sheet at the shoreline. Its outlet is deliberately on the
+  /// shared island boundary rather than ending in the meadow.
+  static three.Group _buildRiver({
+    required double radiusX,
+    required double radiusZ,
+  }) {
+    const samples = 72;
+    const halfWidth = 2.15;
+    const p0 = (-0.34, -0.72);
+    const p1 = (-0.18, -0.30);
+    const p2 = (0.22, 0.12);
+    const p3 = (0.08, 0.94);
+    final positions = <double>[];
+    final indices = <int>[];
+    final centreline = <(double, double)>[];
+
+    for (var i = 0; i <= samples; i++) {
+      final t = i / samples;
+      final u = 1 - t;
+      final nx = u * u * u * p0.$1 +
+          3 * u * u * t * p1.$1 +
+          3 * u * t * t * p2.$1 +
+          t * t * t * p3.$1;
+      final nz = u * u * u * p0.$2 +
+          3 * u * u * t * p1.$2 +
+          3 * u * t * t * p2.$2 +
+          t * t * t * p3.$2;
+      centreline.add((nx * radiusX, nz * radiusZ));
+    }
+
+    for (var i = 0; i <= samples; i++) {
+      final point = centreline[i];
+      final before = centreline[math.max(0, i - 1)];
+      final after = centreline[math.min(samples, i + 1)];
+      final dx = after.$1 - before.$1;
+      final dz = after.$2 - before.$2;
+      final length = math.sqrt(dx * dx + dz * dz);
+      final nx = -dz / length;
+      final nz = dx / length;
+      final leftX = point.$1 + nx * halfWidth;
+      final leftZ = point.$2 + nz * halfWidth;
+      final rightX = point.$1 - nx * halfWidth;
+      final rightZ = point.$2 - nz * halfWidth;
+      final terrainY = _height(
+        point.$1 / radiusX,
+        point.$2 / radiusZ,
+        math.min(1.0, math.sqrt(
+          math.pow(point.$1 / radiusX, 2) +
+          math.pow(point.$2 / radiusZ, 2),
+        )),
+      );
+      positions
+        ..addAll(<double>[leftX, terrainY + 0.20, leftZ])
+        ..addAll(<double>[rightX, terrainY + 0.20, rightZ]);
+    }
+
+    for (var i = 0; i < samples; i++) {
+      final a = i * 2;
+      final b = a + 1;
+      final c = a + 2;
+      final d = a + 3;
+      indices.addAll(<int>[a, b, c, b, d, c]);
+    }
+
+    final waterGeometry = three.BufferGeometry()
+      ..setAttribute(
+        'position',
+        three.Float32BufferAttribute(Float32Array.from(positions), 3),
+      )
+      ..setIndex(indices)
+      ..computeVertexNormals()
+      ..computeBoundingBox()
+      ..computeBoundingSphere();
+    final waterMaterial = three.MeshPhongMaterial({
+      'color': 0x32C8D0,
+      'emissive': 0x06383D,
+      'specular': 0xB8FFFF,
+      'shininess': 72,
+      'side': three.DoubleSide,
+    });
+    final group = three.Group()..name = 'prototype_continuous_river';
+    group.add(three.Mesh(waterGeometry, waterMaterial)
+      ..name = 'prototype_river_surface');
+
+    // The final centreline sample is the river outlet. The waterfall starts
+    // at that exact position and descends below the cliff rim.
+    final outlet = centreline.last;
+    final outletY = _height(
+      outlet.$1 / radiusX,
+      outlet.$2 / radiusZ,
+      0.94,
+    ) + 0.18;
+    final fallPositions = <double>[
+      outlet.$1 - halfWidth, outletY, outlet.$2,
+      outlet.$1 + halfWidth, outletY, outlet.$2,
+      outlet.$1 - halfWidth * 0.82, outletY - 8.0, outlet.$2 + 1.2,
+      outlet.$1 + halfWidth * 0.82, outletY - 8.0, outlet.$2 + 1.2,
+    ];
+    final fallGeometry = three.BufferGeometry()
+      ..setAttribute(
+        'position',
+        three.Float32BufferAttribute(Float32Array.from(fallPositions), 3),
+      )
+      ..setIndex(<int>[0, 2, 1, 1, 2, 3])
+      ..computeVertexNormals()
+      ..computeBoundingBox()
+      ..computeBoundingSphere();
+    final fallMaterial = three.MeshPhongMaterial({
+      'color': 0x6DE7E8,
+      'emissive': 0x124B50,
+      'specular': 0xFFFFFF,
+      'shininess': 90,
+      'side': three.DoubleSide,
+    });
+    group.add(three.Mesh(fallGeometry, fallMaterial)
+      ..name = 'prototype_connected_waterfall');
+    return group;
   }
 
   static double _height(double nx, double nz, double radial) {
