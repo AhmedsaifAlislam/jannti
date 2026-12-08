@@ -38,6 +38,7 @@ class ProceduralParadisePrototype {
     ));
     root.add(_buildRiver(radiusX: radiusX, radiusZ: radiusZ));
     root.add(_buildDetails(radiusX: radiusX, radiusZ: radiusZ));
+    root.add(_buildBridge(radiusX: radiusX, radiusZ: radiusZ));
     return root;
   }
 
@@ -89,9 +90,9 @@ class ProceduralParadisePrototype {
       ..computeBoundingSphere();
 
     final material = three.MeshPhongMaterial({
-      'color': 0x79B94B,
-      'emissive': 0x101D08,
-      'specular': 0x26351A,
+      'color': 0xC8D39A,
+      'emissive': 0x252712,
+      'specular': 0x5A6240,
       'shininess': 12,
       'flatShading': false,
       'side': three.DoubleSide,
@@ -225,8 +226,8 @@ class ProceduralParadisePrototype {
       ..computeBoundingBox()
       ..computeBoundingSphere();
     final waterMaterial = three.MeshPhongMaterial({
-      'color': 0x32C8D0,
-      'emissive': 0x06383D,
+      'color': 0x43C9DD,
+      'emissive': 0x0A424A,
       'specular': 0xB8FFFF,
       'shininess': 72,
       'side': three.DoubleSide,
@@ -276,8 +277,8 @@ class ProceduralParadisePrototype {
       ..computeBoundingBox()
       ..computeBoundingSphere();
     final fallMaterial = three.MeshPhongMaterial({
-      'color': 0x6DE7E8,
-      'emissive': 0x124B50,
+      'color': 0x8AE8E9,
+      'emissive': 0x164F55,
       'specular': 0xFFFFFF,
       'shininess': 90,
       'side': three.DoubleSide,
@@ -322,7 +323,6 @@ class ProceduralParadisePrototype {
       (-0.22, -0.67, 0.92),
       (0.10, 0.48, 0.78),
       (-0.43, 0.16, 0.82),
-      (0.48, 0.12, 0.86),
     ];
     for (var i = 0; i < treeSites.length; i++) {
       final site = treeSites[i];
@@ -348,8 +348,8 @@ class ProceduralParadisePrototype {
 
     final rockGeometry = three.DodecahedronGeometry(1.0, 0);
     final rockMaterials = <three.MeshPhongMaterial>[
-      three.MeshPhongMaterial({'color': 0x8A806E, 'flatShading': true}),
-      three.MeshPhongMaterial({'color': 0xA3977F, 'flatShading': true}),
+      three.MeshPhongMaterial({'color': 0xB8B9B2, 'flatShading': true}),
+      three.MeshPhongMaterial({'color': 0xD0C9B8, 'flatShading': true}),
     ];
     const rockSites = <(double, double, double)>[
       (-0.78, -0.08, 1.8), (-0.61, 0.72, 1.3),
@@ -440,13 +440,43 @@ class ProceduralParadisePrototype {
       ..computeBoundingBox()
       ..computeBoundingSphere();
     final material = three.MeshPhongMaterial({
-      'color': 0xB88A55,
-      'emissive': 0x211408,
+      'color': 0xD1B77D,
+      'emissive': 0x2A2110,
       'shininess': 4,
       'flatShading': true,
       'side': three.DoubleSide,
     });
     return three.Mesh(geometry, material)..name = 'prototype_conforming_path';
+  }
+
+  /// A low sandy footbridge sits where the main path crosses the river.
+  /// It is one static mesh aligned to the path tangent.
+  static three.Mesh _buildBridge({
+    required double radiusX,
+    required double radiusZ,
+  }) {
+    const crossingX = 0.0736;
+    const crossingZ = 0.2579;
+    const pathTangentX = 1.5223;
+    const pathTangentZ = -0.1583;
+    final angle = -math.atan2(pathTangentZ, pathTangentX);
+    final x = crossingX * radiusX;
+    final z = crossingZ * radiusZ;
+    final groundY = terrainHeightAt(
+      x, z, radiusX: radiusX, radiusZ: radiusZ,
+    );
+    final geometry = three.BoxGeometry(12.0, 0.55, 5.8);
+    final material = three.MeshPhongMaterial({
+      'color': 0xD8BE8B,
+      'emissive': 0x211A0D,
+      'specular': 0x55452C,
+      'shininess': 5,
+      'flatShading': true,
+    });
+    return three.Mesh(geometry, material)
+      ..name = 'prototype_low_sandy_bridge'
+      ..position.set(x, groundY + 0.34, z)
+      ..rotation.y = angle;
   }
 
   static double _height(double nx, double nz, double radial) {
