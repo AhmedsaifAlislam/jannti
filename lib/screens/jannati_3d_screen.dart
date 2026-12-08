@@ -803,13 +803,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     };
 
     await _three3dRender.initialize(options: options);
+    if (!mounted || _disposed) return;
     setState(() {});
 
-    Future.delayed(const Duration(milliseconds: 100), () async {
-      await _three3dRender.prepareContext();
-      if (!await _waitForSceneHost()) return;
-      initScene();
-    });
+    // flutter_gl على الويب يحتاج أن تكون لوحة HTML قد أُدرجت في DOM
+    // قبل prepareContext؛ لذلك ننتظر DomLikeListenable أولًا.
+    if (!await _waitForSceneHost()) return;
+    if (!mounted || _disposed) return;
+    await _three3dRender.prepareContext();
+    if (!mounted || _disposed) return;
+    initScene();
   }
 
   /// لا يُنشأ المشهد قبل أن يكون [DomLikeListenable] في الشجرة.
