@@ -122,6 +122,22 @@ class ProceduralParadisePrototype {
   static double _shorelineWobble(double angle) =>
       1 + 0.025 * math.sin(angle * 7) + 0.018 * math.cos(angle * 11);
 
+  static (double, double) _clampToShoreline(
+    double x,
+    double z, {
+    required double radiusX,
+    required double radiusZ,
+  }) {
+    final nx = x / radiusX;
+    final nz = z / radiusZ;
+    final radial = math.sqrt(nx * nx + nz * nz);
+    final angle = math.atan2(nz, nx);
+    final edge = _shorelineWobble(angle);
+    if (radial <= edge) return (x, z);
+    final scale = edge / radial;
+    return (x * scale, z * scale);
+  }
+
   /// One continuous water ribbon follows the terrain and feeds a vertical
   /// waterfall sheet at the shoreline. Its outlet is deliberately on the
   /// shared island boundary rather than ending in the meadow.
@@ -168,19 +184,27 @@ class ProceduralParadisePrototype {
       final length = math.sqrt(dx * dx + dz * dz);
       final nx = -dz / length;
       final nz = dx / length;
-      final leftX = point.$1 + nx * halfWidth;
-      final leftZ = point.$2 + nz * halfWidth;
-      final rightX = point.$1 - nx * halfWidth;
-      final rightZ = point.$2 - nz * halfWidth;
+      final left = _clampToShoreline(
+        point.$1 + nx * halfWidth,
+        point.$2 + nz * halfWidth,
+        radiusX: radiusX,
+        radiusZ: radiusZ,
+      );
+      final right = _clampToShoreline(
+        point.$1 - nx * halfWidth,
+        point.$2 - nz * halfWidth,
+        radiusX: radiusX,
+        radiusZ: radiusZ,
+      );
       final leftY = terrainHeightAt(
-        leftX, leftZ, radiusX: radiusX, radiusZ: radiusZ,
+        left.$1, left.$2, radiusX: radiusX, radiusZ: radiusZ,
       );
       final rightY = terrainHeightAt(
-        rightX, rightZ, radiusX: radiusX, radiusZ: radiusZ,
+        right.$1, right.$2, radiusX: radiusX, radiusZ: radiusZ,
       );
       positions
-        ..addAll(<double>[leftX, leftY + 0.20, leftZ])
-        ..addAll(<double>[rightX, rightY + 0.20, rightZ]);
+        ..addAll(<double>[left.$1, leftY + 0.20, left.$2])
+        ..addAll(<double>[right.$1, rightY + 0.20, right.$2]);
     }
 
     for (var i = 0; i < samples; i++) {
