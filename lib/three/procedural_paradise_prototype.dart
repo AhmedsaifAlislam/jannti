@@ -465,7 +465,7 @@ class ProceduralParadisePrototype {
     final groundY = terrainHeightAt(
       x, z, radiusX: radiusX, radiusZ: radiusZ,
     );
-    final geometry = three.BoxGeometry(12.0, 0.55, 5.8);
+    final geometry = three.BoxGeometry(12.0, 0.28, 5.8);
     final material = three.MeshPhongMaterial({
       'color': 0xD8BE8B,
       'emissive': 0x211A0D,
@@ -475,7 +475,7 @@ class ProceduralParadisePrototype {
     });
     return three.Mesh(geometry, material)
       ..name = 'prototype_low_sandy_bridge'
-      ..position.set(x, groundY + 0.34, z)
+      ..position.set(x, groundY + 0.14, z)
       ..rotation.y = angle;
   }
 
