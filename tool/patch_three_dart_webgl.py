@@ -62,8 +62,10 @@ WEB = """import 'dart:js_util' as js_util;
 // Bypass dart:web_gl's non-nullable return assertion. WebGL 2 returns null
 // for uniforms that belong to a uniform block.
 dynamic getUniformLocation(dynamic gl, dynamic program, String name) {
+  // The renderer receives OpenGLContextWeb, not the raw browser context.
+  // Its actual dart:web_gl RenderingContext is held in the public `gl` field.
   return js_util.callMethod<Object?>(
-    gl,
+    gl.gl,
     'getUniformLocation',
     <Object?>[program, name],
   );
