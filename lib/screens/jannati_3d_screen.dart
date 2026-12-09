@@ -227,7 +227,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       'WebGL init error: ${_prototypeInitError ?? 'none'}',
       '',
       ..._prototypeDiagnostics,
-    ].join('\\n');
+    ].join('\n');
   }
 
   // الدوران التلقائي كان يلفّ المشهد حول نقطة واحدة رغم المستخدم؛ صار مطفأً
