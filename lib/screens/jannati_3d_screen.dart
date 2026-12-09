@@ -28,25 +28,12 @@ import '../utils/garden_assets.dart';
 import '../utils/number_formatter.dart';
 import '../widgets/paradise_loader.dart';
 
-const String _prototypeBuildStartedAt = String.fromEnvironment(
-  'PROTOTYPE_BUILD_STARTED_AT',
-);
 const String _prototypeBuildNumber = String.fromEnvironment(
   'PROTOTYPE_BUILD_NUMBER',
+  defaultValue: 'LOCAL',
 );
 
-String _prototypeBuildLabel() {
-  final parsed = DateTime.tryParse(_prototypeBuildStartedAt);
-  if (parsed == null) return 'وقت بناء النسخة غير متاح';
-  final local = parsed.toLocal();
-  String two(int value) => value.toString().padLeft(2, '0');
-  final date = '${local.year}-${two(local.month)}-${two(local.day)}';
-  final time = '${two(local.hour)}:${two(local.minute)}';
-  final build = _prototypeBuildNumber.isEmpty
-      ? ''
-      : ' · Build #$_prototypeBuildNumber';
-  return 'بداية بناء النسخة · $date · $time (التوقيت المحلي)$build';
-}
+String _prototypeBuildLabel() => 'BETA #$_prototypeBuildNumber';
 
 class _AnimatedModel {
   final three.Object3D mesh;
@@ -4354,21 +4341,71 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         ),
         if (_prototypeInitError != null)
           Positioned.fill(
-            child: IgnorePointer(
-              child: Container(
-                color: const Color(0xE8071B12),
-                alignment: Alignment.center,
-                padding: const EdgeInsets.all(24),
-                child: Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: Text(
-                    'تعذر تشغيل مشهد WebGL\n$_prototypeInitError',
-                    textAlign: TextAlign.start,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      height: 1.45,
-                    ),
+            child: Container(
+              color: const Color(0xE8071B12),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.all(18),
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0B2118),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFFFD700).withValues(alpha: 0.28)),
+                  ),
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'تعذر تشغيل مشهد WebGL',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'نسخ تفاصيل الخطأ كاملة',
+                            onPressed: () {
+                              Clipboard.setData(
+                                ClipboardData(
+                                  text: 'تعذر تشغيل مشهد WebGL\\n$_prototypeInitError',
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.copy, color: Color(0xFFFFD700)),
+                          ),
+                        ],
+                      ),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          child: SelectionArea(
+                            child: SelectableText(
+                              _prototypeInitError!,
+                              textDirection: TextDirection.ltr,
+                              textAlign: TextAlign.left,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                height: 1.45,
+                                fontFamily: 'monospace',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'يمكن تحديد النص أو نسخه من زر النسخ بالأعلى',
+                        style: TextStyle(color: Colors.white54, fontSize: 10),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -5208,15 +5245,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         _prototypeRenderFailed = true;
         debugPrint('🔴 prototype first-frame render failed at $renderStage: $error');
         debugPrintStack(stackTrace: stackTrace);
-        final traceExcerpt = stackTrace
-            .toString()
-            .split('\n')
-            .take(7)
-            .join('\n');
+        final fullTrace = stackTrace.toString().trim();
         if (mounted) {
           setState(() {
             _prototypeInitError =
-                'فشل أول إطار رسم [$renderStage]: $error\n$traceExcerpt';
+                'فشل أول إطار رسم [$renderStage]: $error\n$fullTrace';
           });
         }
       }
