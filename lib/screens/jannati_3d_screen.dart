@@ -198,6 +198,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   bool _platformInitStarted = false; // guard: prevent double initPlatformState
   String? _prototypeInitError;
   bool _prototypeRenderFailed = false;
+  bool _prototypeErrorExpanded = false;
   // الدوران التلقائي كان يلفّ المشهد حول نقطة واحدة رغم المستخدم؛ صار مطفأً
   // افتراضيًا ويبقى زرّه في الشريط العلوي لمن يريده.
   bool _autoRotate = false;
@@ -4340,37 +4341,52 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           ),
         ),
         if (_prototypeInitError != null)
-          Positioned.fill(
-            child: Container(
-              color: const Color(0xE8071B12),
-              alignment: Alignment.center,
-              padding: const EdgeInsets.all(18),
-              child: Directionality(
-                textDirection: TextDirection.rtl,
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0B2118),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFFFD700).withValues(alpha: 0.28)),
+          Positioned(
+            top: 78,
+            left: 12,
+            right: 12,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 760),
+                decoration: BoxDecoration(
+                  color: const Color(0xE8071B12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0xFFFFD700).withValues(alpha: 0.42),
                   ),
-                  padding: const EdgeInsets.all(14),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Row(
                         children: [
+                          const Icon(
+                            Icons.warning_amber_rounded,
+                            color: Color(0xFFFFD700),
+                            size: 17,
+                          ),
+                          const SizedBox(width: 7),
                           const Expanded(
                             child: Text(
-                              'تعذر تشغيل مشهد WebGL',
+                              'تعذر تشغيل WebGL',
                               style: TextStyle(
                                 color: Colors.white,
-                                fontSize: 14,
+                                fontSize: 12,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
                           ),
                           IconButton(
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 34,
+                              height: 34,
+                            ),
+                            padding: EdgeInsets.zero,
                             tooltip: 'نسخ تفاصيل الخطأ كاملة',
                             onPressed: () {
                               Clipboard.setData(
@@ -4379,32 +4395,69 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                                 ),
                               );
                             },
-                            icon: const Icon(Icons.copy, color: Color(0xFFFFD700)),
+                            icon: const Icon(
+                              Icons.copy,
+                              color: Color(0xFFFFD700),
+                              size: 17,
+                            ),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 34,
+                              height: 34,
+                            ),
+                            padding: EdgeInsets.zero,
+                            tooltip: _prototypeErrorExpanded
+                                ? 'إخفاء التفاصيل'
+                                : 'عرض تفاصيل الخطأ',
+                            onPressed: () => setState(() {
+                              _prototypeErrorExpanded = !_prototypeErrorExpanded;
+                            }),
+                            icon: Icon(
+                              _prototypeErrorExpanded
+                                  ? Icons.expand_less
+                                  : Icons.expand_more,
+                              color: Colors.white70,
+                              size: 19,
+                            ),
                           ),
                         ],
                       ),
-                      Flexible(
-                        child: SingleChildScrollView(
-                          child: SelectionArea(
-                            child: SelectableText(
-                              _prototypeInitError!,
-                              textDirection: TextDirection.ltr,
-                              textAlign: TextAlign.left,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                height: 1.45,
-                                fontFamily: 'monospace',
+                      if (!_prototypeErrorExpanded)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            _prototypeInitError!.split('\\n').first,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textDirection: TextDirection.ltr,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 10,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                        ),
+                      if (_prototypeErrorExpanded)
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 190),
+                          child: SingleChildScrollView(
+                            child: SelectionArea(
+                              child: SelectableText(
+                                _prototypeInitError!,
+                                textDirection: TextDirection.ltr,
+                                textAlign: TextAlign.left,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  height: 1.35,
+                                  fontFamily: 'monospace',
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'يمكن تحديد النص أو نسخه من زر النسخ بالأعلى',
-                        style: TextStyle(color: Colors.white54, fontSize: 10),
-                      ),
                     ],
                   ),
                 ),
