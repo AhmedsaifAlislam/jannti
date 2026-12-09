@@ -211,6 +211,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   int _natureLoadStarted = 0;
   int _natureLoadSucceeded = 0;
   int _natureLoadFailed = 0;
+  // GLTF parsing shares the WebGL event loop; serialize nature-pack loads.
+  Future<void> _natureGlbQueue = Future<void>.value();
 
   void _recordPrototypeDiagnostic(String message) {
     final line = '[${DateTime.now().toIso8601String()}] $message';
@@ -1654,6 +1656,42 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// كل موديلات الحزمة تحمل خامتين مسطّحتين من `prep_nature_pack_glb.py`
   /// (طحلب علوي وصخر جانبي) بلا أي خريطة، فلا تحتاج `makeTexturesUploadable`
   /// أكثر من تمريرة آمنة.
+  Future<dynamic> _loadNaturePackGlb(String path) async {
+    // Flutter's AssetBundle resolves web assets through AssetManifest. This
+    // avoids three_dart's browser FileLoader/XHR path, whose callbacks are
+    // currently left pending for these bundled GLBs on GitHub Pages.
+    final data = await rootBundle
+        .load(path)
+        .timeout(const Duration(seconds: 30));
+    _recordPrototypeDiagnostic(
+      'GLB BYTES $path | bytes=${data.lengthInBytes}',
+    );
+    final bytes = data.buffer.asUint8List(
+      data.offsetInBytes,
+      data.lengthInBytes,
+    );
+    final completer = Completer<dynamic>();
+    try {
+      three_jsm.GLTFLoader().parse(
+        bytes,
+        '',
+        (gltf) {
+          if (!completer.isCompleted) completer.complete(gltf);
+        },
+        (error) {
+          if (!completer.isCompleted) {
+            completer.completeError(error ?? StateError('GLB parse failed'));
+          }
+        },
+      );
+    } catch (error, stackTrace) {
+      if (!completer.isCompleted) {
+        completer.completeError(error, stackTrace);
+      }
+    }
+    return completer.future.timeout(const Duration(seconds: 30));
+  }
+
   void _placeNatureModel({
     required three.Group parent,
     required String path,
@@ -1669,80 +1707,81 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     double floatSpeed = 0,
   }) {
     _natureLoadStarted++;
-    _recordPrototypeDiagnostic('GLB START $path | pos=($x,$y,$z) scale=$scale');
-    three_jsm.GLTFLoader()
-        .loadAsync(_prototypeModelAssetPath(path))
-        .timeout(const Duration(seconds: 30))
-        .then((gltf) {
-          if (_disposed) return;
-          final scene = gltf?['scene'];
-          if (scene == null) {
-            _natureLoadFailed++;
-            _recordPrototypeDiagnostic('GLB ERROR $path | loader returned null scene');
-            return;
-          }
-          scene.traverse((child) {
-            if (child is three.Mesh) {
-              final materials = child.material is List
-                  ? child.material as List
-                  : [child.material];
-              for (final mat in materials) {
-                if (mat == null) continue;
-                // الجزر تُرى من تحتها عند أقصى تصغير، ولوح المرج سطح مفتوح
-                // لا صندوق: بدون الوجهين يختفي نصفها.
-                mat.side = three.DoubleSide;
-                mat.metalness = 0.0;
-                // الوهج **رمادي محايد** لا أخضر: نفس السطر على خامة الصخر
-                // كان يصبغ الجبل كله بالأخضر ويمحو الفرق بين الطحلب والصخر.
-                mat.emissive?.setHex(0x0C0C0C);
-                mat.needsUpdate = true;
-              }
-            }
-          });
-          makeTexturesUploadable(scene);
+    _recordPrototypeDiagnostic('GLB QUEUED $path | pos=($x,$y,$z) scale=$scale');
 
-          final box = three.Box3().setFromObject(scene);
-          final center = box.getCenter(three.Vector3());
-          if (!center.x.isFinite || !center.y.isFinite || !center.z.isFinite ||
-              !box.min.x.isFinite || !box.max.x.isFinite ||
-              !box.min.y.isFinite || !box.max.y.isFinite ||
-              !box.min.z.isFinite || !box.max.z.isFinite) {
-            _natureLoadFailed++;
-            _recordPrototypeDiagnostic('GLB ERROR $path | invalid bounds min=${box.min} max=${box.max}');
-            return;
-          }
-
-          // الحاوية تحمل النقطة المحسوبة: أصل الجبل عند قاعدته المدفونة
-          // (−٨٫٦) وأصل المرج عند سطحه، فالتثبيت بالإحداثيات المحلية كان
-          // سيُظهر كل قطعة على ارتفاع مختلف.
-          final holder = three.Group();
-          scene.position.set(
-            -center.x,
-            baseAligned ? -box.min.y : -center.y,
-            -center.z,
-          );
-          holder.add(scene);
-          holder.position.set(x, y, z);
-          holder.rotation.set(tiltX, spin, tiltZ);
-          holder.scale.set(scale, scale, scale);
-          parent.add(holder);
-          var meshCount = 0;
-          scene.traverse((child) {
-            if (child is three.Mesh) meshCount++;
-          });
-          _natureLoadSucceeded++;
-          _recordPrototypeDiagnostic(
-            'GLB OK $path | meshes=$meshCount | size=(${(box.max.x-box.min.x).toStringAsFixed(2)},${(box.max.y-box.min.y).toStringAsFixed(2)},${(box.max.z-box.min.z).toStringAsFixed(2)}) | world=($x,$y,$z) scale=$scale',
-          );
-          if (animateFloat) {
-            _floatingIslets.add(holder);
-            _floatingIsletSpeeds.add(floatSpeed);
-          }
-        })
-        .catchError((Object e, StackTrace st) {
+    // One request/parse at a time: avoids starving the WebGL render loop and
+    // gives each asset an independent, stage-specific diagnostic.
+    _natureGlbQueue = _natureGlbQueue.then((_) async {
+      try {
+        if (_disposed) return;
+        _recordPrototypeDiagnostic('GLB ROOTBUNDLE START $path');
+        final gltf = await _loadNaturePackGlb(path);
+        if (_disposed) return;
+        final scene = gltf?['scene'];
+        if (scene == null) {
           _natureLoadFailed++;
-          _recordPrototypeDiagnostic('GLB ERROR $path | $e\\n$st');
+          _recordPrototypeDiagnostic('GLB ERROR $path | parser returned null scene');
+          return;
+        }
+        scene.traverse((child) {
+          if (child is three.Mesh) {
+            final materials = child.material is List
+                ? child.material as List
+                : [child.material];
+            for (final mat in materials) {
+              if (mat == null) continue;
+              mat.side = three.DoubleSide;
+              mat.metalness = 0.0;
+              mat.emissive?.setHex(0x0C0C0C);
+              mat.needsUpdate = true;
+            }
+          }
         });
+        makeTexturesUploadable(scene);
+
+        final box = three.Box3().setFromObject(scene);
+        final center = box.getCenter(three.Vector3());
+        if (!center.x.isFinite || !center.y.isFinite || !center.z.isFinite ||
+            !box.min.x.isFinite || !box.max.x.isFinite ||
+            !box.min.y.isFinite || !box.max.y.isFinite ||
+            !box.min.z.isFinite || !box.max.z.isFinite) {
+          _natureLoadFailed++;
+          _recordPrototypeDiagnostic(
+            'GLB ERROR $path | invalid bounds min=${box.min} max=${box.max}',
+          );
+          return;
+        }
+
+        final holder = three.Group();
+        scene.position.set(
+          -center.x,
+          baseAligned ? -box.min.y : -center.y,
+          -center.z,
+        );
+        holder.add(scene);
+        holder.position.set(x, y, z);
+        holder.rotation.set(tiltX, spin, tiltZ);
+        holder.scale.set(scale, scale, scale);
+        parent.add(holder);
+        var meshCount = 0;
+        scene.traverse((child) {
+          if (child is three.Mesh) meshCount++;
+        });
+        _natureLoadSucceeded++;
+        _recordPrototypeDiagnostic(
+          'GLB OK $path | meshes=$meshCount | size=(${(box.max.x-box.min.x).toStringAsFixed(2)},${(box.max.y-box.min.y).toStringAsFixed(2)},${(box.max.z-box.min.z).toStringAsFixed(2)}) | world=($x,$y,$z) scale=$scale',
+        );
+        if (animateFloat) {
+          _floatingIslets.add(holder);
+          _floatingIsletSpeeds.add(floatSpeed);
+        }
+      } catch (error, stackTrace) {
+        _natureLoadFailed++;
+        _recordPrototypeDiagnostic(
+          'GLB ERROR $path | ${error.runtimeType}: $error\\n$stackTrace',
+        );
+      }
+    });
   }
 
   /// حلقة أرخبيل تحيط بأفق الجزيرة من الجهات المختلفة.
