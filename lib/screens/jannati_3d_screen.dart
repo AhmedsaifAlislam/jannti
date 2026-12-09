@@ -4398,6 +4398,30 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
             ),
           ),
         ),
+        // Temporary build marker: remove after the WebGL issue is resolved.
+        SafeArea(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 66),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0D2818).withValues(alpha: 0.82),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFFFD700).withValues(alpha: 0.28)),
+                ),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  child: Text(
+                    'تحديث تشخيصي مؤقت · 09-12-2026 · 05:32 ص (UTC+2)',
+                    textDirection: TextDirection.rtl,
+                    style: TextStyle(color: Colors.white70, fontSize: 9),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
         SafeArea(
           child: Align(
             alignment: Alignment.bottomCenter,
