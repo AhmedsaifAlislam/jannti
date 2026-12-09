@@ -308,6 +308,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   final int _swayClockOriginMs = DateTime.now().millisecondsSinceEpoch;
 
   final List<_AnimatedModel> _animatedModels = [];
+  final List<three.Group> _floatingIslets = [];
+  final List<double> _floatingIsletSpeeds = [];
   final List<_SavedEntry> _savedEntries = [];
   final List<_GoldBurst> _goldBursts = [];
 
@@ -1189,16 +1191,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// فتنكمش الشجرة حول جذعها ولا تتحرك من موضعها. أصول هذه المجسّمات عند
   /// القاعدة (min.y = 0 في كل ملف)، فلا تطفو ولا تُدفن بعد التصغير.
   static const Map<int, double> _kNatureScale = {
-    0: 0.85, // birch_a
-    1: 0.85, // birch_b
-    2: 0.80, // mountain_a
-    3: 0.80, // mountain_b
-    11: 0.85, // rock_moss_a
-    12: 0.85, // rock_moss_b
-    13: 0.85, // rock_pile_a
-    14: 0.85, // rock_pile_b
-    15: 0.85, // tree_a
-    16: 0.85, // tree_b
+    0: 0.72, // birch_a
+    1: 0.72, // birch_b
+    2: 0.62, // mountain_a
+    3: 0.62, // mountain_b
+    11: 0.72, // rock_moss_a
+    12: 0.72, // rock_moss_b
+    13: 0.72, // rock_pile_a
+    14: 0.72, // rock_pile_b
+    15: 0.72, // tree_a
+    16: 0.72, // tree_b
   };
 
   /// مؤشرات الشبكات التي تتمايل في البيئة: البتولا (0، 1) والشجرتان (15، 16).
@@ -1625,6 +1627,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     double tiltZ = 0,
     double spin = 0,
     bool baseAligned = false,
+    bool animateFloat = false,
+    double floatSpeed = 0,
   }) {
     three_jsm.GLTFLoader()
         .loadAsync(path)
@@ -1677,71 +1681,45 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           holder.rotation.set(tiltX, spin, tiltZ);
           holder.scale.set(scale, scale, scale);
           parent.add(holder);
+          if (animateFloat) {
+            _floatingIslets.add(holder);
+            _floatingIsletSpeeds.add(floatSpeed);
+          }
         })
         .catchError((Object e) {
           debugPrint('⚠️ nature model failed: $path $e');
         });
   }
 
-  /// أرخبيل صغير طافٍ يسار الجزيرة الأم (حزمة FreeLowPolyNaturePack v3.0).
+  /// حلقة أرخبيل تحيط بأفق الجزيرة من الجهات المختلفة.
   ///
-  /// قطع ديكور ثابتة، **لا** تمرّ عبر `addModelAt`: لا تستهلك
-  /// `_kMaxSceneModels`، ولا تخضع لـ`_kMinSpacing`، ولا تُحفظ في
-  /// `rewards_list` — تُبنى مرة واحدة مع بقية التضاريس.
-  ///
-  /// المواضع محسوبة إسقاطيًا على كادر الافتتاح `(170,130,200)` لا مُقدَّرة.
-  /// الشريط العلوي الزجاجي يحتل ndc y فوق ٠٫٦٤ تقريبًا، فأي جزيرة هناك تختفي
-  /// تحته — ولهذا كل القطع في **الفراغ الأيسر** (ndc x −0.76..−0.45،
-  /// y ٠٫٣٣–٠٫٥٣) حيث السماء مفتوحة فعلًا، لا في «خلفية» الكادر.
+  /// تسع قطع ديكورية مستقلة، خارج قائمة النقر والحفظ وحدّ الغراس. مواضعها
+  /// موزعة حول الجزيرة بدل حشرها في الفراغ الأيسر القديم، وتتمايل ببطء شديد.
   void _buildNaturePackIslands(three.Group parent) {
-    const islets =
-        <
-          ({
-            String path,
-            double x,
-            double y,
-            double z,
-            double scale,
-            double tiltX,
-            double tiltZ,
-            double spin,
-          })
-        >[
-          // جبل طحلبي هو أكبر القطع وأقربها إلى الكادر.
-          (
-            path: 'assets/3d/floating_moss_1.glb',
-            x: -280,
-            y: 18,
-            z: -10,
-            scale: 1.0,
-            tiltX: 0.05,
-            tiltZ: -0.10,
-            spin: 0.7,
-          ),
-          // لوح مرج بعيد بين الجبلين، مائل ١٠° كي لا يطابق الأفق.
-          (
-            path: 'assets/3d/floating_meadow_1.glb',
-            x: -200,
-            y: 12,
-            z: -60,
-            scale: 1.3,
-            tiltX: -0.10,
-            tiltZ: 0.07,
-            spin: 1.9,
-          ),
-          // جبل ثانٍ أقرب وأصغر: يعطي العمق الثلاثي للأرخبيل.
-          (
-            path: 'assets/3d/floating_moss_2.glb',
-            x: -150,
-            y: 24,
-            z: 45,
-            scale: 0.8,
-            tiltX: 0.08,
-            tiltZ: 0.06,
-            spin: 2.6,
-          ),
-        ];
+    const islets = <({
+      String path,
+      double x,
+      double y,
+      double z,
+      double scale,
+      double tiltX,
+      double tiltZ,
+      double spin,
+      double speed,
+    })>[
+      (path: 'assets/3d/floating_moss_1.glb', x: -270, y: 18, z: -35, scale: 0.92, tiltX: 0.05, tiltZ: -0.10, spin: 0.7, speed: 0.00065),
+      (path: 'assets/3d/floating_meadow_1.glb', x: -205, y: 8, z: -205, scale: 1.12, tiltX: -0.10, tiltZ: 0.07, spin: 1.9, speed: 0.00042),
+      (path: 'assets/3d/floating_moss_2.glb', x: -35, y: 30, z: -275, scale: 0.78, tiltX: 0.08, tiltZ: 0.06, spin: 2.6, speed: 0.00088),
+      (path: 'assets/3d/floating_moss_1.glb', x: 190, y: 12, z: -220, scale: 0.76, tiltX: -0.06, tiltZ: 0.11, spin: 0.2, speed: 0.00055),
+      (path: 'assets/3d/floating_meadow_1.glb', x: 275, y: 34, z: -25, scale: 0.92, tiltX: 0.09, tiltZ: -0.08, spin: 2.2, speed: 0.00072),
+      (path: 'assets/3d/floating_moss_2.glb', x: 220, y: -12, z: 190, scale: 0.68, tiltX: -0.08, tiltZ: -0.04, spin: 1.3, speed: 0.00038),
+      (path: 'assets/3d/floating_moss_1.glb', x: 20, y: 42, z: 285, scale: 0.82, tiltX: 0.04, tiltZ: 0.10, spin: 2.8, speed: 0.00095),
+      (path: 'assets/3d/floating_meadow_1.glb', x: -205, y: 5, z: 205, scale: 0.82, tiltX: -0.07, tiltZ: 0.05, spin: 0.9, speed: 0.00048),
+      (path: 'assets/3d/floating_moss_2.glb', x: -295, y: -16, z: 105, scale: 0.62, tiltX: 0.11, tiltZ: -0.06, spin: 1.7, speed: 0.00078),
+    ];
 
+    _floatingIslets.clear();
+    _floatingIsletSpeeds.clear();
     for (final spot in islets) {
       _placeNatureModel(
         parent: parent,
@@ -1753,6 +1731,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         tiltX: spot.tiltX,
         tiltZ: spot.tiltZ,
         spin: spot.spin,
+        animateFloat: true,
+        floatSpeed: spot.speed,
       );
     }
   }
@@ -5471,7 +5451,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       if (ring != null) ring.rotation.z += 0.004;
     }
 
-    // 2. Clouds Drifting
+    // 2. Distant archipelago: imperceptibly slow axial drift (0.2–0.8 rpm).
+    for (var i = 0; i < _floatingIslets.length; i++) {
+      _floatingIslets[i].rotation.y += _floatingIsletSpeeds[i];
+    }
+
+    // 3. Clouds Drifting
     for (int i = 0; i < _clouds.length; i++) {
       final cloud = _clouds[i];
       cloud.position.x += 0.035 * (1 + (i % 2) * 0.4);
