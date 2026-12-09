@@ -38,7 +38,12 @@ jobs:
         run: flutter test test/procedural_paradise_test.dart --reporter expanded
 
       - name: Build Flutter web preview with source maps
-        run: flutter build web --release --source-maps --target lib/procedural_paradise_preview.dart --base-href /jannti/
+        run: >-
+          flutter build web --release --source-maps
+          --dart-define=PROTOTYPE_BUILD_STARTED_AT=${{ github.run_started_at }}
+          --dart-define=PROTOTYPE_BUILD_NUMBER=${{ github.run_number }}
+          --target lib/procedural_paradise_preview.dart
+          --base-href /jannti/
 
       # Keep symbol maps as an Actions artifact; never include them in the Pages deployment.
       - name: Upload diagnostic source maps (not deployed to Pages)
