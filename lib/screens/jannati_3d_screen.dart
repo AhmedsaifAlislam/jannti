@@ -5656,6 +5656,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       _setPrototypeHomeCamera();
       _controls.minDistance = 35;
       _controls.maxDistance = 520;
+      // The prototype must stay centred while zooming. OrbitControls' pan
+      // gesture was moving the entire island out of the portrait viewport.
+      _controls.enablePan = false;
       _scene.add(three.AmbientLight(0xB5D0B0, 0.72));
       final keyLight = three.DirectionalLight(0xFFE6A8, 1.05)
         ..position.set(65, 100, 35);
@@ -5777,33 +5780,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       if (!_isCinematicTour) {
         final t = _controls.target;
         if (widget.prototypeMode) {
-          // At the fitted / zoomed-out view, keep the island centred so its
-          // far corners cannot drift beyond the portrait viewport. Gradually
-          // unlock panning only as the user zooms in to inspect details.
-          final distance = _camera.position.distanceTo(t);
-          final homeDistance = _prototypeHomeDistance;
-          final panProgress = ((homeDistance - distance) /
-                  (homeDistance - _controls.minDistance))
-              .clamp(0.0, 1.0)
-              .toDouble();
-          final panLimit = 72.0 * panProgress;
-          // Clamp the target and translate the camera by the exact same
-          // correction. Moving only the target changes the view direction
-          // and throws the island toward a screen corner.
-          final clampedX = t.x.clamp(-panLimit, panLimit).toDouble();
-          final clampedY = t.y.clamp(0.0, 14.0).toDouble();
-          final clampedZ = t.z.clamp(-panLimit, panLimit).toDouble();
-          final correctionX = clampedX - t.x;
-          final correctionY = clampedY - t.y;
-          final correctionZ = clampedZ - t.z;
-          if (correctionX != 0.0 ||
-              correctionY != 0.0 ||
-              correctionZ != 0.0) {
-            _camera.position.add(
-              three.Vector3(correctionX, correctionY, correctionZ),
-            );
-            t.set(clampedX, clampedY, clampedZ);
-          }
+          // Prototype panning is disabled; leave the home target untouched.
+          // Zoom and orbit remain available without translating the island.
         } else {
           t.x = t.x.clamp(_kPanMinX, _kPanMaxX).toDouble();
           t.y = t.y.clamp(_kPanMinY, _kPanMaxY).toDouble();
