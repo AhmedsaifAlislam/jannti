@@ -1743,40 +1743,85 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// تسع قطع ديكورية مستقلة، خارج قائمة النقر والحفظ وحدّ الغراس. مواضعها
   /// موزعة حول الجزيرة بدل حشرها في الفراغ الأيسر القديم، وتتمايل ببطء شديد.
   void _buildNaturePackIslands(three.Group parent) {
+    // Place the archipelago in camera-space, not at guessed world coordinates.
+    // This keeps the islands inside the visible frame on both desktop landscape
+    // and narrow mobile portrait layouts.
     const islets = <({
       String path,
-      double x,
-      double y,
-      double z,
+      double nx,
+      double ny,
       double scale,
       double tiltX,
       double tiltZ,
       double spin,
       double speed,
     })>[
-      // The portrait camera sits roughly 520 units from the island. Keep the
-      // archipelago on its near-facing diagonal and enlarge each model enough
-      // to survive perspective projection on a phone-sized viewport.
-      (path: 'assets/3d/floating_moss_1.glb', x: 104, y: 27, z: 104, scale: 3.8, tiltX: 0.05, tiltZ: -0.10, spin: 0.7, speed: 0.00065),
-      (path: 'assets/3d/floating_meadow_1.glb', x: 128, y: 36, z: 82, scale: 3.5, tiltX: -0.10, tiltZ: 0.07, spin: 1.9, speed: 0.00042),
-      (path: 'assets/3d/floating_moss_2.glb', x: 82, y: 31, z: 128, scale: 3.4, tiltX: 0.08, tiltZ: 0.06, spin: 2.6, speed: 0.00088),
-      (path: 'assets/3d/floating_moss_1.glb', x: 145, y: 48, z: 105, scale: 3.2, tiltX: -0.06, tiltZ: 0.11, spin: 0.2, speed: 0.00055),
-      (path: 'assets/3d/floating_meadow_1.glb', x: 105, y: 43, z: 145, scale: 3.6, tiltX: 0.09, tiltZ: -0.08, spin: 2.2, speed: 0.00072),
-      (path: 'assets/3d/floating_moss_2.glb', x: 155, y: 24, z: 132, scale: 3.0, tiltX: -0.08, tiltZ: -0.04, spin: 1.3, speed: 0.00038),
-      (path: 'assets/3d/floating_moss_1.glb', x: 72, y: 52, z: 155, scale: 3.4, tiltX: 0.04, tiltZ: 0.10, spin: 2.8, speed: 0.00095),
-      (path: 'assets/3d/floating_meadow_1.glb', x: 132, y: 58, z: 155, scale: 3.2, tiltX: -0.07, tiltZ: 0.05, spin: 0.9, speed: 0.00048),
-      (path: 'assets/3d/floating_moss_2.glb', x: 92, y: 20, z: 172, scale: 3.0, tiltX: 0.11, tiltZ: -0.06, spin: 1.7, speed: 0.00078),
+      (path: 'assets/3d/floating_moss_1.glb', nx: -0.92, ny: 0.70, scale: 2.35, tiltX: 0.05, tiltZ: -0.10, spin: 0.7, speed: 0.00065),
+      (path: 'assets/3d/floating_meadow_1.glb', nx: -0.42, ny: 0.91, scale: 2.15, tiltX: -0.10, tiltZ: 0.07, spin: 1.9, speed: 0.00042),
+      (path: 'assets/3d/floating_moss_2.glb', nx: 0.38, ny: 0.91, scale: 2.10, tiltX: 0.08, tiltZ: 0.06, spin: 2.6, speed: 0.00088),
+      (path: 'assets/3d/floating_moss_1.glb', nx: 0.91, ny: 0.62, scale: 2.00, tiltX: -0.06, tiltZ: 0.11, spin: 0.2, speed: 0.00055),
+      (path: 'assets/3d/floating_meadow_1.glb', nx: 0.96, ny: 0.02, scale: 2.20, tiltX: 0.09, tiltZ: -0.08, spin: 2.2, speed: 0.00072),
+      (path: 'assets/3d/floating_moss_2.glb', nx: 0.48, ny: -0.84, scale: 1.95, tiltX: -0.08, tiltZ: -0.04, spin: 1.3, speed: 0.00038),
+      (path: 'assets/3d/floating_moss_1.glb', nx: -0.34, ny: -0.91, scale: 2.10, tiltX: 0.04, tiltZ: 0.10, spin: 2.8, speed: 0.00095),
+      (path: 'assets/3d/floating_meadow_1.glb', nx: -0.91, ny: -0.58, scale: 2.00, tiltX: -0.07, tiltZ: 0.05, spin: 0.9, speed: 0.00048),
+      (path: 'assets/3d/floating_moss_2.glb', nx: -0.96, ny: 0.02, scale: 1.90, tiltX: 0.11, tiltZ: -0.06, spin: 1.7, speed: 0.00078),
     ];
+
+    final aspect = (_width / _height).clamp(0.35, 2.4).toDouble();
+    final verticalFov = aspect < 1.0 ? 56.0 : 44.0;
+    final halfHeightAtDepth = _prototypeHomeDistance * 0.78 *
+        tan(verticalFov * pi / 360.0);
+    final halfWidthAtDepth = halfHeightAtDepth * aspect;
+    final depth = _prototypeHomeDistance * 0.78;
+
+    final cx = _camera.position.x;
+    final cy = _camera.position.y;
+    final cz = _camera.position.z;
+    final tx = _controls.target.x;
+    final ty = _controls.target.y;
+    final tz = _controls.target.z;
+
+    // Camera forward = target - camera; right = forward × world-up;
+    // camera-up = right × forward. Normalize each basis vector explicitly.
+    var fx = tx - cx;
+    var fy = ty - cy;
+    var fz = tz - cz;
+    final fl = sqrt(fx * fx + fy * fy + fz * fz);
+    fx /= fl;
+    fy /= fl;
+    fz /= fl;
+
+    var rx = -fz;
+    var ry = 0.0;
+    var rz = fx;
+    final rl = sqrt(rx * rx + rz * rz);
+    rx /= rl;
+    rz /= rl;
+
+    final ux = ry * fz - rz * fy;
+    final uy = rz * fx - rx * fz;
+    final uz = rx * fy - ry * fx;
 
     _floatingIslets.clear();
     _floatingIsletSpeeds.clear();
+    _recordPrototypeDiagnostic(
+      'ARCHIPELAGO layout | aspect=${aspect.toStringAsFixed(3)} '
+      'cameraDistance=${_prototypeHomeDistance.toStringAsFixed(1)} '
+      'depth=${depth.toStringAsFixed(1)} fov=$verticalFov',
+    );
+
     for (final spot in islets) {
+      final ox = spot.nx * halfWidthAtDepth;
+      final oy = spot.ny * halfHeightAtDepth;
+      final x = cx + fx * depth + rx * ox + ux * oy;
+      final y = cy + fy * depth + ry * ox + uy * oy;
+      final z = cz + fz * depth + rz * ox + uz * oy;
       _placeNatureModel(
         parent: parent,
         path: spot.path,
-        x: spot.x,
-        y: spot.y,
-        z: spot.z,
+        x: x,
+        y: y,
+        z: z,
         scale: spot.scale,
         tiltX: spot.tiltX,
         tiltZ: spot.tiltZ,
