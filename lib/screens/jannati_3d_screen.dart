@@ -4342,12 +4342,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                 child: Directionality(
                   textDirection: TextDirection.rtl,
                   child: Text(
-                    'تعذر تشغيل مشهد WebGL\\n$_prototypeInitError',
-                    textAlign: TextAlign.center,
+                    'تعذر تشغيل مشهد WebGL\n$_prototypeInitError',
+                    textAlign: TextAlign.start,
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 14,
-                      height: 1.6,
+                      fontSize: 11,
+                      height: 1.45,
                     ),
                   ),
                 ),
@@ -5151,16 +5151,29 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final gl = _three3dRender.gl;
     if (widget.prototypeMode) {
       if (_prototypeRenderFailed) return;
+      var renderStage = 'renderer.render';
       try {
         _renderer!.render(_scene, _camera);
+        renderStage = 'gl.flush';
         gl.flush();
-        if (!kIsWeb) _three3dRender.updateTexture(_sourceTexture);
+        if (!kIsWeb) {
+          renderStage = 'updateTexture';
+          _three3dRender.updateTexture(_sourceTexture);
+        }
       } catch (error, stackTrace) {
         _prototypeRenderFailed = true;
-        debugPrint('🔴 prototype first-frame render failed: $error');
+        debugPrint('🔴 prototype first-frame render failed at $renderStage: $error');
         debugPrintStack(stackTrace: stackTrace);
+        final traceExcerpt = stackTrace
+            .toString()
+            .split('\n')
+            .take(7)
+            .join('\n');
         if (mounted) {
-          setState(() => _prototypeInitError = 'فشل أول إطار رسم: $error');
+          setState(() {
+            _prototypeInitError =
+                'فشل أول إطار رسم [$renderStage]: $error\n$traceExcerpt';
+          });
         }
       }
       return;
