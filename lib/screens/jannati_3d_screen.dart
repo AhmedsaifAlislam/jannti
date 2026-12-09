@@ -35,6 +35,14 @@ const String _prototypeBuildNumber = String.fromEnvironment(
 
 String _prototypeBuildLabel() => 'BETA #$_prototypeBuildNumber';
 
+String _prototypeModelAssetPath(String path) {
+  // Flutter Web serves pubspec assets below /assets/assets/..., while
+  // three_dart's FileLoader resolves the supplied path relative to <base>.
+  // Native loaders consume the original bundle/filesystem path unchanged.
+  if (kIsWeb && path.startsWith('assets/')) return 'assets/$path';
+  return path;
+}
+
 class _AnimatedModel {
   final three.Object3D mesh;
   final int bornAt;
@@ -1250,7 +1258,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final path = kNatureMeshPaths[i];
       try {
         final gltf = await three_jsm.GLTFLoader()
-            .loadAsync(path)
+            .loadAsync(_prototypeModelAssetPath(path))
             .timeout(const Duration(seconds: 30));
         if (_disposed) return;
         final scene = gltf?['scene'];
@@ -1664,7 +1672,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _natureLoadStarted++;
     _recordPrototypeDiagnostic('GLB START $path | pos=($x,$y,$z) scale=$scale');
     three_jsm.GLTFLoader()
-        .loadAsync(path)
+        .loadAsync(_prototypeModelAssetPath(path))
         .timeout(const Duration(seconds: 30))
         .then((gltf) {
           if (_disposed) return;
@@ -2023,7 +2031,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     const targetWidth = _kPlateauRadiusX * 2;
 
     return three_jsm.GLTFLoader()
-        .loadAsync(kPlateauModel)
+        .loadAsync(_prototypeModelAssetPath(kPlateauModel))
         .timeout(const Duration(seconds: 30))
         .then((gltf) {
           if (_disposed) return;
@@ -2122,7 +2130,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     for (var i = 0; i < paths.length; i++) {
       try {
         final gltf = await three_jsm.GLTFLoader()
-            .loadAsync(paths[i])
+            .loadAsync(_prototypeModelAssetPath(paths[i]))
             .timeout(const Duration(seconds: 30));
         if (_disposed) return;
         final scene = gltf?['scene'];
@@ -2212,7 +2220,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     const scaleZ = 8.0; // 1.126 × 8.0 ≈ 9.0 عرضًا
 
     return three_jsm.GLTFLoader()
-        .loadAsync(kBridgeModel)
+        .loadAsync(_prototypeModelAssetPath(kBridgeModel))
         .timeout(const Duration(seconds: 30))
         .then((gltf) {
           if (_disposed) return;
@@ -3171,7 +3179,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       debugPrint('📥 Loading GLB: $path (tier $tier)');
       final loader = three_jsm.GLTFLoader();
       final gltf = await loader
-          .loadAsync(path)
+          .loadAsync(_prototypeModelAssetPath(path))
           .timeout(const Duration(seconds: 15));
 
       if (gltf == null || gltf["scene"] == null) {
