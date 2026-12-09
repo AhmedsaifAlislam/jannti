@@ -5281,6 +5281,42 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     );
   }
 
+  /// Captures device limits when the isolated prototype fails on WebGL.
+  /// Diagnostic only: it preserves and reports the original rendering error.
+  String _prototypeWebGlDiagnostics(dynamic gl) {
+    final values = <String>[];
+    void read(String label, int parameter) {
+      try {
+        values.add('$label=${gl.getParameter(parameter)}');
+      } catch (error) {
+        values.add('$label=<unavailable: $error>');
+      }
+    }
+
+    try {
+      values.add('contextLost=${gl.isContextLost()}');
+    } catch (error) {
+      values.add('contextLost=<unavailable: $error>');
+    }
+    read('version', 0x1F02);
+    read('vendor', 0x1F00);
+    read('renderer', 0x1F01);
+    read('maxVertexUniformVectors', 0x8DFB);
+    read('maxFragmentUniformVectors', 0x8DFD);
+    read('maxTextureSize', 0x0D33);
+    try {
+      values.add('contextAttributes=${gl.getContextAttributes()}');
+    } catch (error) {
+      values.add('contextAttributes=<unavailable: $error>');
+    }
+    try {
+      values.add('glError=0x${(gl.getError() as int).toRadixString(16)}');
+    } catch (error) {
+      values.add('glError=<unavailable: $error>');
+    }
+    return values.join(' | ');
+  }
+
   void render() {
     final gl = _three3dRender.gl;
     if (widget.prototypeMode) {
@@ -5299,10 +5335,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         debugPrint('🔴 prototype first-frame render failed at $renderStage: $error');
         debugPrintStack(stackTrace: stackTrace);
         final fullTrace = stackTrace.toString().trim();
+        final glDiagnostics = _prototypeWebGlDiagnostics(gl);
+        debugPrint('🔎 prototype WebGL diagnostics: $glDiagnostics');
         if (mounted) {
           setState(() {
             _prototypeInitError =
-                'فشل أول إطار رسم [$renderStage]: $error\n$fullTrace';
+                'فشل أول إطار رسم [$renderStage]: $error\n'
+                '$glDiagnostics\n$fullTrace';
           });
         }
       }
