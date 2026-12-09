@@ -36,10 +36,9 @@ const String _prototypeBuildNumber = String.fromEnvironment(
 String _prototypeBuildLabel() => 'BETA #$_prototypeBuildNumber';
 
 String _prototypeModelAssetPath(String path) {
-  // Flutter Web serves pubspec assets below /assets/assets/..., while
-  // three_dart's FileLoader resolves the supplied path relative to <base>.
-  // Native loaders consume the original bundle/filesystem path unchanged.
-  if (kIsWeb && path.startsWith('assets/')) return 'assets/$path';
+  // three_dart's FileLoader adds the Flutter Web "assets/" prefix itself.
+  // Passing "assets/assets/..." here would therefore create a triple prefix.
+  // Keep the pubspec path unchanged on every platform.
   return path;
 }
 
