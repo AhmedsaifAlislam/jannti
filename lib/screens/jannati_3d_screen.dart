@@ -4391,7 +4391,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                             onPressed: () {
                               Clipboard.setData(
                                 ClipboardData(
-                                  text: 'تعذر تشغيل مشهد WebGL\\n$_prototypeInitError',
+                                  text: 'تعذر تشغيل مشهد WebGL\n$_prototypeInitError',
                                 ),
                               );
                             },
@@ -4428,7 +4428,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                         Align(
                           alignment: Alignment.centerRight,
                           child: Text(
-                            _prototypeInitError!.split('\\n').first,
+                            _prototypeInitError!.split('\n').first,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textDirection: TextDirection.ltr,
