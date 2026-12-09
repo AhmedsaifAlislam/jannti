@@ -199,6 +199,37 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   String? _prototypeInitError;
   bool _prototypeRenderFailed = false;
   bool _prototypeErrorExpanded = false;
+  bool _prototypeDiagnosticsExpanded = false;
+  final List<String> _prototypeDiagnostics = <String>[];
+  int _natureLoadStarted = 0;
+  int _natureLoadSucceeded = 0;
+  int _natureLoadFailed = 0;
+
+  void _recordPrototypeDiagnostic(String message) {
+    final line = '[${DateTime.now().toIso8601String()}] $message';
+    _prototypeDiagnostics.add(line);
+    if (_prototypeDiagnostics.length > 100) {
+      _prototypeDiagnostics.removeAt(0);
+    }
+    debugPrint(line);
+    if (mounted && !_disposed) setState(() {});
+  }
+
+  String _prototypeDiagnosticReport() {
+    return <String>[
+      'JANNATI WEB DIAGNOSTICS',
+      'Build: ${_prototypeBuildLabel()}',
+      'Platform: ${kIsWeb ? 'web' : defaultTargetPlatform.name}',
+      'Viewport: ${_width.toStringAsFixed(0)} x ${_height.toStringAsFixed(0)}',
+      'GLB started: $_natureLoadStarted',
+      'GLB loaded: $_natureLoadSucceeded',
+      'GLB failed: $_natureLoadFailed',
+      'WebGL init error: ${_prototypeInitError ?? 'none'}',
+      '',
+      ..._prototypeDiagnostics,
+    ].join('\\n');
+  }
+
   // الدوران التلقائي كان يلفّ المشهد حول نقطة واحدة رغم المستخدم؛ صار مطفأً
   // افتراضيًا ويبقى زرّه في الشريط العلوي لمن يريده.
   bool _autoRotate = false;
@@ -1630,6 +1661,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     bool animateFloat = false,
     double floatSpeed = 0,
   }) {
+    _natureLoadStarted++;
+    _recordPrototypeDiagnostic('GLB START $path | pos=($x,$y,$z) scale=$scale');
     three_jsm.GLTFLoader()
         .loadAsync(path)
         .timeout(const Duration(seconds: 30))
@@ -1637,7 +1670,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           if (_disposed) return;
           final scene = gltf?['scene'];
           if (scene == null) {
-            debugPrint('⚠️ nature scene is null: $path');
+            _natureLoadFailed++;
+            _recordPrototypeDiagnostic('GLB ERROR $path | loader returned null scene');
             return;
           }
           scene.traverse((child) {
@@ -1662,8 +1696,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
           final box = three.Box3().setFromObject(scene);
           final center = box.getCenter(three.Vector3());
-          if (!center.x.isFinite || !center.y.isFinite) {
-            debugPrint('⚠️ nature model has no volume: $path');
+          if (!center.x.isFinite || !center.y.isFinite || !center.z.isFinite ||
+              !box.min.x.isFinite || !box.max.x.isFinite ||
+              !box.min.y.isFinite || !box.max.y.isFinite ||
+              !box.min.z.isFinite || !box.max.z.isFinite) {
+            _natureLoadFailed++;
+            _recordPrototypeDiagnostic('GLB ERROR $path | invalid bounds min=${box.min} max=${box.max}');
             return;
           }
 
@@ -1681,14 +1719,22 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           holder.rotation.set(tiltX, spin, tiltZ);
           holder.scale.set(scale, scale, scale);
           parent.add(holder);
+          var meshCount = 0;
+          scene.traverse((child) {
+            if (child is three.Mesh) meshCount++;
+          });
+          _natureLoadSucceeded++;
+          _recordPrototypeDiagnostic(
+            'GLB OK $path | meshes=$meshCount | size=(${(box.max.x-box.min.x).toStringAsFixed(2)},${(box.max.y-box.min.y).toStringAsFixed(2)},${(box.max.z-box.min.z).toStringAsFixed(2)}) | world=($x,$y,$z) scale=$scale',
+          );
           if (animateFloat) {
             _floatingIslets.add(holder);
             _floatingIsletSpeeds.add(floatSpeed);
-            debugPrint('✅ floating islet loaded: $path at ($x, $y, $z)');
           }
         })
-        .catchError((Object e) {
-          debugPrint('⚠️ nature model failed: $path $e');
+        .catchError((Object e, StackTrace st) {
+          _natureLoadFailed++;
+          _recordPrototypeDiagnostic('GLB ERROR $path | $e\\n$st');
         });
   }
 
@@ -4481,6 +4527,72 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               ),
             ),
           ),
+        Positioned(
+          top: 76,
+          right: 12,
+          child: SafeArea(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0xF20A2017),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFB7C96B).withValues(alpha: 0.65)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.bug_report_outlined, color: Color(0xFFFFD700), size: 16),
+                            const SizedBox(width: 6),
+                            Text(
+                              'التشخيص · GLB $_natureLoadSucceeded/$_natureLoadStarted · أخطاء $_natureLoadFailed',
+                              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                              padding: EdgeInsets.zero,
+                              tooltip: 'نسخ تقرير التشخيص',
+                              onPressed: () => Clipboard.setData(ClipboardData(text: _prototypeDiagnosticReport())),
+                              icon: const Icon(Icons.copy, color: Color(0xFFFFD700), size: 16),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                              padding: EdgeInsets.zero,
+                              tooltip: _prototypeDiagnosticsExpanded ? 'طي السجل' : 'عرض السجل',
+                              onPressed: () => setState(() => _prototypeDiagnosticsExpanded = !_prototypeDiagnosticsExpanded),
+                              icon: Icon(_prototypeDiagnosticsExpanded ? Icons.expand_less : Icons.expand_more, color: Colors.white, size: 18),
+                            ),
+                          ],
+                        ),
+                        if (_prototypeDiagnosticsExpanded)
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 190),
+                            child: SingleChildScrollView(
+                              child: SelectableText(
+                                _prototypeDiagnosticReport(),
+                                textDirection: TextDirection.ltr,
+                                style: const TextStyle(color: Colors.white70, fontSize: 9, height: 1.3, fontFamily: 'monospace'),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
         SafeArea(
           child: Align(
             alignment: Alignment.topCenter,
