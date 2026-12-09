@@ -1684,6 +1684,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           if (animateFloat) {
             _floatingIslets.add(holder);
             _floatingIsletSpeeds.add(floatSpeed);
+            debugPrint('✅ floating islet loaded: $path at ($x, $y, $z)');
           }
         })
         .catchError((Object e) {
@@ -1707,15 +1708,18 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       double spin,
       double speed,
     })>[
-      (path: 'assets/3d/floating_moss_1.glb', x: -270, y: 18, z: -35, scale: 0.92, tiltX: 0.05, tiltZ: -0.10, spin: 0.7, speed: 0.00065),
-      (path: 'assets/3d/floating_meadow_1.glb', x: -205, y: 8, z: -205, scale: 1.12, tiltX: -0.10, tiltZ: 0.07, spin: 1.9, speed: 0.00042),
-      (path: 'assets/3d/floating_moss_2.glb', x: -35, y: 30, z: -275, scale: 0.78, tiltX: 0.08, tiltZ: 0.06, spin: 2.6, speed: 0.00088),
-      (path: 'assets/3d/floating_moss_1.glb', x: 190, y: 12, z: -220, scale: 0.76, tiltX: -0.06, tiltZ: 0.11, spin: 0.2, speed: 0.00055),
-      (path: 'assets/3d/floating_meadow_1.glb', x: 275, y: 34, z: -25, scale: 0.92, tiltX: 0.09, tiltZ: -0.08, spin: 2.2, speed: 0.00072),
-      (path: 'assets/3d/floating_moss_2.glb', x: 220, y: -12, z: 190, scale: 0.68, tiltX: -0.08, tiltZ: -0.04, spin: 1.3, speed: 0.00038),
-      (path: 'assets/3d/floating_moss_1.glb', x: 20, y: 42, z: 285, scale: 0.82, tiltX: 0.04, tiltZ: 0.10, spin: 2.8, speed: 0.00095),
-      (path: 'assets/3d/floating_meadow_1.glb', x: -205, y: 5, z: 205, scale: 0.82, tiltX: -0.07, tiltZ: 0.05, spin: 0.9, speed: 0.00048),
-      (path: 'assets/3d/floating_moss_2.glb', x: -295, y: -16, z: 105, scale: 0.62, tiltX: 0.11, tiltZ: -0.06, spin: 1.7, speed: 0.00078),
+      // Keep the satellites inside the portrait camera's useful field.
+      // The previous 205–295 unit radius put nearly every island beyond
+      // the phone viewport when the main island was fitted to screen.
+      (path: 'assets/3d/floating_moss_1.glb', x: -132, y: 13, z: -22, scale: 1.28, tiltX: 0.05, tiltZ: -0.10, spin: 0.7, speed: 0.00065),
+      (path: 'assets/3d/floating_meadow_1.glb', x: -105, y: 8, z: -112, scale: 1.42, tiltX: -0.10, tiltZ: 0.07, spin: 1.9, speed: 0.00042),
+      (path: 'assets/3d/floating_moss_2.glb', x: -18, y: 20, z: -145, scale: 1.18, tiltX: 0.08, tiltZ: 0.06, spin: 2.6, speed: 0.00088),
+      (path: 'assets/3d/floating_moss_1.glb', x: 108, y: 10, z: -112, scale: 1.16, tiltX: -0.06, tiltZ: 0.11, spin: 0.2, speed: 0.00055),
+      (path: 'assets/3d/floating_meadow_1.glb', x: 142, y: 18, z: -18, scale: 1.30, tiltX: 0.09, tiltZ: -0.08, spin: 2.2, speed: 0.00072),
+      (path: 'assets/3d/floating_moss_2.glb', x: 112, y: 6, z: 105, scale: 1.12, tiltX: -0.08, tiltZ: -0.04, spin: 1.3, speed: 0.00038),
+      (path: 'assets/3d/floating_moss_1.glb', x: 12, y: 22, z: 148, scale: 1.22, tiltX: 0.04, tiltZ: 0.10, spin: 2.8, speed: 0.00095),
+      (path: 'assets/3d/floating_meadow_1.glb', x: -108, y: 7, z: 108, scale: 1.24, tiltX: -0.07, tiltZ: 0.05, spin: 0.9, speed: 0.00048),
+      (path: 'assets/3d/floating_moss_2.glb', x: -148, y: 4, z: 58, scale: 1.08, tiltX: 0.11, tiltZ: -0.06, spin: 1.7, speed: 0.00078),
     ];
 
     _floatingIslets.clear();
