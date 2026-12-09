@@ -28,6 +28,26 @@ import '../utils/garden_assets.dart';
 import '../utils/number_formatter.dart';
 import '../widgets/paradise_loader.dart';
 
+const String _prototypeBuildStartedAt = String.fromEnvironment(
+  'PROTOTYPE_BUILD_STARTED_AT',
+);
+const String _prototypeBuildNumber = String.fromEnvironment(
+  'PROTOTYPE_BUILD_NUMBER',
+);
+
+String _prototypeBuildLabel() {
+  final parsed = DateTime.tryParse(_prototypeBuildStartedAt);
+  if (parsed == null) return 'وقت بناء النسخة غير متاح';
+  final local = parsed.toLocal();
+  String two(int value) => value.toString().padLeft(2, '0');
+  final date = '${local.year}-${two(local.month)}-${two(local.day)}';
+  final time = '${two(local.hour)}:${two(local.minute)}';
+  final build = _prototypeBuildNumber.isEmpty
+      ? ''
+      : ' · Build #$_prototypeBuildNumber';
+  return 'بداية بناء النسخة · $date · $time (التوقيت المحلي)$build';
+}
+
 class _AnimatedModel {
   final three.Object3D mesh;
   final int bornAt;
@@ -4410,12 +4430,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: const Color(0xFFFFD700).withValues(alpha: 0.28)),
                 ),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   child: Text(
-                    'تحديث تشخيصي مؤقت · 09-12-2026 · 05:32 ص (UTC+2)',
+                    _prototypeBuildLabel(),
                     textDirection: TextDirection.rtl,
-                    style: TextStyle(color: Colors.white70, fontSize: 9),
+                    style: const TextStyle(color: Colors.white70, fontSize: 9),
                   ),
                 ),
               ),
