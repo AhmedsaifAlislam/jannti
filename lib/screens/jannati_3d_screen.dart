@@ -4581,8 +4581,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   }
 
   void _resetPrototypeCamera() {
-    _controls.target.set(0, 1, 0);
-    _camera.position.set(132, 112, 138);
+    _setPrototypeHomeCamera();
+    _camera.lookAt(_controls.target);
     _controls.update();
   }
 
@@ -5776,9 +5776,25 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       //    رفع الكاميرا إلى السحب أو قذف النظر خارج حدود الجنة.
       if (!_isCinematicTour) {
         final t = _controls.target;
-        t.x = t.x.clamp(_kPanMinX, _kPanMaxX).toDouble();
-        t.y = t.y.clamp(_kPanMinY, _kPanMaxY).toDouble();
-        t.z = t.z.clamp(_kPanMinZ, _kPanMaxZ).toDouble();
+        if (widget.prototypeMode) {
+          // At the fitted / zoomed-out view, keep the island centred so its
+          // far corners cannot drift beyond the portrait viewport. Gradually
+          // unlock panning only as the user zooms in to inspect details.
+          final distance = _camera.position.distanceTo(t);
+          final homeDistance = _prototypeHomeDistance;
+          final panProgress = ((homeDistance - distance) /
+                  (homeDistance - _controls.minDistance))
+              .clamp(0.0, 1.0)
+              .toDouble();
+          final panLimit = 72.0 * panProgress;
+          t.x = t.x.clamp(-panLimit, panLimit).toDouble();
+          t.z = t.z.clamp(-panLimit, panLimit).toDouble();
+          t.y = t.y.clamp(0.0, 14.0).toDouble();
+        } else {
+          t.x = t.x.clamp(_kPanMinX, _kPanMaxX).toDouble();
+          t.y = t.y.clamp(_kPanMinY, _kPanMaxY).toDouble();
+          t.z = t.z.clamp(_kPanMinZ, _kPanMaxZ).toDouble();
+        }
       }
       // OrbitControls.update() مطلوب دائمًا حتى أثناء الجولة السينمائية:
       // بدونه يتراكم الـstate الداخلي للتحكم ويسبب ارتجاجًا عند العودة.
