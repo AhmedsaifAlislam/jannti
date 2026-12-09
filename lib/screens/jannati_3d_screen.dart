@@ -5787,9 +5787,23 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               .clamp(0.0, 1.0)
               .toDouble();
           final panLimit = 72.0 * panProgress;
-          t.x = t.x.clamp(-panLimit, panLimit).toDouble();
-          t.z = t.z.clamp(-panLimit, panLimit).toDouble();
-          t.y = t.y.clamp(0.0, 14.0).toDouble();
+          // Clamp the target and translate the camera by the exact same
+          // correction. Moving only the target changes the view direction
+          // and throws the island toward a screen corner.
+          final clampedX = t.x.clamp(-panLimit, panLimit).toDouble();
+          final clampedY = t.y.clamp(0.0, 14.0).toDouble();
+          final clampedZ = t.z.clamp(-panLimit, panLimit).toDouble();
+          final correctionX = clampedX - t.x;
+          final correctionY = clampedY - t.y;
+          final correctionZ = clampedZ - t.z;
+          if (correctionX != 0.0 ||
+              correctionY != 0.0 ||
+              correctionZ != 0.0) {
+            _camera.position.add(
+              three.Vector3(correctionX, correctionY, correctionZ),
+            );
+            t.set(clampedX, clampedY, clampedZ);
+          }
         } else {
           t.x = t.x.clamp(_kPanMinX, _kPanMaxX).toDouble();
           t.y = t.y.clamp(_kPanMinY, _kPanMaxY).toDouble();
