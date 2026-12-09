@@ -3673,9 +3673,19 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   }
 
   void _setPrototypeHomeCamera() {
+    // Pivot at the visual centre of the island, not the terrain's arbitrary
+    // y=1 origin. The camera offset is applied relative to that same pivot.
+    const pivotX = 0.0;
+    const pivotY = 4.0;
+    const pivotZ = 0.0;
     final scale = _prototypeHomeDistance / 221.0;
-    _camera.position.set(132 * scale, 112 * scale, 138 * scale);
-    _controls.target.set(0, 1, 0);
+    _controls.target.set(pivotX, pivotY, pivotZ);
+    _camera.position.set(
+      pivotX + 132 * scale,
+      pivotY + 112 * scale,
+      pivotZ + 138 * scale,
+    );
+    _camera.lookAt(_controls.target);
   }
 
   void _resetCamera() {
@@ -5656,9 +5666,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       _setPrototypeHomeCamera();
       _controls.minDistance = 35;
       _controls.maxDistance = 520;
-      // The prototype must stay centred while zooming. OrbitControls' pan
-      // gesture was moving the entire island out of the portrait viewport.
-      _controls.enablePan = false;
+      // Preserve the intended one-finger move / two-finger orbit controls.
+      _controls.enablePan = true;
       _scene.add(three.AmbientLight(0xB5D0B0, 0.72));
       final keyLight = three.DirectionalLight(0xFFE6A8, 1.05)
         ..position.set(65, 100, 35);
@@ -5780,8 +5789,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       if (!_isCinematicTour) {
         final t = _controls.target;
         if (widget.prototypeMode) {
-          // Prototype panning is disabled; leave the home target untouched.
-          // Zoom and orbit remain available without translating the island.
+          // Let OrbitControls translate camera and target together. Clamping
+          // the target alone changes the viewing axis and displaces the island.
         } else {
           t.x = t.x.clamp(_kPanMinX, _kPanMaxX).toDouble();
           t.y = t.y.clamp(_kPanMinY, _kPanMaxY).toDouble();
