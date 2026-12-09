@@ -41,7 +41,7 @@ class SpiritualAnalyticsSection extends StatelessWidget {
         const SizedBox(width:8),Expanded(child:_metric('أيام نشطة','$active / 84',Icons.calendar_month)),
       ]),
       const SizedBox(height:12),_heatmap(activity,today),
-      const SizedBox(height:12),_card(current,best,share),
+      const SizedBox(height:12),_card(context,current,best,share),
     ]);
   }
   Widget _metric(String label,String value,IconData icon)=>Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:const Color(0xFF0D2818),borderRadius:BorderRadius.circular(15),border:Border.all(color:const Color(0x55FFD700))),child:Column(children:[Icon(icon,color:const Color(0xFFFFD700),size:19),const SizedBox(height:4),Text(value,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),Text(label,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white60,fontSize:9))]));
@@ -52,13 +52,13 @@ class SpiritualAnalyticsSection extends StatelessWidget {
       const SizedBox(height:10),
       SizedBox(height:92,child:GridView.count(crossAxisCount:7,crossAxisSpacing:4,mainAxisSpacing:4,physics:const NeverScrollableScrollPhysics(),children:List.generate(84,(i){
         final d=first.add(Duration(days:i)), n=activity[first.add(Duration(days:i))]??0;
-        final opacity=n==0?.10:n<5?.30:n<15?.55:.90;
-        return Tooltip(message:'\${d.day}/\${d.month}: $n ذكر',child:Container(decoration:BoxDecoration(color:const Color(0xFF55C879).withValues(alpha:opacity),borderRadius:BorderRadius.circular(3),border:d==today?Border.all(color:const Color(0xFFFFD700)):null)));
+        final opacity = n == 0 ? 0.10 : n < 5 ? 0.30 : n < 15 ? 0.55 : 0.90;
+        return Tooltip(message:'${d.day}/${d.month}: $n ذكر',child:Container(decoration:BoxDecoration(color:const Color(0xFF55C879).withValues(alpha:opacity),borderRadius:BorderRadius.circular(3),border:d==today?Border.all(color:const Color(0xFFFFD700)):null)));
       }))),
       const Text('كل مربع يمثل يومًا؛ زيادة الإضاءة تعني غراسًا أكثر.',style:TextStyle(color:Colors.white54,fontSize:10)),
     ]));
   }
-  Widget _card(int current,int best,String share)=>Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(gradient:const LinearGradient(begin:Alignment.topRight,end:Alignment.bottomLeft,colors:[Color(0xFF174B32),Color(0xFF092619),Color(0xFF061A12)]),borderRadius:BorderRadius.circular(23),border:Border.all(color:const Color(0x99FFD700))),child:Column(children:[
+  Widget _card(BuildContext context,int current,int best,String share)=>Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(gradient:const LinearGradient(begin:Alignment.topRight,end:Alignment.bottomLeft,colors:[Color(0xFF174B32),Color(0xFF092619),Color(0xFF061A12)]),borderRadius:BorderRadius.circular(23),border:Border.all(color:const Color(0x99FFD700))),child:Column(children:[
     const Row(children:[Icon(Icons.auto_awesome,color:Color(0xFFFFD700)),SizedBox(width:7),Text('بطاقة حصاد الأثر',style:TextStyle(color:Color(0xFFFFD700),fontWeight:FontWeight.bold,fontSize:17)),Spacer(),Text('جَنَّتِي',style:TextStyle(color:Colors.white70,letterSpacing:2))]),
     const SizedBox(height:12),Text(NumberFormatter.toArabic(totalDhikr),style:const TextStyle(color:Colors.white,fontSize:34,fontWeight:FontWeight.bold)),
     const Text('ذِكرٌ أُضيف إلى رصيدك',style:TextStyle(color:Colors.white70,fontSize:12)),const Divider(color:Colors.white24,height:22),

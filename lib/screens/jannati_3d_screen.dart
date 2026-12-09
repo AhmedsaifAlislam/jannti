@@ -3661,8 +3661,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
   void _resetCamera() {
     _stopCinematicTour();
-    _camera.position.set(_kHomeX, _kHomeY, _kHomeZ);
-    _controls.target.set(_kHomeTargetX, _kHomeTargetY, _kHomeTargetZ);
+    if (widget.prototypeMode) {
+      final aspect = _width / _height;
+      final distance = aspect < 0.60 ? 440.0 : aspect < 0.85 ? 380.0 : aspect < 1.20 ? 315.0 : 255.0;
+      final scale = distance / 221.0;
+      _camera.position.set(132 * scale, 112 * scale, 138 * scale);
+      _controls.target.set(0, 1, 0);
+    } else {
+      _camera.position.set(_kHomeX, _kHomeY, _kHomeZ);
+      _controls.target.set(_kHomeTargetX, _kHomeTargetY, _kHomeTargetZ);
+    }
     _camera.lookAt(_controls.target);
     _controls.update();
   }
