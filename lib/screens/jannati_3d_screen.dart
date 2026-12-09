@@ -914,7 +914,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   void _buildAtmosphere() {
     // 1. Celestial Emerald Sky Dome
     //    fog: false — حتى تظهر سماء الليل الكحلية بوضوح (الضباب يخصّ الأرض فقط)
-    final skyGeo = three.SphereGeometry(380, 24, 16);
+    // Keep the camera inside the sky dome even at the portrait fit distance.
+    final skyGeo = three.SphereGeometry(700, 24, 16);
     _skyMat = three.MeshBasicMaterial({
       "color": 0x1A543E,
       "side": three.BackSide,
@@ -3659,11 +3660,28 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     }
   }
 
+  /// Fit the complete 184-unit island width into the available horizontal
+  /// field of view. Portrait screens need more distance; keep the camera
+  /// inside the enlarged sky dome and preserve the original viewing direction.
+  double get _prototypeHomeDistance {
+    final aspect = (_width / _height).clamp(0.35, 2.4).toDouble();
+    final verticalFov = aspect < 1.0 ? 56.0 : 44.0;
+    final halfHorizontalFov =
+        atan(tan(verticalFov * pi / 360.0) * aspect);
+    final fitDistance = 184.0 / (2.0 * tan(halfHorizontalFov)) * 1.08;
+    return fitDistance.clamp(221.0, 520.0).toDouble();
+  }
+
+  void _setPrototypeHomeCamera() {
+    final scale = _prototypeHomeDistance / 221.0;
+    _camera.position.set(132 * scale, 112 * scale, 138 * scale);
+    _controls.target.set(0, 1, 0);
+  }
+
   void _resetCamera() {
     _stopCinematicTour();
     if (widget.prototypeMode) {
-      _camera.position.set(132, 112, 138);
-      _controls.target.set(0, 1, 0);
+      _setPrototypeHomeCamera();
     } else {
       _camera.position.set(_kHomeX, _kHomeY, _kHomeZ);
       _controls.target.set(_kHomeTargetX, _kHomeTargetY, _kHomeTargetZ);
@@ -5606,7 +5624,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     // نصف قطر رؤية أوسع: الرأسي ٥٦ على الهاتف حتى لا يضيق الكادر، والأفقي ٤٤
     // على سطح المكتب — نفس قاعدة [_onResize] حتى لا يتغيّر الكادر عند أول إطار.
     final double fov = _width < _height ? 56.0 : 44.0;
-    _camera = three.PerspectiveCamera(fov, _width / _height, 0.1, 1000);
+    _camera = three.PerspectiveCamera(fov, _width / _height, 0.1, 1600);
     _camera.position.set(_kHomeX, _kHomeY, _kHomeZ);
     _camera.lookAt(three.Vector3(_kHomeTargetX, _kHomeTargetY, _kHomeTargetZ));
 
@@ -5633,11 +5651,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _controls.target.set(_kHomeTargetX, _kHomeTargetY, _kHomeTargetZ);
 
     if (widget.prototypeMode) {
-      // Restore the last mobile-verified framing; keep zoom range predictable.
-      _camera.position.set(132, 112, 138);
-      _controls.target.set(0, 1, 0);
+      // Fit the full island width to the actual viewport instead of using a
+      // fixed camera distance that crops the island on narrow phone screens.
+      _setPrototypeHomeCamera();
       _controls.minDistance = 35;
-      _controls.maxDistance = 290;
+      _controls.maxDistance = 520;
       _scene.add(three.AmbientLight(0xB5D0B0, 0.72));
       final keyLight = three.DirectionalLight(0xFFE6A8, 1.05)
         ..position.set(65, 100, 35);
