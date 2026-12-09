@@ -40,8 +40,8 @@ jobs:
       - name: Build Flutter web preview with source maps
         run: flutter build web --release --source-maps --target lib/procedural_paradise_preview.dart --base-href /jannti/
 
-      # Keep symbol maps in a private Actions artifact; never publish them to Pages.
-      - name: Upload private diagnostic source maps
+      # Keep symbol maps as an Actions artifact; never include them in the Pages deployment.
+      - name: Upload diagnostic source maps (not deployed to Pages)
         uses: actions/upload-artifact@v4
         with:
           name: procedural-paradise-source-maps
