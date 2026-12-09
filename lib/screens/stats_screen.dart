@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/reward_type.dart';
+import '../widgets/spiritual_analytics_section.dart';
 import '../models/spiritual_rank.dart';
 import '../models/tier_system.dart';
 import '../services/storage_service.dart';
@@ -362,7 +363,8 @@ class _StatsScreenState extends State<StatsScreen>
           children: [
             // 1. Top Royal Hero Summary Section
             _buildHeroSummarySection(totalDhikrCount, totalRewards, maxTier),
-
+            const SizedBox(height: 18),
+            SpiritualAnalyticsSection(rewards: allRewards, totalDhikr: totalDhikrCount, totalRewards: totalRewards, rankTitle: SpiritualRanksData.getCurrentRank(totalDhikrCount).title),
             const SizedBox(height: 24),
 
             // 2. Section Header: Rewards Breakdown
