@@ -189,6 +189,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   int _assetsTotal = 0;
   int _assetsDone = 0;
   bool _platformInitStarted = false; // guard: prevent double initPlatformState
+  String? _prototypeInitError;
+  bool _prototypeRenderFailed = false;
   // الدوران التلقائي كان يلفّ المشهد حول نقطة واحدة رغم المستخدم؛ صار مطفأً
   // افتراضيًا ويبقى زرّه في الشريط العلوي لمن يريده.
   bool _autoRotate = false;
@@ -802,17 +804,49 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       "dpr": _dpr,
     };
 
-    await _three3dRender.initialize(options: options);
-    if (!mounted || _disposed) return;
-    setState(() {});
+    try {
+      await _three3dRender.initialize(options: options);
+      if (!mounted || _disposed) return;
+      setState(() {});
 
-    // flutter_gl على الويب يحتاج أن تكون لوحة HTML قد أُدرجت في DOM
-    // قبل prepareContext؛ لذلك ننتظر DomLikeListenable أولًا.
-    if (!await _waitForSceneHost()) return;
-    if (!mounted || _disposed) return;
-    await _three3dRender.prepareContext();
-    if (!mounted || _disposed) return;
-    initScene();
+      // لا يكفي وجود State الخاص بـDomLikeListenable؛ يجب أن يكون عنصر
+      // Canvas نفسه قد أُدرج فعليًا في DOM قبل طلب سياق WebGL.
+      if (!await _waitForSceneHost()) {
+        throw StateError('لم يتم إدراج Canvas الخاص بالمشهد في صفحة الويب');
+      }
+      if (!mounted || _disposed) return;
+
+      if (kIsWeb) {
+        final dynamic canvas = _three3dRender.element;
+        canvas.style
+          ..width = '${_width}px'
+          ..height = '${_height}px'
+          ..display = 'block';
+
+        // طلب gl هنا يُنشئ WebGL2 فعليًا داخل flutter_gl؛ prepareContext
+        // وحده لا ينشئ السياق على الويب.
+        final dynamic gl = _three3dRender.gl;
+        final dynamic version = gl.getParameter(0x1F02);
+        if (version == null) {
+          throw StateError('تعذر إنشاء WebGL2 context');
+        }
+        debugPrint('🟢 prototype WebGL context ready: $version');
+        debugPrint(
+          '🟢 prototype canvas connected=${canvas.isConnected}, '
+          'size=${canvas.width}x${canvas.height}',
+        );
+      }
+
+      await _three3dRender.prepareContext();
+      if (!mounted || _disposed) return;
+      initScene();
+    } catch (error, stackTrace) {
+      debugPrint('🔴 prototype initialization failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted && widget.prototypeMode) {
+        setState(() => _prototypeInitError = error.toString());
+      }
+    }
   }
 
   /// لا يُنشأ المشهد قبل أن يكون [DomLikeListenable] في الشجرة.
@@ -824,10 +858,25 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   Future<bool> _waitForSceneHost() async {
     for (var i = 0; i < 100; i++) {
       if (_disposed) return false;
-      if (_globalKey.currentState != null) return true;
+      if (_globalKey.currentState != null) {
+        // endOfFrame يضمن اكتمال بناء HtmlElementView، وليس مجرد إنشاء
+        // State الحاوية التي تسبقه في شجرة Flutter.
+        await WidgetsBinding.instance.endOfFrame;
+        if (_disposed) return false;
+        if (!kIsWeb) return true;
+        final dynamic canvas = _three3dRender.element;
+        if (canvas.isConnected == true &&
+            canvas.width > 0 &&
+            canvas.height > 0) {
+          return true;
+        }
+      }
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
-    debugPrint('⚠️ scene host never mounted');
+    debugPrint(
+      '⚠️ scene canvas was not attached: '
+      'host=${_globalKey.currentState != null}',
+    );
     return false;
   }
 
@@ -4283,6 +4332,28 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
             ),
           ),
         ),
+        if (_prototypeInitError != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Container(
+                color: const Color(0xE8071B12),
+                alignment: Alignment.center,
+                padding: const EdgeInsets.all(24),
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Text(
+                    'تعذر تشغيل مشهد WebGL\\n$_prototypeInitError',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      height: 1.6,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         SafeArea(
           child: Align(
             alignment: Alignment.topCenter,
@@ -5079,9 +5150,19 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   void render() {
     final gl = _three3dRender.gl;
     if (widget.prototypeMode) {
-      _renderer!.render(_scene, _camera);
-      gl.flush();
-      if (!kIsWeb) _three3dRender.updateTexture(_sourceTexture);
+      if (_prototypeRenderFailed) return;
+      try {
+        _renderer!.render(_scene, _camera);
+        gl.flush();
+        if (!kIsWeb) _three3dRender.updateTexture(_sourceTexture);
+      } catch (error, stackTrace) {
+        _prototypeRenderFailed = true;
+        debugPrint('🔴 prototype first-frame render failed: $error');
+        debugPrintStack(stackTrace: stackTrace);
+        if (mounted) {
+          setState(() => _prototypeInitError = 'فشل أول إطار رسم: $error');
+        }
+      }
       return;
     }
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -5472,7 +5553,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   }
 
   void animate() {
-    if (!mounted || _disposed) return;
+    if (!mounted || _disposed || _prototypeRenderFailed) return;
 
     if (_loaded) {
       // الربط ينتظر بناء [DomLikeListenable]؛ نُعيد المحاولة حتى ينجح بدل
