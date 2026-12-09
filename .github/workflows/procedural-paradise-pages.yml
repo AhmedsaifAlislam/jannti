@@ -37,8 +37,20 @@ jobs:
       - name: Run procedural paradise geometry tests
         run: flutter test test/procedural_paradise_test.dart --reporter expanded
 
-      - name: Build Flutter web preview
-        run: flutter build web --release --target lib/procedural_paradise_preview.dart --base-href /jannti/
+      - name: Build Flutter web preview with source maps
+        run: flutter build web --release --source-maps --target lib/procedural_paradise_preview.dart --base-href /jannti/
+
+      # Keep symbol maps in a private Actions artifact; never publish them to Pages.
+      - name: Upload private diagnostic source maps
+        uses: actions/upload-artifact@v4
+        with:
+          name: procedural-paradise-source-maps
+          path: build/web/**/*.map
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Remove source maps from public Pages bundle
+        run: find build/web -type f -name '*.map' -delete
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
