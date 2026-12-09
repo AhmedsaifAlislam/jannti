@@ -3662,10 +3662,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   void _resetCamera() {
     _stopCinematicTour();
     if (widget.prototypeMode) {
-      final aspect = _width / _height;
-      final distance = aspect < 0.60 ? 440.0 : aspect < 0.85 ? 380.0 : aspect < 1.20 ? 315.0 : 255.0;
-      final scale = distance / 221.0;
-      _camera.position.set(132 * scale, 112 * scale, 138 * scale);
+      _camera.position.set(132, 112, 138);
       _controls.target.set(0, 1, 0);
     } else {
       _camera.position.set(_kHomeX, _kHomeY, _kHomeZ);
@@ -5636,15 +5633,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _controls.target.set(_kHomeTargetX, _kHomeTargetY, _kHomeTargetZ);
 
     if (widget.prototypeMode) {
-      // Fit the island to portrait viewports; narrow aspect ratios need a longer camera distance.
-      final aspect = _width / _height;
-      final homeDistance = aspect < 0.60 ? 440.0 : aspect < 0.85 ? 380.0 : aspect < 1.20 ? 315.0 : 255.0;
-      const originalDistance = 221.0;
-      final cameraScale = homeDistance / originalDistance;
-      _camera.position.set(132 * cameraScale, 112 * cameraScale, 138 * cameraScale);
+      // Restore the last mobile-verified framing; keep zoom range predictable.
+      _camera.position.set(132, 112, 138);
       _controls.target.set(0, 1, 0);
-      _controls.minDistance = 95;
-      _controls.maxDistance = 680;
+      _controls.minDistance = 35;
+      _controls.maxDistance = 290;
       _scene.add(three.AmbientLight(0xB5D0B0, 0.72));
       final keyLight = three.DirectionalLight(0xFFE6A8, 1.05)
         ..position.set(65, 100, 35);
