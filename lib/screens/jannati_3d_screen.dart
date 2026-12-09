@@ -1672,18 +1672,45 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     );
     final completer = Completer<dynamic>();
     try {
-      three_jsm.GLTFLoader().parse(
+      final loader = three_jsm.GLTFLoader();
+      final parseResult = loader.parse(
         bytes,
         '',
         (gltf) {
+          _recordPrototypeDiagnostic('GLB PARSE CALLBACK $path');
           if (!completer.isCompleted) completer.complete(gltf);
         },
         (error) {
+          _recordPrototypeDiagnostic('GLB PARSE ERROR CALLBACK $path | $error');
           if (!completer.isCompleted) {
             completer.completeError(error ?? StateError('GLB parse failed'));
           }
         },
       );
+      _recordPrototypeDiagnostic(
+        'GLB PARSE RETURN $path | type=${parseResult.runtimeType}',
+      );
+      // Some three_dart builds expose parse as an async operation rather
+      // than the callback-only API used by upstream three.js. Observe that
+      // Future too; otherwise parser exceptions/completion are lost and the
+      // outer timeout masks the real result.
+      if (parseResult is Future) {
+        parseResult.then((value) {
+          _recordPrototypeDiagnostic(
+            'GLB PARSE FUTURE COMPLETE $path | value=${value.runtimeType}',
+          );
+          if (!completer.isCompleted && value != null) {
+            completer.complete(value);
+          }
+        }, onError: (Object error, StackTrace stackTrace) {
+          _recordPrototypeDiagnostic(
+            'GLB PARSE FUTURE ERROR $path | $error\\n$stackTrace',
+          );
+          if (!completer.isCompleted) {
+            completer.completeError(error, stackTrace);
+          }
+        });
+      }
     } catch (error, stackTrace) {
       if (!completer.isCompleted) {
         completer.completeError(error, stackTrace);
