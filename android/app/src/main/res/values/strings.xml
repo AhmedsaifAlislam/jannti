@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">جَنَّتِي</string>
+    <string name="widget_counter_desc">عداد ذكر تفاعلي من الشاشة الرئيسية مع عرض موديل الغرسة</string>
+    <string name="widget_1x1_desc">عداد تسبيح مصغر سريع من الشاشة الرئيسية</string>
+</resources>

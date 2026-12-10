@@ -1,0 +1,82 @@
+name: Procedural Paradise Web Preview
+
+on:
+  push:
+    branches:
+      - feature/procedural-paradise-prototype
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout prototype branch
+        uses: actions/checkout@v5
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Patch nullable WebGL uniform locations in the pinned renderer
+        run: python3 tool/patch_three_dart_webgl.py
+
+      - name: Verify bundled GLB integrity and manifest entries
+        run: python3 tool/verify_prototype_assets.py
+
+      - name: Analyze Dart and Flutter sources
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run complete Flutter test suite
+        run: flutter test --reporter expanded
+
+      - name: Build Flutter web preview with source maps
+        run: >-
+          flutter build web --release --source-maps
+          --dart-define=PROTOTYPE_BUILD_NUMBER=${{ github.run_number }}
+          --target lib/procedural_paradise_preview.dart
+          --base-href /jannti/
+
+      # Keep symbol maps as an Actions artifact; never include them in the Pages deployment.
+      - name: Upload diagnostic source maps (not deployed to Pages)
+        uses: actions/upload-artifact@v4
+        with:
+          name: procedural-paradise-source-maps
+          path: build/web/**/*.map
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Remove source maps from public Pages bundle
+        run: find build/web -type f -name '*.map' -delete
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Deploy web preview
+        id: deployment
+        uses: actions/deploy-pages@v4
