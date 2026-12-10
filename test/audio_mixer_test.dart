@@ -102,7 +102,9 @@ void main() {
     var swapped = false;
     for (var step = 0; step < 14; step++) {
       await tester.pump(const Duration(seconds: 5));
-      if ((played[otherId] ?? 0) >= ceiling * 0.9) {
+      // A non-leader can briefly reach 90% through the nudge timer.
+      // Only the explicit leader rotation proves that prominence swapped.
+      if (service.isLeader(otherId)) {
         swapped = true;
         break;
       }
