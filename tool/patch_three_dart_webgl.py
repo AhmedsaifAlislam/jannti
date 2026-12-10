@@ -18,6 +18,21 @@ import sys
 PACKAGE_VERSION = "0.0.17"
 PACKAGE_NAME = "three_dart_flutterflow"
 UNIFORMS = Path("lib/three3d/renderers/webgl/web_gl_uniforms.dart")
+JSM_PACKAGE_NAME = "three_dart_jsm_flutterflow"
+JSM_PACKAGE_VERSION = "0.0.11"
+GLTF_LOADER = Path("lib/three_dart_jsm/loaders/gltf/gltf_loader.dart")
+OLD_PARSE_CALL = "    parser.parse(onLoad, onError);"
+NEW_PARSE_CALL = """    // GLTFParser.parse is async. Forward its asynchronous failures to the
+    // loader's onError callback instead of leaving the returned Future
+    // unobserved (which otherwise makes callers wait until their timeout).
+    parser.parse(onLoad, onError).then<void>((_) {}, onError: (Object error, StackTrace stackTrace) {
+      if (onError != null) {
+        onError(error);
+      } else {
+        print('THREE.GLTFLoader: asynchronous parse failed: $error\\n$stackTrace');
+      }
+    });"""
+
 PROGRAM = Path("lib/three3d/renderers/webgl/web_gl_program.dart")
 
 IMPORT_LINE = (
@@ -131,7 +146,26 @@ def main() -> int:
 
     patch_file(uniforms_path, OLD_LOCATION, NEW_LOCATION, "nullable uniform lookup")
     patch_file(program_path, OLD_LINK, NEW_LINK, "program link-status guard")
-    print(f"WebGL compatibility patch applied to {package}")
+    jsm_cache = Path(os.environ.get("PUB_CACHE", Path.home() / ".pub-cache"))
+    jsm_candidates = [
+        jsm_cache / "hosted" / "pub.dev" / f"{JSM_PACKAGE_NAME}-{JSM_PACKAGE_VERSION}",
+        jsm_cache / "hosted" / "pub.dartlang.org" / f"{JSM_PACKAGE_NAME}-{JSM_PACKAGE_VERSION}",
+    ]
+    jsm_package = next((p for p in jsm_candidates if (p / GLTF_LOADER).is_file()), None)
+    if jsm_package is None:
+        matches = list(jsm_cache.glob(f"hosted/*/{JSM_PACKAGE_NAME}-{JSM_PACKAGE_VERSION}"))
+        jsm_package = next((p for p in matches if (p / GLTF_LOADER).is_file()), None)
+    if jsm_package is None:
+        raise FileNotFoundError(
+            f"Could not find {JSM_PACKAGE_NAME} {JSM_PACKAGE_VERSION} in {jsm_cache}."
+        )
+    patch_file(
+        jsm_package / GLTF_LOADER,
+        OLD_PARSE_CALL,
+        NEW_PARSE_CALL,
+        "forward asynchronous GLTF parse errors",
+    )
+    print(f"WebGL and GLTF diagnostics patches applied to {package} and {jsm_package}")
     return 0
 
 
