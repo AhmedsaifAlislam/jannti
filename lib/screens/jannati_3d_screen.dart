@@ -1822,9 +1822,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           spot.z * halfDepth,
         )
         ..scale.set(
-          halfWidth * spot.sx * widthFactor / 1.35,
+          spot.sx * widthFactor,
           spot.sy,
-          halfDepth * spot.sz * depthFactor / 1.35,
+          spot.sz * depthFactor,
         );
       holder.add(shard);
       _floatingIsletDetailMeshes++;
