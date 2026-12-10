@@ -30,10 +30,39 @@ void main() {
           final point = points[i];
           expect(point.x.isFinite && point.y.isFinite && point.z.isFinite, isTrue);
           expect(point.depth, closeTo(221 * anchors[i].depthFactor, 1e-8));
-          expect(point.screenX, anchors[i].nx);
-          expect(point.screenY, anchors[i].ny);
+          expect(point.screenX, closeTo(anchors[i].nx, 1e-9));
+          expect(point.screenY, closeTo(anchors[i].ny, 1e-9));
         }
       }
+    });
+
+    test('projected world points round-trip to their normalized screen anchors', () {
+      final points = ArchipelagoLayout.project(
+        camera: (150, 172, 180),
+        target: (0, 2, 0),
+        width: 1231,
+        height: 713,
+        homeDistance: 221,
+        spots: anchors,
+      );
+      for (var i = 0; i < points.length; i++) {
+        expect(points[i].screenX, closeTo(anchors[i].nx, 1e-9));
+        expect(points[i].screenY, closeTo(anchors[i].ny, 1e-9));
+      }
+    });
+
+    test('anchors outside the normalized viewport are rejected', () {
+      expect(
+        () => ArchipelagoLayout.project(
+          camera: (150, 172, 180),
+          target: (0, 2, 0),
+          width: 1231,
+          height: 713,
+          homeDistance: 221,
+          spots: const [(nx: 1.2, ny: 0, depthFactor: 0.7)],
+        ),
+        throwsArgumentError,
+      );
     });
 
     test('depth bands remain distinct and within the authored range', () {

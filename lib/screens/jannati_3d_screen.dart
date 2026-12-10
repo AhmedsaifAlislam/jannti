@@ -225,6 +225,30 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     if (mounted && !_disposed) setState(() {});
   }
 
+  String _prototypeSceneMetrics() {
+    var meshes = 0;
+    var groups = 0;
+    var vertices = 0;
+    var triangles = 0;
+    _scene.traverse((object) {
+      if (object is three.Group) groups++;
+      if (object is three.Mesh) {
+        meshes++;
+        final geometry = object.geometry;
+        if (geometry != null) {
+          final position = geometry.getAttribute('position');
+          if (position != null) vertices += position.count;
+          final index = geometry.index;
+          triangles += index != null
+              ? index.count ~/ 3
+              : (position?.count ?? 0) ~/ 3;
+        }
+      }
+    });
+    return 'Scene geometry | groups=$groups meshes=$meshes '
+        'vertices=$vertices triangles=$triangles';
+  }
+
   String _prototypeDiagnosticReport() {
     return <String>[
       'JANNATI WEB DIAGNOSTICS',
@@ -237,6 +261,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       'Archipelago instances: ${_floatingIslets.length}/9',
       'Archipelago detail meshes: ${_floatingIslets.length * 4}',
       'WebGL init error: ${_prototypeInitError ?? 'none'}',
+      _prototypeSceneMetrics(),
       '',
       ..._prototypeDiagnostics,
     ].join('\n');

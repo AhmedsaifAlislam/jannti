@@ -87,13 +87,21 @@ class ArchipelagoLayout {
       if (!x.isFinite || !y.isFinite || !z.isFinite) {
         throw StateError('Archipelago projection produced a non-finite point.');
       }
+      final offsetX = x - camera.$1;
+      final offsetY = y - camera.$2;
+      final offsetZ = z - camera.$3;
+      final projectedDepth = offsetX * fx + offsetY * fy + offsetZ * fz;
+      final projectedX = (offsetX * rx + offsetZ * rz) /
+          (projectedDepth * tanHalfFov * aspect);
+      final projectedY = (offsetX * ux + offsetY * uy + offsetZ * uz) /
+          (projectedDepth * tanHalfFov);
       return (
         x: x,
         y: y,
         z: z,
-        depth: depth,
-        screenX: spot.nx,
-        screenY: spot.ny,
+        depth: projectedDepth,
+        screenX: projectedX,
+        screenY: projectedY,
       );
     }).toList(growable: false);
   }
