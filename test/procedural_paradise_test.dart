@@ -97,7 +97,7 @@ void main() {
 
       for (var segment = 0; segment < segments; segment++) {
         final terrainIndex = rings * segments + segment;
-        final cliffIndex = segment * 2;
+        final cliffIndex = segment;
         expect(
           terrainPosition.getX(terrainIndex),
           closeTo(cliffPosition.getX(cliffIndex), 1e-5),
