@@ -426,7 +426,18 @@ def main() -> None:
         "--dart", default=Path("lib/three/nature_layout.dart"), type=Path
     )
     parser.add_argument("--scale", default=1.95, type=float)
+    parser.add_argument(
+        "--outline", default=Path("tool/assets/nature_outline.json"), type=Path
+    )
     args = parser.parse_args()
+
+    outline_doc = json.loads(args.outline.read_text(encoding="utf-8"))
+    outline = outline_doc.get("points", [])
+    if len(outline) < 3 or any(
+        len(point) != 2 or not all(math.isfinite(float(value)) for value in point)
+        for point in outline
+    ):
+        raise SystemExit(f"{args.outline}: expected at least 3 finite [x, z] points")
 
     doc, binary = read_glb(args.demo_glb)
     instances = gather_instances(doc)
@@ -589,6 +600,11 @@ def main() -> None:
         f"/// Half extents of the imported island: {half_w * 2:.0f} x {half_d * 2:.0f} units.",
         f"const double kNatureHalfWidth = {half_w:.1f};",
         f"const double kNatureHalfDepth = {half_d:.1f};",
+        "",
+        "/// Closed production island perimeter, maintained in nature_outline.json.",
+        "const List<List<double>> kNatureOutline = <List<double>>[",
+        *[f"  <double>[{float(point[0]):.2f}, {float(point[1]):.2f}]," for point in outline],
+        "];",
         "",
     ]
     args.dart.write_text("\n".join(lines), encoding="utf-8")

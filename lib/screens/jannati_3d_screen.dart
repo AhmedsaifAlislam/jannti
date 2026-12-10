@@ -549,7 +549,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   static const double _kMinSpacing = 8.5;
 
   // ---- حدود الزرع على جزيرة الطبيعة ----
-  /// مستطيل الزرع داخل الجزيرة. المرج المبلَّط يمتد x ≈ −٧٨..٨٥ و z ≈ −٥٢..٨٣،
+  /// نطاق الزراعة داخل الجزيرة. القبول النهائي يتطلب أيضًا وجود مثلث أرض فعلي،
+  /// لذلك لا يسمح المستطيل وحده بالغرس في الفراغات أو خارج المحيط.
+  /// المرج المبلَّط يمتد x ≈ −٧٨..٨٥ و z ≈ −٥٢..٨٣،
   /// فالمستطيل يقصّ الحواف المتعرّجة ويترك هامشًا قبل الفراغ. المساحة الصالحة
   /// ٧٦٢٩ م² ≈ **٩٢ موضعًا** بتباعد ٨٫٥، مقابل ٥٢ على الأرض القديمة
   /// (٤٣٥٦ م²) — التوسيع ضروري كي لا يمتلئ المرج قبل منتصف سلّم النمو.
@@ -685,9 +687,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
   /// ما يقف عليه اللاعب/الموديل: الهضبة إن كان داخلها، وإلا سطح المرج.
   ///
-  /// أرض الجزيرة مضلّعة لا مستوية: بلاطات المرج ألواح بسماكة ٢٫٨ وأسطحها
-  /// تتذبذب ±٠٫٢ حول الصفر. سطح المشي يبقى **الصفر** لأن كل موديل يُغرس
-  /// بقاعدته عليه، والدفن البسيط يخفي الفرق؛ أي تعديل هنا يرفع الجزيرة كلها.
+  /// أرض الجزيرة مضلّعة لا مستوية: يُقرأ الارتفاع من مثلثات المرج والمسار
+  /// المحوّلة إلى إحداثيات العالم، بدل افتراض مستوى y=0.
   double _calculateGroundElevation(double x, double z) {
     final dx = (x - _kPlateauX) / _kPlateauRadiusX;
     final dz = (z - _kPlateauZ) / _kPlateauRadiusZ;
@@ -1492,11 +1493,28 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       outline: kNatureOutline,
       triangles: triangles,
     );
+    final coverage = _groundSurface!.auditCoverage(
+      step: 2.5,
+      include: (x, z) =>
+          !_isInLake(x, z, margin: _kPlantClearance) &&
+          !_isOnMountain(x, z, margin: _kPlantClearance) &&
+          kCelestialRiverRoute.distanceTo(x, z) >=
+              kCelestialRiverPlantClearance,
+    );
     _reconcileObjectsWithMainIslandGround();
     debugPrint(
       '🗺 main-island ground sampler ready | '
-      'meshes=${_groundSurfaceMeshes.length} triangles=${triangles.length}',
+      'meshes=${_groundSurfaceMeshes.length} triangles=${triangles.length} '
+      'cells=${_groundSurface!.indexedCellCount} '
+      'coverage=${coverage.coveredSamples}/${coverage.expectedSamples} '
+      '(${(coverage.coverageRatio * 100).toStringAsFixed(1)}%) '
+      'uncovered=${coverage.uncoveredSamples} '
+      'height=${coverage.minimumHeight?.toStringAsFixed(3) ?? "n/a"}..'
+      '${coverage.maximumHeight?.toStringAsFixed(3) ?? "n/a"}',
     );
+    if (coverage.coverageRatio < 0.985) {
+      debugPrint('⚠️ main-island ground has measurable uncovered samples');
+    }
   }
 
   /// Re-seat foliage and already-restored rewards after the real GLB surface

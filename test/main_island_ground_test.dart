@@ -40,6 +40,26 @@ void main() {
       expect(surface.heightAt(1.5, 1.5), isNull);
     });
 
+    test('reports expected-ground coverage and height range', () {
+      final surface = MainIslandGroundSurface(
+        outline: square,
+        triangles: const [
+          MainIslandGroundTriangle(-2, 1, -2, 2, 1, -2, 2, 1, 2),
+          MainIslandGroundTriangle(-2, 1, -2, 2, 1, 2, -2, 1, 2),
+        ],
+      );
+      final audit = surface.auditCoverage(
+        step: 1,
+        include: (x, z) => !(x == 0 && z == 0),
+      );
+      expect(audit.expectedSamples, 24);
+      expect(audit.coveredSamples, 24);
+      expect(audit.uncoveredSamples, 0);
+      expect(audit.coverageRatio, 1);
+      expect(audit.minimumHeight, 1);
+      expect(audit.maximumHeight, 1);
+    });
+
     test('uses the highest surface when triangles overlap', () {
       final surface = MainIslandGroundSurface(
         outline: square,

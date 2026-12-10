@@ -16,6 +16,25 @@ class MainIslandGroundTriangle {
 /// Polygon containment plus exact piecewise-planar sampling of the imported
 /// meadow surface. A small spatial hash avoids scanning every triangle for
 /// every planted object.
+class MainIslandGroundCoverage {
+  final int expectedSamples;
+  final int coveredSamples;
+  final double? minimumHeight;
+  final double? maximumHeight;
+
+  const MainIslandGroundCoverage({
+    required this.expectedSamples,
+    required this.coveredSamples,
+    required this.minimumHeight,
+    required this.maximumHeight,
+  });
+
+  int get uncoveredSamples => expectedSamples - coveredSamples;
+  double get coverageRatio => expectedSamples == 0
+      ? 1.0
+      : coveredSamples / expectedSamples;
+}
+
 class MainIslandGroundSurface {
   final List<List<double>> outline;
   final double cellSize;
@@ -113,6 +132,50 @@ class MainIslandGroundSurface {
       if (y.isFinite && (highest == null || y > highest)) highest = y;
     }
     return highest;
+  }
+
+  /// Samples the real perimeter on a regular grid. [include] excludes known
+  /// intentional voids such as lakes, mountain footprints and the river.
+  MainIslandGroundCoverage auditCoverage({
+    required bool Function(double x, double z) include,
+    double step = 2.5,
+  }) {
+    if (step <= 0 || !step.isFinite) {
+      throw ArgumentError.value(step, "step", "must be finite and positive");
+    }
+    if (outline.isEmpty) {
+      return const MainIslandGroundCoverage(
+        expectedSamples: 0,
+        coveredSamples: 0,
+        minimumHeight: null,
+        maximumHeight: null,
+      );
+    }
+    final minX = outline.map((point) => point[0]).reduce(math.min);
+    final maxX = outline.map((point) => point[0]).reduce(math.max);
+    final minZ = outline.map((point) => point[1]).reduce(math.min);
+    final maxZ = outline.map((point) => point[1]).reduce(math.max);
+    var expected = 0;
+    var covered = 0;
+    double? minY;
+    double? maxY;
+    for (var x = minX; x <= maxX; x += step) {
+      for (var z = minZ; z <= maxZ; z += step) {
+        if (!contains(x, z) || !include(x, z)) continue;
+        expected++;
+        final y = heightAt(x, z);
+        if (y == null) continue;
+        covered++;
+        minY = minY == null ? y : math.min(minY, y);
+        maxY = maxY == null ? y : math.max(maxY, y);
+      }
+    }
+    return MainIslandGroundCoverage(
+      expectedSamples: expected,
+      coveredSamples: covered,
+      minimumHeight: minY,
+      maximumHeight: maxY,
+    );
   }
 
   int get indexedCellCount => _cells.length;
