@@ -15,6 +15,7 @@ import '../services/spiritual_audio_service.dart';
 import '../services/storage_service.dart';
 import '../three/asset_map.dart';
 import '../three/archipelago_layout.dart';
+import '../three/archipelago_style.dart';
 import '../three/celestial_river.dart';
 import '../three/celestial_river_route.dart';
 import '../three/day_palette.dart';
@@ -259,7 +260,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       'GLB loaded: $_natureLoadSucceeded',
       'GLB failed: $_natureLoadFailed',
       'Archipelago instances: ${_floatingIslets.length}/9',
-      'Archipelago detail meshes: ${_floatingIslets.length * 4}',
+      'Archipelago detail meshes: $_floatingIsletDetailMeshes',
       'WebGL init error: ${_prototypeInitError ?? 'none'}',
       _prototypeSceneMetrics(),
       '',
@@ -378,10 +379,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   final List<_AnimatedModel> _animatedModels = [];
   final List<three.Group> _floatingIslets = [];
   final List<double> _floatingIsletSpeeds = [];
-  late final three.ConeGeometry _floatingKeelGeometry =
-      three.ConeGeometry(5.2, 12.0, 7);
+  // Rounded low-poly geology replaces the old cone-shaped keel.
+  late final three.SphereGeometry _floatingRoundedGeometry =
+      three.SphereGeometry(1.0, 10, 7);
   late final three.DodecahedronGeometry _floatingShardGeometry =
       three.DodecahedronGeometry(1.6);
+  int _floatingIsletDetailMeshes = 0;
   late final three.MeshPhongMaterial _floatingKeelMaterial =
       three.MeshPhongMaterial({
     "color": 0x65564A,
@@ -395,6 +398,27 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     "color": 0x82715C,
     "emissive": 0x19140F,
     "shininess": 3,
+    "flatShading": true,
+  });
+  late final three.MeshPhongMaterial _floatingSoftCrownMaterial =
+      three.MeshPhongMaterial({
+    "color": 0x6A9634,
+    "emissive": 0x101B08,
+    "shininess": 5,
+    "flatShading": true,
+  });
+  late final three.MeshPhongMaterial _floatingGroveTrunkMaterial =
+      three.MeshPhongMaterial({
+    "color": 0x76543B,
+    "emissive": 0x100A06,
+    "shininess": 2,
+    "flatShading": true,
+  });
+  late final three.MeshPhongMaterial _floatingGroveLeafMaterial =
+      three.MeshPhongMaterial({
+    "color": 0x4F8738,
+    "emissive": 0x0A1607,
+    "shininess": 6,
     "flatShading": true,
   });
   final List<_SavedEntry> _savedEntries = [];
@@ -1772,31 +1796,95 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     required double halfHeight,
     required double halfDepth,
   }) {
-    final keel = three.Mesh(_floatingKeelGeometry, _floatingKeelMaterial)
-      ..name = 'archipelago_rock_keel'
-      ..position.set(0, -halfHeight - 5.5, 0)
-      ..scale.set(
-        (halfWidth / 18.0).clamp(0.78, 1.35).toDouble(),
-        1.0,
-        (halfDepth / 18.0).clamp(0.78, 1.35).toDouble(),
-      );
+    // A broad, flattened ellipsoid reads as a rounded rock shelf—not a spike.
+    final widthFactor = (halfWidth / 18.0).clamp(0.78, 1.35).toDouble();
+    final depthFactor = (halfDepth / 18.0).clamp(0.78, 1.35).toDouble();
+    final keel = three.Mesh(_floatingRoundedGeometry, _floatingKeelMaterial)
+      ..name = 'archipelago_rounded_rock_keel'
+      ..position.set(0, -halfHeight - ArchipelagoStyle.keelCenterDrop, 0)
+      ..scale.set(halfWidth * ArchipelagoStyle.keelHorizontalOverhang,
+        ArchipelagoStyle.keelVerticalRadius,
+        halfDepth * ArchipelagoStyle.keelHorizontalOverhang);
     holder.add(keel);
+    _floatingIsletDetailMeshes++;
 
-    const shards = <({double x, double y, double z, double scale})>[
-      (x: -4.2, y: -3.6, z: 2.8, scale: 0.82),
-      (x: 4.6, y: -4.4, z: -2.4, scale: 0.68),
-      (x: 1.1, y: -7.0, z: 4.8, scale: 0.54),
+    const shards = <({double x, double y, double z, double sx, double sy, double sz})>[
+      (x: -0.30, y: -3.3, z: 0.22, sx: 0.28, sy: 0.20, sz: 0.25),
+      (x: 0.31, y: -4.1, z: -0.20, sx: 0.23, sy: 0.18, sz: 0.22),
+      (x: 0.08, y: -5.8, z: 0.34, sx: 0.19, sy: 0.16, sz: 0.18),
     ];
     for (final spot in shards) {
       final shard = three.Mesh(_floatingShardGeometry, _floatingShardMaterial)
-        ..name = 'archipelago_rock_shard'
+        ..name = 'archipelago_rounded_rock_shard'
         ..position.set(
-          spot.x * (halfWidth / 18.0).clamp(0.78, 1.35).toDouble(),
+          spot.x * halfWidth,
           -halfHeight + spot.y,
-          spot.z * (halfDepth / 18.0).clamp(0.78, 1.35).toDouble(),
+          spot.z * halfDepth,
         )
-        ..scale.setScalar(spot.scale);
+        ..scale.set(
+          halfWidth * spot.sx * widthFactor / 1.35,
+          spot.sy,
+          halfDepth * spot.sz * depthFactor / 1.35,
+        );
       holder.add(shard);
+      _floatingIsletDetailMeshes++;
+    }
+  }
+
+  /// Soft moss cap hides the needle-like apex while keeping a low-poly finish.
+  void _addFloatingIslandSoftCrown(
+    three.Group holder, {
+    required double halfWidth,
+    required double halfHeight,
+    required double halfDepth,
+  }) {
+    final crown = three.Mesh(
+      _floatingRoundedGeometry,
+      _floatingSoftCrownMaterial,
+    )
+      ..name = 'archipelago_rounded_moss_crown'
+      ..position.set(0, halfHeight * ArchipelagoStyle.mossCrownCenterRatio, 0)
+      ..scale.set(
+        halfWidth * ArchipelagoStyle.mossCrownHorizontalRatio,
+        halfHeight * ArchipelagoStyle.mossCrownVerticalRatio,
+        halfDepth * ArchipelagoStyle.mossCrownHorizontalRatio,
+      );
+    holder.add(crown);
+    _floatingIsletDetailMeshes++;
+  }
+
+  /// Tiny, rounded tree clusters give the meadow islets a readable life scale.
+  void _addFloatingIslandGroves(
+    three.Group holder, {
+    required double halfWidth,
+    required double halfHeight,
+    required double halfDepth,
+  }) {
+    const trees = <({double x, double z, double scale})>[
+      (x: -0.30, z: 0.12, scale: 1.00),
+      (x: 0.24, z: 0.22, scale: 0.82),
+      (x: 0.02, z: -0.30, scale: 0.76),
+    ];
+    for (final spot in trees) {
+      final x = halfWidth * spot.x;
+      final z = halfDepth * spot.z;
+      final trunk = three.Mesh(
+        three.CylinderGeometry(0.10, 0.16, 1.35, 6),
+        _floatingGroveTrunkMaterial,
+      )
+        ..name = 'archipelago_meadow_tree_trunk'
+        ..position.set(x, halfHeight + 0.66, z)
+        ..scale.setScalar(spot.scale);
+      final crown = three.Mesh(
+        three.IcosahedronGeometry(0.78, 1),
+        _floatingGroveLeafMaterial,
+      )
+        ..name = 'archipelago_meadow_tree_crown'
+        ..position.set(x, halfHeight + 1.55 * spot.scale, z)
+        ..scale.set(1.0 * spot.scale, 0.92 * spot.scale, 1.0 * spot.scale);
+      holder.add(trunk);
+      holder.add(crown);
+      _floatingIsletDetailMeshes += 2;
     }
   }
 
@@ -1871,12 +1959,30 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         holder.rotation.set(tiltX, spin, tiltZ);
         holder.scale.set(scale, scale, scale);
         if (animateFloat) {
+          final halfWidth = (box.max.x - box.min.x) / 2;
+          final halfHeight = (box.max.y - box.min.y) / 2;
+          final halfDepth = (box.max.z - box.min.z) / 2;
           _addFloatingIslandUnderside(
             holder,
-            halfWidth: (box.max.x - box.min.x) / 2,
-            halfHeight: (box.max.y - box.min.y) / 2,
-            halfDepth: (box.max.z - box.min.z) / 2,
+            halfWidth: halfWidth,
+            halfHeight: halfHeight,
+            halfDepth: halfDepth,
           );
+          if (path.contains('floating_moss')) {
+            _addFloatingIslandSoftCrown(
+              holder,
+              halfWidth: halfWidth,
+              halfHeight: halfHeight,
+              halfDepth: halfDepth,
+            );
+          } else if (path.contains('floating_meadow')) {
+            _addFloatingIslandGroves(
+              holder,
+              halfWidth: halfWidth,
+              halfHeight: halfHeight,
+              halfDepth: halfDepth,
+            );
+          }
         }
         parent.add(holder);
         var meshCount = 0;
@@ -1945,6 +2051,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
     _floatingIslets.clear();
     _floatingIsletSpeeds.clear();
+    _floatingIsletDetailMeshes = 0;
     _recordPrototypeDiagnostic(
       'ARCHIPELAGO layout | aspect=${aspect.toStringAsFixed(3)} '
       'cameraDistance=${_prototypeHomeDistance.toStringAsFixed(1)} '
