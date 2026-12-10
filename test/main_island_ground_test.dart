@@ -75,7 +75,10 @@ void main() {
       );
       expect(audit.uncoveredSamples, greaterThan(0));
       expect(uncovered, hasLength(audit.uncoveredSamples));
-      expect(uncovered, contains(<double>[1, 1]));
+      expect(
+        uncovered.any((point) => point[0] == 1.0 && point[1] == 1.0),
+        isTrue,
+      );
     });
 
     test('uses the highest surface when triangles overlap', () {
