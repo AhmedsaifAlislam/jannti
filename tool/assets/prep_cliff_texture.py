@@ -35,12 +35,12 @@ import numpy as np
 from PIL import Image
 
 SIZE = 512
-CELLS_X = 13
-CELLS_Y = 9
-WARP = 0.022  # how far the slab grid wanders, in tile widths
-SLAB_SEAM = 0.05  # fraction of a cell where the dark crack is drawn
-STRATA = 5.0  # horizontal bands across the tile
-GRAIN = 0.10
+CELLS_X = 10
+CELLS_Y = 7
+WARP = 0.034  # broad, broken sediment plates rather than tiny regular scales
+SLAB_SEAM = 0.042  # narrow fractures; keep most of each rock face readable
+STRATA = 6.0  # fine sediment seams across the tile
+GRAIN = 0.13
 
 # Cool grey ramp. The blue channel is the highest on purpose; the noon sun
 # removes half of it and leaves stone instead of sand.
@@ -135,34 +135,57 @@ def build(size: int) -> Image.Image:
     crack = np.clip((d2 - d1) / span, 0.0, 1.0)
     crack = crack * crack * (3 - 2 * crack)  # smoothstep
 
-    # Broad bands: a sum of low integer frequencies, so the profile wraps and
-    # the wall still reads as sediment instead of one tone.
+    # Sedimentary bedding: broad, low-frequency undulation is warped by
+    # tileable noise, then finer seams cut across the rock faces. Integer
+    # frequencies keep both horizontal edges perfectly seamless.
     v = np.arange(size, dtype=np.float32) / size
+    band_warp = (_value_noise(size, 7, rng)[0] - 0.5) * 0.026
+    warped_v = (v + band_warp) % 1.0
     profile = np.zeros(size, dtype=np.float32)
-    for wave, amp in ((2, 0.55), (3, 0.28), (5, 0.14), (8, 0.07)):
-        profile += amp * np.sin(2.0 * np.pi * wave * v + rng.uniform(0, 2 * np.pi))
+    for wave, amp in ((1, 0.42), (2, 0.30), (3, 0.18), (5, 0.10)):
+        profile += amp * np.sin(
+            2.0 * np.pi * wave * warped_v + rng.uniform(0, 2 * np.pi)
+        )
     profile = (profile - profile.min()) / max(1e-6, profile.max() - profile.min())
-    bands = (0.80 + 0.40 * profile)[:, None]
+    bands = (0.76 + 0.48 * profile)[:, None]
 
-    # Thin sediment lines: |sin| raised to a small power turns the band edges
-    # into needles, which is what draws the layered look at a distance.
+    # Broken fine seams: modulate their strength per column so the cliff does
+    # not look like a repeated stack of perfectly parallel stripes.
     phase = rng.uniform(0, 2 * np.pi)
-    lines = np.abs(np.sin(2.0 * np.pi * STRATA * v + phase)) ** 0.18
-    bands = bands * (1.0 - 0.42 * lines[:, None])
+    seam_wave = np.abs(
+        np.sin(2.0 * np.pi * STRATA * warped_v + phase)
+    ) ** 0.24
+    seam_mask = 0.68 + 0.32 * _value_noise(size, 9, rng)[0]
+    seams = seam_wave * seam_mask
+    bands = bands * (1.0 - 0.36 * seams[:, None])
 
-    # Each slab gets its own tone so the wall is not one flat grey.
+    # Each broad slab receives a distinct cool mineral value. Slightly larger
+    # plates and a stronger per-cell range give the face readable structure.
     per_cell = rng.random(CELLS_X * CELLS_Y).astype(np.float32)
-    slab_tone = 0.90 + 0.10 * per_cell[cell]
+    slab_tone = 0.84 + 0.20 * per_cell[cell]
 
-    grain = _value_noise(size, 28, rng) * 0.55 + _value_noise(size, 88, rng) * 0.45
+    # Two noise scales plus a fine grain keep close-up rock from looking airbrushed.
+    grain = (
+        _value_noise(size, 20, rng) * 0.38
+        + _value_noise(size, 52, rng) * 0.37
+        + _value_noise(size, 112, rng) * 0.25
+    )
     grain = 1.0 + (grain - 0.5) * 2.0 * GRAIN
 
-    # Weathering: faint vertical streaks, constant down each column.
-    streak = _value_noise(size, 48, rng)[0][None, :]
-    streak = 1.0 + (streak - 0.5) * 0.14
+    # Vertical runoff stains: low-frequency columns with narrow mineral streaks.
+    runoff = _value_noise(size, 34, rng)[0][None, :]
+    fine_runoff = _value_noise(size, 76, rng)[0][None, :]
+    streak = 1.0 + (runoff - 0.5) * 0.18 + (fine_runoff - 0.5) * 0.07
 
-    shade = bands * slab_tone * grain * streak * (0.32 + 0.68 * crack)
-    t = np.clip((shade - 0.46) / 0.86, 0.0, 1.0)[..., None]
+    # Sparse pale mineral flecks are restrained and tileable, not white noise.
+    flecks = _value_noise(size, 96, rng)
+    mineral = np.clip((flecks - 0.76) * 2.8, 0.0, 0.12)
+
+    # Dark fractures, layered bedding, slab tone and weathering combine into
+    # one cool-grey albedo. Preserve the cool ramp for the warm noon key light.
+    shade = bands * slab_tone * grain * streak * (0.30 + 0.70 * crack)
+    shade += mineral * crack * 0.20
+    t = np.clip((shade - 0.43) / 0.92, 0.0, 1.0)[..., None]
 
     rgb = DARK + (LIGHT - DARK) * t
     return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
