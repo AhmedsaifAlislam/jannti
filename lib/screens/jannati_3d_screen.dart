@@ -674,6 +674,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     }
     if (x < _kPlantMinX || x > _kPlantMaxX) return false;
     if (z < _kPlantMinZ || z > _kPlantMaxZ) return false;
+    final surface = _groundSurface;
+    if (surface != null && surface.heightAt(x, z) == null) return false;
     if (_isInLake(x, z, margin: _kPlantClearance)) return false;
     if (_isOnMountain(x, z, margin: _kPlantClearance)) return false;
     // مجرى النهر السماوي: الماء والجدار يحتاجان ٣٫٤٥ حول خط المنتصف.

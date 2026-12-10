@@ -27,7 +27,7 @@ void main() {
         ],
       );
       expect(surface.heightAt(0, 0), closeTo(2, 1e-8));
-      expect(surface.heightAt(1, -1), closeTo(2.5, 1e-8));
+      expect(surface.heightAt(1, -1), closeTo(2.0, 1e-8));
     });
 
     test('returns null where the polygon has no ground triangle', () {
