@@ -1658,12 +1658,19 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       }
     }
 
-    // قمة مدبّبة أسفل آخر حلقة. حلقة صغيرة + مروحة أفضل من ١٢٨ نقطة متطابقة:
-    // المثلثات المتطابقة مساحتها صفر فلا تُرسم، ونواظمها تصبح (0,0,0).
+    // قاعدة سفلية مفلطحة بدل سنّ مخروطي طويل: الحلقة الأخيرة تحتفظ
+    // بعرضها، والمروحة تهبط ٤٥ سم فقط لإغلاق القشرة دون تحويلها إلى وتد.
     final lastRing = (profile.length - 1) * samples;
     final centerIndex = positions.length ~/ 3;
-    positions.addAll([center[0], profile.last[0] - 1.6, center[1]]);
-    uvs.addAll([0.0, v + 1.6 / tile]);
+    positions.addAll([
+      center[0],
+      profile.last[0] - MainIslandStyle.cliffBottomCapDrop,
+      center[1],
+    ]);
+    uvs.addAll([
+      0.0,
+      v + MainIslandStyle.cliffBottomCapDrop / tile,
+    ]);
     for (var i = 0; i < samples; i++) {
       indices.addAll([centerIndex, lastRing + i, lastRing + (i + 1) % samples]);
     }
