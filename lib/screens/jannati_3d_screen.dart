@@ -207,6 +207,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   int _assetsDone = 0;
   bool _platformInitStarted = false; // guard: prevent double initPlatformState
   String? _prototypeInitError;
+  String? _productionInitError;
+  bool _productionRenderFailed = false;
   bool _prototypeRenderFailed = false;
   bool _prototypeErrorExpanded = false;
   bool _prototypeDiagnosticsExpanded = false;
@@ -963,10 +965,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       if (!mounted || _disposed) return;
       initScene();
     } catch (error, stackTrace) {
-      debugPrint('🔴 prototype initialization failed: $error');
+      debugPrint('🔴 ${widget.prototypeMode ? 'prototype' : 'production'} initialization failed: $error');
       debugPrintStack(stackTrace: stackTrace);
-      if (mounted && widget.prototypeMode) {
-        setState(() => _prototypeInitError = error.toString());
+      if (mounted) {
+        setState(() {
+          if (widget.prototypeMode) {
+            _prototypeInitError = '$error\n$stackTrace';
+          } else {
+            _productionInitError = '$error\n$stackTrace';
+          }
+        });
       }
     }
   }
@@ -4649,6 +4657,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   }
 
   Widget _buildSceneWithOverlay(BuildContext context) {
+    if (_productionInitError != null) {
+      return _buildProductionFailurePanel(_productionInitError!);
+    }
     if (!_three3dRender.isInitialized) {
       return Container(
         color: const Color(0xFF071B12),
@@ -4800,6 +4811,49 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
 
   /// Minimal test HUD for the isolated asset-free environment.
+  Widget _buildProductionFailurePanel(String details) {
+    return ColoredBox(
+      color: const Color(0xFF071B12),
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.warning_amber_rounded, color: Color(0xFFFFD700), size: 42),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'تعذر تشغيل المشهد الإنتاجي',
+                    textAlign: TextAlign.center,
+                    textDirection: TextDirection.rtl,
+                    style: TextStyle(color: Color(0xFFFFD700), fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'تم إيقاف شاشة البياض الصامت. تفاصيل الخطأ التقني:',
+                    textAlign: TextAlign.center,
+                    textDirection: TextDirection.rtl,
+                    style: TextStyle(color: Colors.white70, fontSize: 14),
+                  ),
+                  const SizedBox(height: 12),
+                  SelectableText(
+                    details,
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(color: Colors.white, fontSize: 11, height: 1.35),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildPrototypeSceneLayout(double width, double height) {
     return Stack(
       children: [
@@ -6323,7 +6377,18 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       // OrbitControls.update() مطلوب دائمًا حتى أثناء الجولة السينمائية:
       // بدونه يتراكم الـstate الداخلي للتحكم ويسبب ارتجاجًا عند العودة.
       _controls.update();
-      render();
+      if (!_productionRenderFailed) {
+        try {
+          render();
+        } catch (error, stackTrace) {
+          _productionRenderFailed = true;
+          final details = '$error\\n$stackTrace';
+          debugPrint('🔴 production render failed: $details');
+          if (mounted && !_disposed) {
+            setState(() => _productionInitError = details);
+          }
+        }
+      }
     }
 
     Future.delayed(const Duration(milliseconds: 16), animate);
