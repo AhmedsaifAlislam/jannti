@@ -28,7 +28,7 @@ class MainIslandGroundTriangle {
       normalX * normalX + normalY * normalY + normalZ * normalZ,
     );
     if (!length.isFinite || length <= 1e-12) return 0;
-    return (normalY.abs() / length).clamp(0.0, 1.0);
+    return (normalY.abs() / length).clamp(0.0, 1.0).toDouble();
   }
 }
 
