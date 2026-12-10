@@ -1,4 +1,4 @@
-name: Procedural Paradise Web Preview
+name: Jannati Production Scene Preview
 
 on:
   push:
@@ -19,7 +19,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout prototype branch
+      - name: Checkout production development branch
         uses: actions/checkout@v5
 
       - name: Set up Flutter
@@ -34,7 +34,7 @@ jobs:
       - name: Patch nullable WebGL uniform locations in the pinned renderer
         run: python3 tool/patch_three_dart_webgl.py
 
-      - name: Verify bundled GLB integrity and manifest entries
+      - name: Verify bundled 3D asset integrity and manifest entries
         run: python3 tool/verify_prototype_assets.py
 
       - name: Analyze Dart and Flutter sources
@@ -46,8 +46,8 @@ jobs:
       - name: Build Flutter web preview with source maps
         run: >-
           flutter build web --release --source-maps
-          --dart-define=PROTOTYPE_BUILD_NUMBER=${{ github.run_number }}
-          --target lib/procedural_paradise_preview.dart
+          --dart-define=PRODUCTION_BUILD_NUMBER=${{ github.run_number }}
+          --target lib/jannati_production_preview.dart
           --base-href /jannti/
 
       # Keep symbol maps as an Actions artifact; never include them in the Pages deployment.
