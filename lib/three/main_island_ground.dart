@@ -11,6 +11,25 @@ class MainIslandGroundTriangle {
     this.bx, this.by, this.bz,
     this.cx, this.cy, this.cz,
   );
+
+  /// Absolute cosine between the triangle normal and the world-up axis.
+  /// A value near zero describes a wall/edge, not a walkable ground face.
+  double get upDot {
+    final abX = bx - ax;
+    final abY = by - ay;
+    final abZ = bz - az;
+    final acX = cx - ax;
+    final acY = cy - ay;
+    final acZ = cz - az;
+    final normalX = abY * acZ - abZ * acY;
+    final normalY = abZ * acX - abX * acZ;
+    final normalZ = abX * acY - abY * acX;
+    final length = math.sqrt(
+      normalX * normalX + normalY * normalY + normalZ * normalZ,
+    );
+    if (!length.isFinite || length <= 1e-12) return 0;
+    return (normalY.abs() / length).clamp(0.0, 1.0);
+  }
 }
 
 /// Polygon containment plus exact piecewise-planar sampling of the imported
@@ -38,6 +57,7 @@ class MainIslandGroundCoverage {
 class MainIslandGroundSurface {
   final List<List<double>> outline;
   final double cellSize;
+  final double minimumUpDot;
   final Map<String, List<MainIslandGroundTriangle>> _cells =
       <String, List<MainIslandGroundTriangle>>{};
 
@@ -45,10 +65,21 @@ class MainIslandGroundSurface {
     required List<List<double>> outline,
     required Iterable<MainIslandGroundTriangle> triangles,
     this.cellSize = 4.0,
+    this.minimumUpDot = 0.12,
   }) : outline = List<List<double>>.unmodifiable(
          outline.map((point) => List<double>.unmodifiable(point)),
        ) {
+    if (!minimumUpDot.isFinite || minimumUpDot < 0 || minimumUpDot > 1) {
+      throw ArgumentError.value(
+        minimumUpDot,
+        'minimumUpDot',
+        'must be finite and between 0 and 1',
+      );
+    }
     for (final triangle in triangles) {
+      // Keep gently sloped terrain; reject vertical cliff/side faces that
+      // happen to project onto the XZ plane and could win the max-height test.
+      if (triangle.upDot < minimumUpDot) continue;
       final minX = math.min(triangle.ax, math.min(triangle.bx, triangle.cx));
       final maxX = math.max(triangle.ax, math.max(triangle.bx, triangle.cx));
       final minZ = math.min(triangle.az, math.min(triangle.bz, triangle.cz));

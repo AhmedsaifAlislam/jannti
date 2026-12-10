@@ -70,5 +70,16 @@ void main() {
       );
       expect(surface.heightAt(0, 0), closeTo(0.2, 1e-8));
     });
+
+    test('ignores steep side faces when selecting walkable ground', () {
+      final surface = MainIslandGroundSurface(
+        outline: square,
+        triangles: const [
+          MainIslandGroundTriangle(-2, 0, -2, 2, 0, -2, 0, 0, 2),
+          MainIslandGroundTriangle(-2, 5, -2, 2, 5, -2, 0, 105, 2),
+        ],
+      );
+      expect(surface.heightAt(0, 0), closeTo(0, 1e-8));
+    });
   });
 }
