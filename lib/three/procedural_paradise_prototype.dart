@@ -5,9 +5,9 @@ import 'package:three_dart_flutterflow/three_dart.dart' as three;
 
 /// Self-contained, asset-free terrain prototype for the next Jannati island.
 ///
-/// This module is deliberately not wired into Jannati3DScreen yet. It lets us
-/// validate geometry, materials and mobile rendering in isolation before
-/// replacing the production scene. All surfaces are generated from vertices.
+/// The preview screen invokes this module only in prototype mode. Keep it
+/// isolated from production planting, persistence and HUD until its silhouette
+/// and materials pass visual acceptance. All surfaces are generated locally.
 class ProceduralParadisePrototype {
   ProceduralParadisePrototype._();
 
@@ -619,8 +619,9 @@ class ProceduralParadisePrototype {
   }
 
   static double _height(double nx, double nz, double radial) {
-    // Broad, overlapping Gaussian hills create continuous terrain rather than
-    // separate rocks placed on top of a flat disc.
+    // Overlapping landforms create an asymmetric highland/meadow composition.
+    // The shoreline deliberately has no continuous raised ridge: its height
+    // eases down toward the edge so the island reads as one sculpted landmass.
     double hill(double x, double z, double cx, double cz, double spread,
         double amplitude) {
       final dx = x - cx;
@@ -628,18 +629,34 @@ class ProceduralParadisePrototype {
       return amplitude * math.exp(-(dx * dx + dz * dz) / spread);
     }
 
-    final central =
-        hill(nx, nz, -0.24, -0.10, 0.12, 5.2) +
-        hill(nx, nz, 0.28, -0.22, 0.16, 4.2) +
-        hill(nx, nz, 0.12, 0.38, 0.18, 3.3) +
-        hill(nx, nz, -0.48, 0.34, 0.13, 3.7);
-    final ridge = 5.8 * math.exp(-math.pow((radial - 0.88) / 0.10, 2));
-    final rolling = 0.55 * math.sin(nx * 13) * math.cos(nz * 11);
-    final shorelineBlend = math.pow(radial, 5).toDouble();
-    return central * (1 - shorelineBlend * 0.55) +
-        ridge +
-        rolling * (1 - shorelineBlend) -
-        0.25;
+    final highlands =
+        hill(nx, nz, -0.25, -0.12, 0.105, 5.4) +
+        hill(nx, nz, 0.27, -0.24, 0.145, 4.4) +
+        hill(nx, nz, 0.10, 0.39, 0.17, 3.5) +
+        hill(nx, nz, -0.49, 0.32, 0.12, 3.8);
+
+    // Three offset shoulders replace the old uniform mountain ring. Their
+    // lower amplitudes keep the perimeter varied without forming a wall.
+    final shoulders =
+        hill(nx, nz, -0.68, -0.18, 0.045, 1.55) +
+        hill(nx, nz, 0.62, -0.48, 0.052, 1.85) +
+        hill(nx, nz, 0.30, 0.69, 0.040, 1.35) +
+        hill(nx, nz, -0.18, 0.72, 0.050, 1.10);
+
+    final basins =
+        hill(nx, nz, -0.03, -0.42, 0.055, -0.72) +
+        hill(nx, nz, 0.48, 0.20, 0.060, -0.55) +
+        hill(nx, nz, -0.55, 0.02, 0.045, -0.38);
+
+    final edgeT = ((radial - 0.66) / 0.34).clamp(0.0, 1.0).toDouble();
+    final edgeFade = 1 - edgeT * edgeT * (3 - 2 * edgeT);
+    final gentleUndulation =
+        0.22 * math.sin(nx * 9.0 + nz * 3.0) *
+        math.cos(nz * 8.0 - nx * 2.0) * edgeFade;
+
+    return (highlands + shoulders + basins) * edgeFade +
+        gentleUndulation -
+        0.30;
   }
 
   static three.Mesh _buildCliff({
@@ -648,27 +665,68 @@ class ProceduralParadisePrototype {
     required double radiusZ,
     required double depth,
   }) {
+    // Depth fraction -> radial profile. Uneven shelves are deliberately
+    // separated by shallow recesses; the base remains broad instead of
+    // collapsing into the old tapered cone.
+    const profile = <(double, double)>[
+      (0.00, 1.000),
+      (0.035, 1.016),
+      (0.085, 1.030),
+      (0.145, 1.008),
+      (0.225, 1.024),
+      (0.305, 1.002),
+      (0.405, 0.986),
+      (0.535, 0.948),
+      (0.665, 0.884),
+      (0.785, 0.790),
+      (0.890, 0.650),
+      (0.965, 0.455),
+      (1.000, 0.245),
+    ];
     final positions = <double>[];
+    final colors = <double>[];
     final indices = <int>[];
 
-    for (var segment = 0; segment < radialSegments; segment++) {
-      final angle = segment * math.pi * 2 / radialSegments;
-      final wobble = _shorelineWobble(angle);
-      final x = math.cos(angle) * radiusX * wobble;
-      final z = math.sin(angle) * radiusZ * wobble;
-      final top = _height(x / radiusX, z / radiusZ, 1);
-      positions
-        ..addAll(<double>[x, top, z])
-        ..addAll(<double>[x * 1.025, top - depth, z * 1.025]);
+    for (var ring = 0; ring < profile.length; ring++) {
+      final depthT = profile[ring].$1;
+      final radialScale = profile[ring].$2;
+      for (var segment = 0; segment < radialSegments; segment++) {
+        final angle = segment * math.pi * 2 / radialSegments;
+        final shoreline = _shorelineWobble(angle);
+        final topX = math.cos(angle) * radiusX * shoreline;
+        final topZ = math.sin(angle) * radiusZ * shoreline;
+        final topY = _height(topX / radiusX, topZ / radiusZ, 1);
+
+        // The first ring exactly matches the terrain boundary. Below it,
+        // erosion varies by angle and depth so shelves do not form perfect
+        // horizontal hoops around the island.
+        final erosion =
+            0.010 * math.sin(angle * 5.0 + depthT * 4.2) +
+            0.006 * math.cos(angle * 9.0 - depthT * 3.1);
+        final scale = radialScale * (1 + erosion * depthT * 2.0);
+        final shelfLift = depthT == 0
+            ? 0.0
+            : 0.16 * math.sin(angle * 3.0 + depthT * 7.0) *
+                math.sin(depthT * math.pi);
+        positions.addAll(<double>[
+          topX * scale,
+          topY - depth * depthT + shelfLift,
+          topZ * scale,
+        ]);
+        final color = _cliffColor(depthT);
+        colors.addAll(<double>[color.$1, color.$2, color.$3]);
+      }
     }
 
-    for (var segment = 0; segment < radialSegments; segment++) {
-      final next = (segment + 1) % radialSegments;
-      final a = segment * 2;
-      final b = a + 1;
-      final c = next * 2;
-      final d = c + 1;
-      indices.addAll(<int>[a, b, c, b, d, c]);
+    for (var ring = 0; ring < profile.length - 1; ring++) {
+      for (var segment = 0; segment < radialSegments; segment++) {
+        final next = (segment + 1) % radialSegments;
+        final a = ring * radialSegments + segment;
+        final b = (ring + 1) * radialSegments + segment;
+        final c = ring * radialSegments + next;
+        final d = (ring + 1) * radialSegments + next;
+        indices.addAll(<int>[a, b, c, b, d, c]);
+      }
     }
 
     final geometry = three.BufferGeometry()
@@ -676,19 +734,55 @@ class ProceduralParadisePrototype {
         'position',
         three.Float32BufferAttribute(Float32Array.from(positions), 3),
       )
+      ..setAttribute(
+        'color',
+        three.Float32BufferAttribute(Float32Array.from(colors), 3),
+      )
       ..setIndex(indices)
       ..computeVertexNormals()
       ..computeBoundingBox()
       ..computeBoundingSphere();
 
     final material = three.MeshPhongMaterial({
-      'color': 0x98734F,
-      'emissive': 0x1D120A,
-      'specular': 0x57402B,
-      'shininess': 6,
-      'flatShading': true,
+      'color': 0xFFFFFF,
+      'vertexColors': true,
+      'emissive': 0x17130F,
+      'specular': 0x51483C,
+      'shininess': 5,
+      'flatShading': false,
       'side': three.DoubleSide,
     });
-    return three.Mesh(geometry, material)..name = 'prototype_continuous_cliff';
+    return three.Mesh(geometry, material)..name = 'prototype_layered_cliff';
+  }
+
+  static (double, double, double) _cliffColor(double depth) {
+    const stops = <(double, int)>[
+      (0.00, 0xA68A68),
+      (0.16, 0x8D795F),
+      (0.42, 0x817565),
+      (0.72, 0x706A60),
+      (1.00, 0x4F514B),
+    ];
+    for (var i = 0; i < stops.length - 1; i++) {
+      final from = stops[i];
+      final to = stops[i + 1];
+      if (depth <= to.$1) {
+        final t = ((depth - from.$1) / (to.$1 - from.$1))
+            .clamp(0.0, 1.0)
+            .toDouble();
+        final r0 = (from.$2 >> 16) & 0xFF;
+        final g0 = (from.$2 >> 8) & 0xFF;
+        final b0 = from.$2 & 0xFF;
+        final r1 = (to.$2 >> 16) & 0xFF;
+        final g1 = (to.$2 >> 8) & 0xFF;
+        final b1 = to.$2 & 0xFF;
+        return (
+          (r0 + (r1 - r0) * t) / 255,
+          (g0 + (g1 - g0) * t) / 255,
+          (b0 + (b1 - b0) * t) / 255,
+        );
+      }
+    }
+    return (0.31, 0.32, 0.29);
   }
 }
