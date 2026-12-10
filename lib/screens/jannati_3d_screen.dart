@@ -1878,7 +1878,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _recordPrototypeDiagnostic(
       'ARCHIPELAGO layout | aspect=${aspect.toStringAsFixed(3)} '
       'cameraDistance=${_prototypeHomeDistance.toStringAsFixed(1)} '
-      'depth=${depth.toStringAsFixed(1)} fov=$verticalFov',
+      'depthBands=0.66..0.86 fov=$verticalFov',
     );
 
     for (final spot in islets) {
