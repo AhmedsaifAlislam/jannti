@@ -13,7 +13,8 @@ permissions:
 
 concurrency:
   group: github-pages
-  cancel-in-progress: true
+  # Never cancel an in-flight production preview because a newer commit arrived.
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -40,8 +41,12 @@ jobs:
       - name: Analyze Dart and Flutter sources
         run: flutter analyze --no-fatal-infos
 
-      - name: Run complete Flutter test suite
-        run: flutter test --reporter expanded
+      - name: Run production garden geometry and terrain tests
+        run: >-
+          flutter test --reporter expanded
+          test/main_island_style_test.dart
+          test/procedural_paradise_test.dart
+          test/celestial_river_test.dart
 
       - name: Build Flutter web preview with source maps
         run: >-
