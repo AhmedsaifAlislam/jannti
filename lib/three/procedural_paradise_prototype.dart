@@ -37,7 +37,9 @@ class ProceduralParadisePrototype {
       depth: cliffDepth,
     ));
     root.add(_buildRiver(radiusX: radiusX, radiusZ: radiusZ));
+    root.add(_buildRiverbankAccents(radiusX: radiusX, radiusZ: radiusZ));
     root.add(_buildDetails(radiusX: radiusX, radiusZ: radiusZ));
+    root.add(_buildMeadowUnderstory(radiusX: radiusX, radiusZ: radiusZ));
     root.add(_buildBridge(radiusX: radiusX, radiusZ: radiusZ));
     return root;
   }
@@ -371,6 +373,143 @@ class ProceduralParadisePrototype {
         ..scale.set(site.$3, site.$3 * 0.68, site.$3 * 0.82)
         ..rotation.set(i * 0.13, i * 0.71, i * 0.09);
       group.add(rock);
+    }
+    return group;
+  }
+
+  /// Low-profile stones sit just outside both river banks. Their positions
+  /// are sampled from the same cubic centreline as the water and conformed to
+  /// the terrain height field, so they never float above or cut through it.
+  static three.Group _buildRiverbankAccents({
+    required double radiusX,
+    required double radiusZ,
+  }) {
+    const halfWidth = 2.15;
+    const p0 = (-0.34, -0.72);
+    const p1 = (-0.18, -0.30);
+    const p2 = (0.22, 0.12);
+    final outletAngle = math.atan2(0.94, 0.08);
+    final outletLength = math.sqrt(0.08 * 0.08 + 0.94 * 0.94);
+    final p3 = (
+      0.08 / outletLength * _shorelineWobble(outletAngle),
+      0.94 / outletLength * _shorelineWobble(outletAngle),
+    );
+    final geometry = three.DodecahedronGeometry(1.0, 0);
+    final materials = <three.MeshPhongMaterial>[
+      three.MeshPhongMaterial({'color': 0x817B68, 'flatShading': true}),
+      three.MeshPhongMaterial({'color': 0xA19378, 'flatShading': true}),
+      three.MeshPhongMaterial({'color': 0x6F8068, 'flatShading': true}),
+    ];
+    final group = three.Group()..name = 'prototype_riverbank_accents';
+
+    for (var i = 1; i <= 9; i++) {
+      final t = i / 10;
+      final u = 1 - t;
+      final nx = u * u * u * p0.$1 +
+          3 * u * u * t * p1.$1 +
+          3 * u * t * t * p2.$1 +
+          t * t * t * p3.$1;
+      final nz = u * u * u * p0.$2 +
+          3 * u * u * t * p1.$2 +
+          3 * u * t * t * p2.$2 +
+          t * t * t * p3.$2;
+      final beforeT = (t - 0.01).clamp(0.0, 1.0).toDouble();
+      final afterT = (t + 0.01).clamp(0.0, 1.0).toDouble();
+      (double, double) pointAt(double value) {
+        final v = 1 - value;
+        return (
+          (v * v * v * p0.$1 + 3 * v * v * value * p1.$1 +
+              3 * v * value * value * p2.$1 +
+              value * value * value * p3.$1) * radiusX,
+          (v * v * v * p0.$2 + 3 * v * v * value * p1.$2 +
+              3 * v * value * value * p2.$2 +
+              value * value * value * p3.$2) * radiusZ,
+        );
+      }
+      final before = pointAt(beforeT);
+      final after = pointAt(afterT);
+      final dx = after.$1 - before.$1;
+      final dz = after.$2 - before.$2;
+      final length = math.sqrt(dx * dx + dz * dz);
+      final normalX = -dz / length;
+      final normalZ = dx / length;
+      for (var side = -1; side <= 1; side += 2) {
+        final x = nx * radiusX + normalX * (halfWidth + 1.0) * side;
+        final z = nz * radiusZ + normalZ * (halfWidth + 1.0) * side;
+        final groundY = terrainHeightAt(
+          x, z, radiusX: radiusX, radiusZ: radiusZ,
+        );
+        final size = 0.48 + ((i * 7 + side * 3).abs() % 5) * 0.09;
+        group.add(three.Mesh(geometry, materials[(i + side.abs()) % 3])
+          ..name = 'prototype_riverbank_stone_${i}_${side}'
+          ..position.set(x, groundY + size * 0.28, z)
+          ..scale.set(size * 1.25, size * 0.55, size * 0.82)
+          ..rotation.set(i * 0.07, i * 0.41, side * 0.08));
+      }
+    }
+    return group;
+  }
+
+  /// Ten compact understory pockets break up the broad green surface without
+  /// changing the island silhouette, river route, bridge, or tree placements.
+  /// Every cluster shares geometry/materials to keep the added draw cost low.
+  static three.Group _buildMeadowUnderstory({
+    required double radiusX,
+    required double radiusZ,
+  }) {
+    const sites = <(double, double, double)>[
+      (-0.86, 0.28, 0.82),
+      (-0.82, -0.42, 0.72),
+      (-0.58, -0.82, 0.78),
+      (-0.20, 0.88, 0.76),
+      (0.26, 0.88, 0.84),
+      (0.84, 0.50, 0.78),
+      (0.88, -0.32, 0.82),
+      (0.58, -0.82, 0.74),
+      (0.02, -0.90, 0.80),
+      (-0.92, -0.02, 0.70),
+    ];
+    final group = three.Group()..name = 'prototype_meadow_understory';
+    final leafGeometry = three.SphereGeometry(1.0, 7, 5);
+    final flowerGeometry = three.SphereGeometry(0.28, 6, 4);
+    final leafMaterials = <three.MeshPhongMaterial>[
+      three.MeshPhongMaterial({'color': 0x477F3D, 'flatShading': true}),
+      three.MeshPhongMaterial({'color': 0x5C9347, 'flatShading': true}),
+      three.MeshPhongMaterial({'color': 0x78A64E, 'flatShading': true}),
+    ];
+    final flowerMaterial = three.MeshPhongMaterial({
+      'color': 0xE8C875,
+      'emissive': 0x241605,
+      'flatShading': true,
+    });
+
+    for (var i = 0; i < sites.length; i++) {
+      final site = sites[i];
+      final x = site.$1 * radiusX;
+      final z = site.$2 * radiusZ;
+      final y = terrainHeightAt(
+        x, z, radiusX: radiusX, radiusZ: radiusZ,
+      );
+      final pocket = three.Group()
+        ..name = 'prototype_understory_cluster_$i'
+        ..position.set(x, y, z)
+        ..scale.setScalar(site.$3);
+      const offsets = <(double, double, double)>[
+        (-0.85, 0.52, 0.12),
+        (0.72, 0.62, -0.18),
+        (0.02, 0.74, 0.78),
+      ];
+      for (var leaf = 0; leaf < offsets.length; leaf++) {
+        final offset = offsets[leaf];
+        pocket.add(three.Mesh(leafGeometry, leafMaterials[(i + leaf) % 3])
+          ..name = 'prototype_understory_leaf_${i}_$leaf'
+          ..position.set(offset.$1, offset.$2, offset.$3)
+          ..scale.set(0.92, 0.66, 0.84));
+      }
+      pocket.add(three.Mesh(flowerGeometry, flowerMaterial)
+        ..name = 'prototype_understory_bloom_$i'
+        ..position.set(0.08, 1.12, 0.02));
+      group.add(pocket);
     }
     return group;
   }

@@ -50,6 +50,31 @@ void main() {
       expect(treeCount, 11);
     });
 
+    test('الضفاف النباتية والحجرية تُبنى بأعداد ثابتة', () {
+      var bankStones = 0;
+      var understoryClusters = 0;
+      var understoryLeaves = 0;
+      var understoryBlooms = 0;
+      island.traverse((object) {
+        if (object is three.Mesh && object.name.startsWith('prototype_riverbank_stone_')) {
+          bankStones++;
+        }
+        if (object is three.Group && object.name.startsWith('prototype_understory_cluster_')) {
+          understoryClusters++;
+        }
+        if (object is three.Mesh && object.name.startsWith('prototype_understory_leaf_')) {
+          understoryLeaves++;
+        }
+        if (object is three.Mesh && object.name.startsWith('prototype_understory_bloom_')) {
+          understoryBlooms++;
+        }
+      });
+      expect(bankStones, 18);
+      expect(understoryClusters, 10);
+      expect(understoryLeaves, 30);
+      expect(understoryBlooms, 10);
+    });
+
     test('كل رؤوس الأسطح المولدة أعداد منتهية', () {
       for (final mesh in [terrain, cliff, water, waterfall]) {
         final geometry = mesh.geometry!;
