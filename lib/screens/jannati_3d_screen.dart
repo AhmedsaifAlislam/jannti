@@ -31,6 +31,15 @@ import '../utils/garden_assets.dart';
 import '../utils/number_formatter.dart';
 import '../widgets/paradise_loader.dart';
 
+const String _productionBuildNumber = String.fromEnvironment(
+  'PRODUCTION_BUILD_NUMBER',
+  defaultValue: 'LOCAL',
+);
+const String _productionCommit = String.fromEnvironment(
+  'PRODUCTION_COMMIT',
+  defaultValue: 'LOCAL',
+);
+
 const String _prototypeBuildNumber = String.fromEnvironment(
   'PROTOTYPE_BUILD_NUMBER',
   defaultValue: 'LOCAL',
@@ -4719,6 +4728,38 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               ),
             ),
 
+            // Temporary deployment fingerprint: visible only on the production preview.
+            Positioned(
+              top: 8,
+              left: 8,
+              child: SafeArea(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xE6082118),
+                      borderRadius: BorderRadius.circular(7),
+                      border: Border.all(
+                        color: const Color(0xFFB7D66B).withValues(alpha: 0.72),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                      child: Text(
+                        'PROD #$_productionBuildNumber · ${_productionCommit.length > 7 ? _productionCommit.substring(0, 7) : _productionCommit}',
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(
+                          color: Color(0xFFE5F2C6),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.45,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
             // Top Glassmorphic HUD
             SafeArea(
               child: Align(
@@ -4825,6 +4866,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Text(
+                    'PROD #$_productionBuildNumber · ${_productionCommit.length > 7 ? _productionCommit.substring(0, 7) : _productionCommit}',
+                    textAlign: TextAlign.center,
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(color: Color(0xFFB7D66B), fontSize: 11, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 10),
                   const Icon(Icons.warning_amber_rounded, color: Color(0xFFFFD700), size: 42),
                   const SizedBox(height: 12),
                   const Text(

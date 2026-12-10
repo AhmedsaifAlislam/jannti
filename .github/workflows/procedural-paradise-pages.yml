@@ -52,6 +52,7 @@ jobs:
         run: >-
           flutter build web --release --source-maps
           --dart-define=PRODUCTION_BUILD_NUMBER=${{ github.run_number }}
+          --dart-define=PRODUCTION_COMMIT=${{ github.sha }}
           --target lib/jannati_production_preview.dart
           --base-href /jannti/
 
