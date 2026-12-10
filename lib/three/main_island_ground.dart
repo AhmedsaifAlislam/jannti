@@ -170,6 +170,7 @@ class MainIslandGroundSurface {
   MainIslandGroundCoverage auditCoverage({
     required bool Function(double x, double z) include,
     double step = 2.5,
+    void Function(double x, double z)? onUncovered,
   }) {
     if (step <= 0 || !step.isFinite) {
       throw ArgumentError.value(step, "step", "must be finite and positive");
@@ -195,7 +196,10 @@ class MainIslandGroundSurface {
         if (!contains(x, z) || !include(x, z)) continue;
         expected++;
         final y = heightAt(x, z);
-        if (y == null) continue;
+        if (y == null) {
+          onUncovered?.call(x, z);
+          continue;
+        }
         covered++;
         if (minY == null || y < minY) minY = y;
         if (maxY == null || y > maxY) maxY = y;

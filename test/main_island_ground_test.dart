@@ -60,6 +60,24 @@ void main() {
       expect(audit.maximumHeight, 1);
     });
 
+    test('reports coordinates for uncovered expected-ground samples', () {
+      final surface = MainIslandGroundSurface(
+        outline: square,
+        triangles: const [
+          MainIslandGroundTriangle(-2, 0, -2, 0, 0, -2, -2, 0, 0),
+        ],
+      );
+      final uncovered = <List<double>>[];
+      final audit = surface.auditCoverage(
+        step: 1,
+        include: (x, z) => true,
+        onUncovered: (x, z) => uncovered.add(<double>[x, z]),
+      );
+      expect(audit.uncoveredSamples, greaterThan(0));
+      expect(uncovered, hasLength(audit.uncoveredSamples));
+      expect(uncovered, contains(<double>[1, 1]));
+    });
+
     test('uses the highest surface when triangles overlap', () {
       final surface = MainIslandGroundSurface(
         outline: square,

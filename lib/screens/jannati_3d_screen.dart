@@ -1493,6 +1493,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       outline: kNatureOutline,
       triangles: triangles,
     );
+    final uncoveredLocations = <List<double>>[];
     final coverage = _groundSurface!.auditCoverage(
       step: 2.5,
       include: (x, z) =>
@@ -1500,6 +1501,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           !_isOnMountain(x, z, margin: _kPlantClearance) &&
           kCelestialRiverRoute.distanceTo(x, z) >=
               kCelestialRiverPlantClearance,
+      onUncovered: (x, z) {
+        if (uncoveredLocations.length < 12) {
+          uncoveredLocations.add(<double>[x, z]);
+        }
+      },
     );
     _reconcileObjectsWithMainIslandGround();
     debugPrint(
@@ -1513,7 +1519,14 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       '${coverage.maximumHeight?.toStringAsFixed(3) ?? "n/a"}',
     );
     if (coverage.coverageRatio < 0.985) {
-      debugPrint('⚠️ main-island ground has measurable uncovered samples');
+      final locations = uncoveredLocations
+          .map((point) =>
+              '(${point[0].toStringAsFixed(1)}, ${point[1].toStringAsFixed(1)})')
+          .join(' ');
+      debugPrint(
+        '⚠️ main-island ground has measurable uncovered samples | '
+        'first=${locations.isEmpty ? "n/a" : locations}',
+      );
     }
   }
 
