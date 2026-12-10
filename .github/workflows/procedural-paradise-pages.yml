@@ -50,6 +50,7 @@ jobs:
         run: >-
           flutter test --reporter expanded
           test/main_island_style_test.dart
+          test/main_island_ground_test.dart
           test/procedural_paradise_test.dart
           test/celestial_river_test.dart
 

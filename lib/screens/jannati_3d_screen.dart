@@ -25,6 +25,7 @@ import '../three/model_fit.dart';
 import '../three/model_sway.dart';
 import '../three/model_texture.dart';
 import '../three/main_island_style.dart';
+import '../three/main_island_ground.dart';
 import '../three/nature_layout.dart';
 import '../three/procedural_paradise_prototype.dart';
 import '../utils/garden_assets.dart';
@@ -532,6 +533,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   // جرف الجزيرة الطافية: تُحمَّل خامته مع خامات الأرض في نفس الدفعة.
   three.MeshPhongMaterial? _cliffMat;
   bool _groundTexturesRequested = false;
+  final List<three.Mesh> _groundSurfaceMeshes = <three.Mesh>[];
+  MainIslandGroundSurface? _groundSurface;
+  final List<({three.Object3D object, double offset})> _groundCoverObjects =
+      <({three.Object3D object, double offset})>[];
 
   /// النهر السماوي: شبكات الماء والجدار والشلالين. يُبنى مرة عند الإقلاع،
   /// ويُحرَّك في كل إطار بـ[render].
@@ -664,6 +669,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// هل تصلح ([x]، [z]) ليقف عليها موديل؟ داخل مستطيل الزرع، على المرج لا
   /// في بحيرة ولا على سفح جبل.
   bool _isPlantable(double x, double z) {
+    if (!MainIslandGroundSurface.containsPoint(kNatureOutline, x, z)) {
+      return false;
+    }
     if (x < _kPlantMinX || x > _kPlantMaxX) return false;
     if (z < _kPlantMinZ || z > _kPlantMaxZ) return false;
     if (_isInLake(x, z, margin: _kPlantClearance)) return false;
@@ -684,7 +692,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     if (dx * dx + dz * dz < 1.0) {
       return _kPlateauHeight;
     }
-    return 0.0;
+    return _groundSurface?.heightAt(x, z) ?? 0.0;
   }
 
   /// أقرب بقعة صالحة للزرع من ([x]، [z]) — تُستخدم عند تحميل مواضع قديمة
@@ -1337,6 +1345,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   static const Set<int> _kNatureSwayMeshes = {0, 1, 15, 16};
 
   Future<void> _buildNatureIsland(three.Group parent) async {
+    _groundSurfaceMeshes.clear();
     final rowsByMesh = <int, List<List<double>>>{};
     for (final row in kNatureInstances) {
       rowsByMesh.putIfAbsent(row[0].toInt(), () => <List<double>>[]).add(row);
@@ -1409,6 +1418,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           }
           final copy = scene.clone(true);
           copy.applyMatrix4(matrix);
+          copy.updateMatrixWorld(true);
+          if (i == 8 || i == 9 || i == 10) {
+            copy.traverse((child) {
+              if (child is three.Mesh) _groundSurfaceMeshes.add(child);
+            });
+          }
           parent.add(copy);
         }
         debugPrint('🏝 nature ${rows.length}× $path');
@@ -1418,7 +1433,117 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         debugPrint('⚠️ nature island failed: $path $e');
       }
     }
+    _captureMainIslandGroundSurface();
     debugPrint('🏝 nature island ready (${kNatureInstances.length} copies)');
+  }
+
+  /// Builds a lightweight spatial index from the actual transformed meadow
+  /// and path triangles. This is the runtime source of truth for ground Y.
+  void _captureMainIslandGroundSurface() {
+    final triangles = <MainIslandGroundTriangle>[];
+    for (final mesh in _groundSurfaceMeshes) {
+      final geometry = mesh.geometry;
+      if (geometry == null) continue;
+      final position = geometry.getAttribute('position');
+      if (position == null || position.count < 3) continue;
+      mesh.updateMatrixWorld(true);
+      final e = mesh.matrixWorld.elements;
+      three.Vector3 worldVertex(int index) {
+        final x = position.getX(index);
+        final y = position.getY(index);
+        final z = position.getZ(index);
+        return three.Vector3(
+          e[0] * x + e[4] * y + e[8] * z + e[12],
+          e[1] * x + e[5] * y + e[9] * z + e[13],
+          e[2] * x + e[6] * y + e[10] * z + e[14],
+        );
+      }
+
+      final index = geometry.index;
+      final count = index == null ? position.count : index.count;
+      for (var offset = 0; offset + 2 < count; offset += 3) {
+        final ia = index == null ? offset : index.getX(offset)!.toInt();
+        final ib = index == null ? offset + 1 : index.getX(offset + 1)!.toInt();
+        final ic = index == null ? offset + 2 : index.getX(offset + 2)!.toInt();
+        final a = worldVertex(ia);
+        final b = worldVertex(ib);
+        final c = worldVertex(ic);
+        final abX = b.x - a.x;
+        final abZ = b.z - a.z;
+        final acX = c.x - a.x;
+        final acZ = c.z - a.z;
+        final normalY = abZ * acX - abX * acZ;
+        if (normalY.abs() < 1e-6) continue;
+        triangles.add(MainIslandGroundTriangle(
+          a.x, a.y, a.z,
+          b.x, b.y, b.z,
+          c.x, c.y, c.z,
+        ));
+      }
+    }
+
+    if (triangles.isEmpty) {
+      debugPrint('⚠️ main-island ground sampler unavailable: no meadow triangles');
+      return;
+    }
+    _groundSurface = MainIslandGroundSurface(
+      outline: kNatureOutline,
+      triangles: triangles,
+    );
+    _reconcileObjectsWithMainIslandGround();
+    debugPrint(
+      '🗺 main-island ground sampler ready | '
+      'meshes=${_groundSurfaceMeshes.length} triangles=${triangles.length}',
+    );
+  }
+
+  /// Re-seat foliage and already-restored rewards after the real GLB surface
+  /// has loaded. No persisted position is changed until a triangle is found.
+  void _reconcileObjectsWithMainIslandGround() {
+    final surface = _groundSurface;
+    if (surface == null) return;
+
+    final keptCover = <({three.Object3D object, double offset})>[];
+    for (final cover in _groundCoverObjects) {
+      final x = cover.object.position.x;
+      final z = cover.object.position.z;
+      final y = surface.heightAt(x, z);
+      if (y == null || !surface.contains(x, z)) {
+        _scene.remove(cover.object);
+        continue;
+      }
+      cover.object.position.y = y + cover.offset;
+      keptCover.add(cover);
+    }
+    _groundCoverObjects
+      ..clear()
+      ..addAll(keptCover);
+
+    var savedChanged = false;
+    for (final model in _animatedModels) {
+      final x = model.mesh.position.x;
+      final z = model.mesh.position.z;
+      final plateauDx = (x - _kPlateauX) / _kPlateauRadiusX;
+      final plateauDz = (z - _kPlateauZ) / _kPlateauRadiusZ;
+      final onPlateau = plateauDx * plateauDx + plateauDz * plateauDz < 1.0;
+      final y = onPlateau ? _kPlateauHeight : surface.heightAt(x, z);
+      if (y == null) continue;
+      model.mesh.position.y = y;
+      final old = model.entry;
+      if (old == null || (old.y - y).abs() < 0.001) continue;
+      final updated = _SavedEntry(
+        old.type, old.x, y, old.z,
+        tier: old.tier,
+        stage: old.stage,
+        isDecor: old.isDecor,
+        expiresAt: old.expiresAt,
+      );
+      final index = _savedEntries.indexOf(old);
+      if (index >= 0) _savedEntries[index] = updated;
+      model.entry = updated;
+      savedChanged = true;
+    }
+    if (savedChanged) _writeSaved();
   }
 
   /// يسجّل أصلًا غير متزامنًا في حاجب أول إقلاع (B3).
@@ -2227,6 +2352,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       }
 
       _scene.add(tuftGroup);
+      _groundCoverObjects.add((object: tuftGroup, offset: -0.05));
     }
   }
 
@@ -2338,6 +2464,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           ..position.set(0.08, 0.93, 0.06));
       }
       _scene.add(cluster);
+      _groundCoverObjects.add((object: cluster, offset: 0.12));
       occupied.add((x, z));
       placed++;
     }

@@ -1,0 +1,121 @@
+import 'dart:math' as math;
+
+/// One transformed triangle from the rendered meadow/path GLB geometry.
+class MainIslandGroundTriangle {
+  final double ax, ay, az;
+  final double bx, by, bz;
+  final double cx, cy, cz;
+
+  const MainIslandGroundTriangle(
+    this.ax, this.ay, this.az,
+    this.bx, this.by, this.bz,
+    this.cx, this.cy, this.cz,
+  );
+}
+
+/// Polygon containment plus exact piecewise-planar sampling of the imported
+/// meadow surface. A small spatial hash avoids scanning every triangle for
+/// every planted object.
+class MainIslandGroundSurface {
+  final List<List<double>> outline;
+  final double cellSize;
+  final Map<String, List<MainIslandGroundTriangle>> _cells =
+      <String, List<MainIslandGroundTriangle>>{};
+
+  MainIslandGroundSurface({
+    required List<List<double>> outline,
+    required Iterable<MainIslandGroundTriangle> triangles,
+    this.cellSize = 4.0,
+  }) : outline = List<List<double>>.unmodifiable(
+         outline.map((point) => List<double>.unmodifiable(point)),
+       ) {
+    for (final triangle in triangles) {
+      final minX = math.min(triangle.ax, math.min(triangle.bx, triangle.cx));
+      final maxX = math.max(triangle.ax, math.max(triangle.bx, triangle.cx));
+      final minZ = math.min(triangle.az, math.min(triangle.bz, triangle.cz));
+      final maxZ = math.max(triangle.az, math.max(triangle.bz, triangle.cz));
+      final minCellX = (minX / cellSize).floor();
+      final maxCellX = (maxX / cellSize).floor();
+      final minCellZ = (minZ / cellSize).floor();
+      final maxCellZ = (maxZ / cellSize).floor();
+      // Degenerate or unexpectedly huge triangles must not explode the index.
+      if ((maxCellX - minCellX + 1) * (maxCellZ - minCellZ + 1) > 256) {
+        continue;
+      }
+      for (var x = minCellX; x <= maxCellX; x++) {
+        for (var z = minCellZ; z <= maxCellZ; z++) {
+          _cells.putIfAbsent(_key(x, z), () => <MainIslandGroundTriangle>[])
+              .add(triangle);
+        }
+      }
+    }
+  }
+
+  static String _key(int x, int z) => '$x:$z';
+
+  static bool containsPoint(
+    List<List<double>> polygon,
+    double x,
+    double z, {
+    double edgeTolerance = 1e-5,
+  }) {
+    if (polygon.length < 3 || !x.isFinite || !z.isFinite) return false;
+    var inside = false;
+    for (var i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      final ax = polygon[j][0];
+      final az = polygon[j][1];
+      final bx = polygon[i][0];
+      final bz = polygon[i][1];
+      final dx = bx - ax;
+      final dz = bz - az;
+      final lengthSquared = dx * dx + dz * dz;
+      if (lengthSquared > 0) {
+        final cross = (x - ax) * dz - (z - az) * dx;
+        final dot = (x - ax) * dx + (z - az) * dz;
+        if (cross.abs() <= edgeTolerance &&
+            dot >= -edgeTolerance &&
+            dot <= lengthSquared + edgeTolerance) {
+          return true;
+        }
+      }
+      if ((az > z) != (bz > z)) {
+        final crossingX = ax + (bx - ax) * (z - az) / (bz - az);
+        if (x < crossingX) inside = !inside;
+      }
+    }
+    return inside;
+  }
+
+  bool contains(double x, double z) => containsPoint(outline, x, z);
+
+  /// Returns the highest rendered top-surface Y at this world-space point.
+  /// Null means there is no meadow/path triangle under the point.
+  double? heightAt(double x, double z) {
+    if (!x.isFinite || !z.isFinite || !contains(x, z)) return null;
+    final candidates = _cells[_key((x / cellSize).floor(), (z / cellSize).floor())];
+    if (candidates == null) return null;
+
+    double? highest;
+    for (final t in candidates) {
+      final denominator =
+          (t.bz - t.cz) * (t.ax - t.cx) +
+          (t.cx - t.bx) * (t.az - t.cz);
+      if (denominator.abs() < 1e-10) continue;
+      final wa = ((t.bz - t.cz) * (x - t.cx) +
+              (t.cx - t.bx) * (z - t.cz)) /
+          denominator;
+      final wb = ((t.cz - t.az) * (x - t.cx) +
+              (t.ax - t.cx) * (z - t.cz)) /
+          denominator;
+      final wc = 1.0 - wa - wb;
+      if (wa < -1e-5 || wb < -1e-5 || wc < -1e-5) continue;
+      final y = wa * t.ay + wb * t.by + wc * t.cy;
+      if (y.isFinite && (highest == null || y > highest)) highest = y;
+    }
+    return highest;
+  }
+
+  int get indexedCellCount => _cells.length;
+  int get indexedTriangleCount =>
+      _cells.values.fold<int>(0, (sum, bucket) => sum + bucket.length);
+}
