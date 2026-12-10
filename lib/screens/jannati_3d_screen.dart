@@ -237,11 +237,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         final geometry = object.geometry;
         if (geometry != null) {
           final position = geometry.getAttribute('position');
-          if (position != null) vertices += position.count;
+          if (position != null) vertices += position.count.toInt();
           final index = geometry.index;
           triangles += index != null
-              ? index.count ~/ 3
-              : (position?.count ?? 0) ~/ 3;
+              ? index.count.toInt() ~/ 3
+              : (position?.count ?? 0).toInt() ~/ 3;
         }
       }
     });
