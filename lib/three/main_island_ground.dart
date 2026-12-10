@@ -151,10 +151,10 @@ class MainIslandGroundSurface {
         maximumHeight: null,
       );
     }
-    final minX = outline.map((point) => point[0]).reduce(math.min);
-    final maxX = outline.map((point) => point[0]).reduce(math.max);
-    final minZ = outline.map((point) => point[1]).reduce(math.min);
-    final maxZ = outline.map((point) => point[1]).reduce(math.max);
+    final minX = outline.map((point) => point[0]).reduce((a, b) => a < b ? a : b);
+    final maxX = outline.map((point) => point[0]).reduce((a, b) => a > b ? a : b);
+    final minZ = outline.map((point) => point[1]).reduce((a, b) => a < b ? a : b);
+    final maxZ = outline.map((point) => point[1]).reduce((a, b) => a > b ? a : b);
     var expected = 0;
     var covered = 0;
     double? minY;
@@ -166,8 +166,8 @@ class MainIslandGroundSurface {
         final y = heightAt(x, z);
         if (y == null) continue;
         covered++;
-        minY = minY == null ? y : math.min(minY, y);
-        maxY = maxY == null ? y : math.max(maxY, y);
+        if (minY == null || y < minY) minY = y;
+        if (maxY == null || y > maxY) maxY = y;
       }
     }
     return MainIslandGroundCoverage(
