@@ -4687,7 +4687,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                             style: const TextStyle(
                               color: Colors.white70,
                               fontSize: 10,
-                              fontFamily: 'monospace',
+                              
                             ),
                           ),
                         ),
@@ -4704,7 +4704,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                                   color: Colors.white,
                                   fontSize: 10,
                                   height: 1.35,
-                                  fontFamily: 'monospace',
+                                  
                                 ),
                               ),
                             ),
@@ -4770,7 +4770,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                               child: SelectableText(
                                 _prototypeDiagnosticReport(),
                                 textDirection: TextDirection.ltr,
-                                style: const TextStyle(color: Colors.white70, fontSize: 9, height: 1.3, fontFamily: 'monospace'),
+                                style: const TextStyle(color: Colors.white70, fontSize: 9, height: 1.3),
                               ),
                             ),
                           ),

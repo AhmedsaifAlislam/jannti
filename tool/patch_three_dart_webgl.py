@@ -23,6 +23,15 @@ JSM_PACKAGE_VERSION = "0.0.11"
 GLTF_LOADER = Path("lib/three_dart_jsm/loaders/gltf/gltf_loader.dart")
 GLTF_PARSER = Path("lib/three_dart_jsm/loaders/gltf/gltf_parser.dart")
 OLD_NODE_REF = '    if (cache["refs"][index] <= 1) return object;'
+OLD_MARK_DEFS_CALL = "return ext._markDefs && ext._markDefs();"
+NEW_MARK_DEFS_CALL = """try {
+          return ext._markDefs();
+        } on NoSuchMethodError {
+          // JavaScript treats an absent optional extension hook as undefined;
+          // Dart dynamic dispatch throws instead, so preserve the optional hook.
+          return null;
+        }"""
+
 NEW_NODE_REF = """    // _markDefs is disabled in this package build, so refs may be absent.
     // Treat an untracked node as a single reference instead of null-asserting.
     final refs = cache["refs"];
@@ -165,6 +174,12 @@ def main() -> int:
         raise FileNotFoundError(
             f"Could not find {JSM_PACKAGE_NAME} {JSM_PACKAGE_VERSION} in {jsm_cache}."
         )
+    patch_file(
+        jsm_package / GLTF_PARSER,
+        OLD_MARK_DEFS_CALL,
+        NEW_MARK_DEFS_CALL,
+        "optional GLTF extension mark-defs hook",
+    )
     patch_file(
         jsm_package / GLTF_PARSER,
         OLD_NODE_REF,
