@@ -18,13 +18,15 @@ class MainIslandStyle {
     [-24.0, 0.830],
     [-33.0, 0.700],
     [-42.0, 0.520],
-    [-49.0, 0.320],
-    [-54.0, 0.130],
-    [-57.0, 0.020],
+    [-49.0, 0.380],
+    [-53.0, 0.260],
+    [-56.0, 0.190],
+    [-58.0, 0.140],
   ];
 
   static const double cliffWobbleStartDepth = 4.0;
-  static const double cliffWobbleMax = 0.072;
+  static const double cliffWobbleMax = 0.085;
+  static const double cliffBottomCapDrop = 0.45;
   static const double cliffWobbleDepthRate = 0.0042;
 
   static const int understoryClusterTarget = 22;

@@ -1632,9 +1632,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           final w =
               1.0 +
               wobble *
-                  (0.52 * sin(3.0 * theta + 0.6) +
-                      0.30 * sin(7.0 * theta + 2.2) +
-                      0.18 * sin(11.0 * theta - 0.4));
+                  (0.46 * sin(3.0 * theta + depth * 0.055 + 0.6) +
+                      0.26 * sin(7.0 * theta - depth * 0.035 + 2.2) +
+                      0.16 * sin(11.0 * theta + depth * 0.08 - 0.4) +
+                      0.08 * sin(17.0 * theta + depth * 0.12) +
+                      0.04 * sin(23.0 * theta - depth * 0.09));
           x = center[0] + (x - center[0]) * w;
           z = center[1] + (z - center[1]) * w;
         }
