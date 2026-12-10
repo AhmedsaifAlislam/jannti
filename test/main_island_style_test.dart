@@ -5,10 +5,10 @@ void main() {
   group('Main island sculpted silhouette', () {
     test('cliff profile descends continuously and gains two broad shelves', () {
       final profile = MainIslandStyle.cliffProfile;
-      expect(profile.length, greaterThanOrEqualTo(16));
+      expect(profile.length, greaterThanOrEqualTo(22));
       for (var i = 1; i < profile.length; i++) {
         expect(profile[i][0], lessThan(profile[i - 1][0]));
-        expect(profile[i][1], lessThanOrEqualTo(1.045));
+        expect(profile[i][1], lessThanOrEqualTo(1.06));
         expect(profile[i][1], greaterThan(0));
       }
       expect(profile[2][1], greaterThan(profile[1][1]));
@@ -19,7 +19,9 @@ void main() {
     });
 
     test('erosion variation is bounded and detail budget is mobile-conscious', () {
-      expect(MainIslandStyle.cliffWobbleMax, lessThan(0.09));
+      expect(MainIslandStyle.cliffWobbleMax, lessThan(0.14));
+      expect(MainIslandStyle.cliffLedgeVerticalVariation, lessThan(0.5));
+      expect(MainIslandStyle.cliffLedgeDepthRate, greaterThan(0));
       expect(MainIslandStyle.cliffWobbleDepthRate, greaterThan(0));
       expect(MainIslandStyle.understoryClusterTarget, 22);
       expect(MainIslandStyle.maximumUnderstoryMeshes, 72);

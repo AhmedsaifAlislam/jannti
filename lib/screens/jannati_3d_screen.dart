@@ -1634,30 +1634,47 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       // وما تحتها يصير صخرًا غير منتظم بدل مخروط رياضي أملس.
       final depth = -p[0];
       final wobble = depth <= MainIslandStyle.cliffWobbleStartDepth
-            ? 0.0
-            : min(
-                MainIslandStyle.cliffWobbleMax,
-                (depth - MainIslandStyle.cliffWobbleStartDepth) *
-                    MainIslandStyle.cliffWobbleDepthRate,
-              );
+          ? 0.0
+          : min(
+              MainIslandStyle.cliffWobbleMax,
+              (depth - MainIslandStyle.cliffWobbleStartDepth) *
+                  MainIslandStyle.cliffWobbleDepthRate,
+            );
+      final ledgeVariation = depth <= MainIslandStyle.cliffWobbleStartDepth
+          ? 0.0
+          : min(
+              MainIslandStyle.cliffLedgeVerticalVariation,
+              (depth - MainIslandStyle.cliffWobbleStartDepth) *
+                  MainIslandStyle.cliffLedgeDepthRate,
+            );
 
       for (var i = 0; i < samples; i++) {
         var x = contour[i * 2];
         var z = contour[i * 2 + 1];
+        final theta = atan2(z - center[1], x - center[0]);
         if (wobble > 0) {
-          final theta = atan2(z - center[1], x - center[0]);
-          final w =
-              1.0 +
-              wobble *
-                  (0.46 * sin(3.0 * theta + depth * 0.055 + 0.6) +
-                      0.26 * sin(7.0 * theta - depth * 0.035 + 2.2) +
-                      0.16 * sin(11.0 * theta + depth * 0.08 - 0.4) +
-                      0.08 * sin(17.0 * theta + depth * 0.12) +
-                      0.04 * sin(23.0 * theta - depth * 0.09));
+          // Large broken rock faces first; finer erosion only modulates their edges.
+          final broadFace =
+              0.48 * sin(3.0 * theta + depth * 0.055 + 0.6) +
+              0.27 * sin(5.0 * theta - depth * 0.035 + 1.7) +
+              0.15 * sin(9.0 * theta + depth * 0.08 - 0.4) +
+              0.07 * sin(15.0 * theta + depth * 0.12) +
+              0.03 * sin(23.0 * theta - depth * 0.09);
+          final directionalBreak =
+              0.045 * sin(2.0 * theta + 0.8) +
+              0.025 * cos(3.0 * theta - 1.1);
+          final w = 1.0 + wobble * (broadFace + directionalBreak);
           x = center[0] + (x - center[0]) * w;
           z = center[1] + (z - center[1]) * w;
         }
-        positions.addAll([x, p[0], z]);
+        // The strata are not perfectly level: each broad rock face settles
+        // by a small, depth-dependent amount, while the meadow rim stays exact.
+        final ledgePhase =
+            0.58 * sin(2.0 * theta + depth * 0.035) +
+            0.29 * sin(5.0 * theta - depth * 0.022 + 1.4) +
+            0.13 * sin(9.0 * theta + depth * 0.061 - 0.7);
+        final y = p[0] + ledgeVariation * ledgePhase;
+        positions.addAll([x, y, z]);
         uvs.addAll([i / samples * uRepeat, v]);
       }
     }
@@ -2046,13 +2063,14 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       double spin,
       double speed,
     })>[
-      // زوجان جانبيان، وثلاث جزر خلفية أعلى الأفق؛ لا جزر أمام الجزيرة الأم.
-      (path: 'assets/3d/floating_moss_1.glb', nx: -0.78, ny: 0.34, depthFactor: 1.12, scale: 0.62, tiltX: 0.05, tiltZ: -0.10, spin: 0.7, speed: 0.00042),
-      (path: 'assets/3d/floating_meadow_1.glb', nx: 0.78, ny: 0.34, depthFactor: 1.16, scale: 0.66, tiltX: -0.10, tiltZ: 0.07, spin: 1.9, speed: 0.00034),
-      (path: 'assets/3d/floating_moss_2.glb', nx: -0.48, ny: 0.78, depthFactor: 1.24, scale: 0.58, tiltX: 0.08, tiltZ: 0.06, spin: 2.6, speed: 0.00048),
-      (path: 'assets/3d/floating_moss_1.glb', nx: 0.48, ny: 0.80, depthFactor: 1.20, scale: 0.60, tiltX: -0.06, tiltZ: 0.11, spin: 0.2, speed: 0.00036),
-      (path: 'assets/3d/floating_meadow_1.glb', nx: 0.00, ny: 0.94, depthFactor: 1.28, scale: 0.68, tiltX: 0.09, tiltZ: -0.08, spin: 2.2, speed: 0.00044),
-      (path: 'assets/3d/floating_moss_2.glb', nx: -0.92, ny: 0.02, depthFactor: 1.10, scale: 0.56, tiltX: 0.11, tiltZ: -0.06, spin: 1.7, speed: 0.00040),
+      // ارتفاعات متباعدة وغير متساوية: جزيرة منخفضة يسارًا، كتفان جانبيان،
+      // ثلاث جزر خلفية على مستويات مختلفة بدل صف أفقي أو قوس منتظم.
+      (path: 'assets/3d/floating_moss_1.glb', nx: -0.78, ny: 0.16, depthFactor: 1.12, scale: 0.62, tiltX: 0.05, tiltZ: -0.10, spin: 0.7, speed: 0.00042),
+      (path: 'assets/3d/floating_meadow_1.glb', nx: 0.78, ny: 0.61, depthFactor: 1.16, scale: 0.66, tiltX: -0.10, tiltZ: 0.07, spin: 1.9, speed: 0.00034),
+      (path: 'assets/3d/floating_moss_2.glb', nx: -0.48, ny: 0.91, depthFactor: 1.24, scale: 0.58, tiltX: 0.08, tiltZ: 0.06, spin: 2.6, speed: 0.00048),
+      (path: 'assets/3d/floating_moss_1.glb', nx: 0.48, ny: 0.34, depthFactor: 1.20, scale: 0.60, tiltX: -0.06, tiltZ: 0.11, spin: 0.2, speed: 0.00036),
+      (path: 'assets/3d/floating_meadow_1.glb', nx: 0.00, ny: 0.73, depthFactor: 1.28, scale: 0.68, tiltX: 0.09, tiltZ: -0.08, spin: 2.2, speed: 0.00044),
+      (path: 'assets/3d/floating_moss_2.glb', nx: -0.92, ny: -0.08, depthFactor: 1.10, scale: 0.56, tiltX: 0.11, tiltZ: -0.06, spin: 1.7, speed: 0.00040),
     ];
 
     final aspect = ArchipelagoLayout.aspectRatio(_width, _height);
