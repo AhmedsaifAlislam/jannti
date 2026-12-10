@@ -1816,36 +1816,34 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// تسع قطع ديكورية مستقلة، خارج قائمة النقر والحفظ وحدّ الغراس. مواضعها
   /// موزعة حول الجزيرة بدل حشرها في الفراغ الأيسر القديم، وتتمايل ببطء شديد.
   void _buildNaturePackIslands(three.Group parent) {
-    // Place the archipelago in camera-space, not at guessed world coordinates.
-    // This keeps the islands inside the visible frame on both desktop landscape
-    // and narrow mobile portrait layouts.
+    // B5: right-size the nine assets against the central island.
+    // B7: use staggered camera-space depth bands, not a flat billboard ring.
+    // Normalized screen positions remain stable on portrait and landscape.
     const islets = <({
       String path,
       double nx,
       double ny,
+      double depthFactor,
       double scale,
       double tiltX,
       double tiltZ,
       double spin,
       double speed,
     })>[
-      (path: 'assets/3d/floating_moss_1.glb', nx: -0.92, ny: 0.70, scale: 2.35, tiltX: 0.05, tiltZ: -0.10, spin: 0.7, speed: 0.00065),
-      (path: 'assets/3d/floating_meadow_1.glb', nx: -0.42, ny: 0.91, scale: 2.15, tiltX: -0.10, tiltZ: 0.07, spin: 1.9, speed: 0.00042),
-      (path: 'assets/3d/floating_moss_2.glb', nx: 0.38, ny: 0.91, scale: 2.10, tiltX: 0.08, tiltZ: 0.06, spin: 2.6, speed: 0.00088),
-      (path: 'assets/3d/floating_moss_1.glb', nx: 0.91, ny: 0.62, scale: 2.00, tiltX: -0.06, tiltZ: 0.11, spin: 0.2, speed: 0.00055),
-      (path: 'assets/3d/floating_meadow_1.glb', nx: 0.96, ny: 0.02, scale: 2.20, tiltX: 0.09, tiltZ: -0.08, spin: 2.2, speed: 0.00072),
-      (path: 'assets/3d/floating_moss_2.glb', nx: 0.48, ny: -0.84, scale: 1.95, tiltX: -0.08, tiltZ: -0.04, spin: 1.3, speed: 0.00038),
-      (path: 'assets/3d/floating_moss_1.glb', nx: -0.34, ny: -0.91, scale: 2.10, tiltX: 0.04, tiltZ: 0.10, spin: 2.8, speed: 0.00095),
-      (path: 'assets/3d/floating_meadow_1.glb', nx: -0.91, ny: -0.58, scale: 2.00, tiltX: -0.07, tiltZ: 0.05, spin: 0.9, speed: 0.00048),
-      (path: 'assets/3d/floating_moss_2.glb', nx: -0.96, ny: 0.02, scale: 1.90, tiltX: 0.11, tiltZ: -0.06, spin: 1.7, speed: 0.00078),
+      (path: 'assets/3d/floating_moss_1.glb', nx: -0.92, ny: 0.70, depthFactor: 0.66, scale: 1.48, tiltX: 0.05, tiltZ: -0.10, spin: 0.7, speed: 0.00065),
+      (path: 'assets/3d/floating_meadow_1.glb', nx: -0.42, ny: 0.91, depthFactor: 0.78, scale: 1.28, tiltX: -0.10, tiltZ: 0.07, spin: 1.9, speed: 0.00042),
+      (path: 'assets/3d/floating_moss_2.glb', nx: 0.38, ny: 0.91, depthFactor: 0.82, scale: 1.38, tiltX: 0.08, tiltZ: 0.06, spin: 2.6, speed: 0.00088),
+      (path: 'assets/3d/floating_moss_1.glb', nx: 0.91, ny: 0.62, depthFactor: 0.72, scale: 1.32, tiltX: -0.06, tiltZ: 0.11, spin: 0.2, speed: 0.00055),
+      (path: 'assets/3d/floating_meadow_1.glb', nx: 0.96, ny: 0.02, depthFactor: 0.84, scale: 1.30, tiltX: 0.09, tiltZ: -0.08, spin: 2.2, speed: 0.00072),
+      (path: 'assets/3d/floating_moss_2.glb', nx: 0.48, ny: -0.84, depthFactor: 0.76, scale: 1.30, tiltX: -0.08, tiltZ: -0.04, spin: 1.3, speed: 0.00038),
+      (path: 'assets/3d/floating_moss_1.glb', nx: -0.34, ny: -0.91, depthFactor: 0.68, scale: 1.38, tiltX: 0.04, tiltZ: 0.10, spin: 2.8, speed: 0.00095),
+      (path: 'assets/3d/floating_meadow_1.glb', nx: -0.91, ny: -0.58, depthFactor: 0.86, scale: 1.25, tiltX: -0.07, tiltZ: 0.05, spin: 0.9, speed: 0.00048),
+      (path: 'assets/3d/floating_moss_2.glb', nx: -0.96, ny: 0.02, depthFactor: 0.74, scale: 1.28, tiltX: 0.11, tiltZ: -0.06, spin: 1.7, speed: 0.00078),
     ];
 
     final aspect = (_width / _height).clamp(0.35, 2.4).toDouble();
     final verticalFov = aspect < 1.0 ? 56.0 : 44.0;
-    final halfHeightAtDepth = _prototypeHomeDistance * 0.78 *
-        tan(verticalFov * pi / 360.0);
-    final halfWidthAtDepth = halfHeightAtDepth * aspect;
-    final depth = _prototypeHomeDistance * 0.78;
+    final tanHalfFov = tan(verticalFov * pi / 360.0);
 
     final cx = _camera.position.x;
     final cy = _camera.position.y;
@@ -1884,11 +1882,17 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     );
 
     for (final spot in islets) {
+      // Three depth bands create real perspective separation while keeping
+      // every island at its intended normalized screen position.
+      final depth = _prototypeHomeDistance * spot.depthFactor;
+      final halfHeightAtDepth = depth * tanHalfFov;
+      final halfWidthAtDepth = halfHeightAtDepth * aspect;
       final ox = spot.nx * halfWidthAtDepth;
       final oy = spot.ny * halfHeightAtDepth;
       final x = cx + fx * depth + rx * ox + ux * oy;
       final y = cy + fy * depth + ry * ox + uy * oy;
       final z = cz + fz * depth + rz * ox + uz * oy;
+      _recordPrototypeDiagnostic('ARCHIPELAGO layer | depth=${depth.toStringAsFixed(1)} factor=${spot.depthFactor.toStringAsFixed(2)} scale=${spot.scale.toStringAsFixed(2)}');
       _placeNatureModel(
         parent: parent,
         path: spot.path,
