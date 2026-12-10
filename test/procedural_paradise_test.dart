@@ -26,7 +26,7 @@ void main() {
     setUp(() {
       island = ProceduralParadisePrototype.build();
       terrain = meshNamed(island, 'prototype_continuous_terrain');
-      cliff = meshNamed(island, 'prototype_continuous_cliff');
+      cliff = meshNamed(island, 'prototype_layered_cliff');
       water = meshNamed(island, 'prototype_river_surface');
       waterfall = meshNamed(island, 'prototype_connected_waterfall');
       bridge = meshNamed(island, 'prototype_low_sandy_bridge');
