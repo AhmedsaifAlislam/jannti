@@ -21,9 +21,10 @@ void main() {
           radiusZ: radiusZ,
         ));
       }
-      expect(edgeHeights.reduce(math.max) - edgeHeights.reduce(math.min),
+      expect(edgeHeights.reduce((a, b) => a > b ? a : b) -
+              edgeHeights.reduce((a, b) => a < b ? a : b),
           lessThan(0.08));
-      expect(edgeHeights.reduce(math.max), lessThan(0.2));
+      expect(edgeHeights.reduce((a, b) => a > b ? a : b), lessThan(0.2));
     });
 
     test('interior landforms rise above the shoreline and remain asymmetric', () {
