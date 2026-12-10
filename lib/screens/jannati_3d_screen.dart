@@ -2037,12 +2037,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       double spin,
       double speed,
     })>[
-      (path: 'assets/3d/floating_moss_1.glb', nx: -0.86, ny: 0.68, depthFactor: 0.74, scale: 1.08, tiltX: 0.05, tiltZ: -0.10, spin: 0.7, speed: 0.00052),
-      (path: 'assets/3d/floating_meadow_1.glb', nx: 0.62, ny: 0.78, depthFactor: 0.88, scale: 0.98, tiltX: -0.10, tiltZ: 0.07, spin: 1.9, speed: 0.00038),
-      (path: 'assets/3d/floating_moss_2.glb', nx: 0.92, ny: 0.10, depthFactor: 0.78, scale: 1.02, tiltX: 0.08, tiltZ: 0.06, spin: 2.6, speed: 0.00064),
-      (path: 'assets/3d/floating_moss_1.glb', nx: 0.54, ny: -0.76, depthFactor: 0.90, scale: 0.96, tiltX: -0.06, tiltZ: 0.11, spin: 0.2, speed: 0.00044),
-      (path: 'assets/3d/floating_meadow_1.glb', nx: -0.52, ny: -0.80, depthFactor: 0.82, scale: 1.00, tiltX: 0.09, tiltZ: -0.08, spin: 2.2, speed: 0.00058),
-      (path: 'assets/3d/floating_moss_2.glb', nx: -0.92, ny: -0.16, depthFactor: 0.76, scale: 1.06, tiltX: 0.11, tiltZ: -0.06, spin: 1.7, speed: 0.00048),
+      // زوجان جانبيان، وثلاث جزر خلفية أعلى الأفق؛ لا جزر أمام الجزيرة الأم.
+      (path: 'assets/3d/floating_moss_1.glb', nx: -0.78, ny: 0.34, depthFactor: 1.12, scale: 0.62, tiltX: 0.05, tiltZ: -0.10, spin: 0.7, speed: 0.00042),
+      (path: 'assets/3d/floating_meadow_1.glb', nx: 0.78, ny: 0.34, depthFactor: 1.16, scale: 0.66, tiltX: -0.10, tiltZ: 0.07, spin: 1.9, speed: 0.00034),
+      (path: 'assets/3d/floating_moss_2.glb', nx: -0.48, ny: 0.78, depthFactor: 1.24, scale: 0.58, tiltX: 0.08, tiltZ: 0.06, spin: 2.6, speed: 0.00048),
+      (path: 'assets/3d/floating_moss_1.glb', nx: 0.48, ny: 0.80, depthFactor: 1.20, scale: 0.60, tiltX: -0.06, tiltZ: 0.11, spin: 0.2, speed: 0.00036),
+      (path: 'assets/3d/floating_meadow_1.glb', nx: 0.00, ny: 0.94, depthFactor: 1.28, scale: 0.68, tiltX: 0.09, tiltZ: -0.08, spin: 2.2, speed: 0.00044),
+      (path: 'assets/3d/floating_moss_2.glb', nx: -0.92, ny: 0.02, depthFactor: 1.10, scale: 0.56, tiltX: 0.11, tiltZ: -0.06, spin: 1.7, speed: 0.00040),
     ];
 
     final aspect = ArchipelagoLayout.aspectRatio(_width, _height);
@@ -2066,7 +2067,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _recordPrototypeDiagnostic(
       'ARCHIPELAGO layout | aspect=${aspect.toStringAsFixed(3)} '
       'cameraDistance=${_prototypeHomeDistance.toStringAsFixed(1)} '
-      'depthBands=0.74..0.90 fov=$fov anchors=${projected.length}',
+      'depthBands=1.10..1.28 side-and-back layout fov=$fov anchors=${projected.length}',
     );
 
     for (var i = 0; i < islets.length; i++) {
