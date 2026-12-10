@@ -23,7 +23,7 @@ JSM_PACKAGE_VERSION = "0.0.11"
 GLTF_LOADER = Path("lib/three_dart_jsm/loaders/gltf/gltf_loader.dart")
 GLTF_PARSER = Path("lib/three_dart_jsm/loaders/gltf/gltf_parser.dart")
 OLD_NODE_REF = '    if (cache["refs"][index] <= 1) return object;'
-OLD_MARK_DEFS_CALL = "return ext._markDefs && ext._markDefs();"
+OLD_MARK_DEFS_CALL = "return ext._markDefs != null && ext._markDefs() != null;"
 NEW_MARK_DEFS_CALL = """try {
           return ext._markDefs();
         } on NoSuchMethodError {
