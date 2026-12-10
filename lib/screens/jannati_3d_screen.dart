@@ -228,8 +228,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   String _prototypeSceneMetrics() {
     var meshes = 0;
     var groups = 0;
-    var vertices = 0;
-    var triangles = 0;
+    num vertices = 0;
+    num triangles = 0;
     _scene.traverse((object) {
       if (object is three.Group) groups++;
       if (object is three.Mesh) {
