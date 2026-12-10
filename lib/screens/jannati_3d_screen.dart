@@ -14,6 +14,7 @@ import '../models/reward_type.dart';
 import '../services/spiritual_audio_service.dart';
 import '../services/storage_service.dart';
 import '../three/asset_map.dart';
+import '../three/archipelago_layout.dart';
 import '../three/celestial_river.dart';
 import '../three/celestial_river_route.dart';
 import '../three/day_palette.dart';
@@ -233,6 +234,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       'GLB started: $_natureLoadStarted',
       'GLB loaded: $_natureLoadSucceeded',
       'GLB failed: $_natureLoadFailed',
+      'Archipelago instances: ${_floatingIslets.length}/9',
+      'Archipelago detail meshes: ${_floatingIslets.length * 4}',
       'WebGL init error: ${_prototypeInitError ?? 'none'}',
       '',
       ..._prototypeDiagnostics,
@@ -350,6 +353,25 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   final List<_AnimatedModel> _animatedModels = [];
   final List<three.Group> _floatingIslets = [];
   final List<double> _floatingIsletSpeeds = [];
+  late final three.ConeGeometry _floatingKeelGeometry =
+      three.ConeGeometry(5.2, 12.0, 7);
+  late final three.DodecahedronGeometry _floatingShardGeometry =
+      three.DodecahedronGeometry(1.6);
+  late final three.MeshPhongMaterial _floatingKeelMaterial =
+      three.MeshPhongMaterial({
+    "color": 0x65564A,
+    "emissive": 0x17110D,
+    "specular": 0x302820,
+    "shininess": 4,
+    "flatShading": true,
+  });
+  late final three.MeshPhongMaterial _floatingShardMaterial =
+      three.MeshPhongMaterial({
+    "color": 0x82715C,
+    "emissive": 0x19140F,
+    "shininess": 3,
+    "flatShading": true,
+  });
   final List<_SavedEntry> _savedEntries = [];
   final List<_GoldBurst> _goldBursts = [];
 
@@ -1719,6 +1741,40 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     return completer.future.timeout(const Duration(seconds: 30));
   }
 
+  void _addFloatingIslandUnderside(
+    three.Group holder, {
+    required double halfWidth,
+    required double halfHeight,
+    required double halfDepth,
+  }) {
+    final keel = three.Mesh(_floatingKeelGeometry, _floatingKeelMaterial)
+      ..name = 'archipelago_rock_keel'
+      ..position.set(0, -halfHeight - 5.5, 0)
+      ..scale.set(
+        (halfWidth / 18.0).clamp(0.78, 1.35).toDouble(),
+        1.0,
+        (halfDepth / 18.0).clamp(0.78, 1.35).toDouble(),
+      );
+    holder.add(keel);
+
+    const shards = <({double x, double y, double z, double scale})>[
+      (x: -4.2, y: -3.6, z: 2.8, scale: 0.82),
+      (x: 4.6, y: -4.4, z: -2.4, scale: 0.68),
+      (x: 1.1, y: -7.0, z: 4.8, scale: 0.54),
+    ];
+    for (final spot in shards) {
+      final shard = three.Mesh(_floatingShardGeometry, _floatingShardMaterial)
+        ..name = 'archipelago_rock_shard'
+        ..position.set(
+          spot.x * (halfWidth / 18.0).clamp(0.78, 1.35).toDouble(),
+          -halfHeight + spot.y,
+          spot.z * (halfDepth / 18.0).clamp(0.78, 1.35).toDouble(),
+        )
+        ..scale.setScalar(spot.scale);
+      holder.add(shard);
+    }
+  }
+
   void _placeNatureModel({
     required three.Group parent,
     required String path,
@@ -1789,6 +1845,14 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         holder.position.set(x, y, z);
         holder.rotation.set(tiltX, spin, tiltZ);
         holder.scale.set(scale, scale, scale);
+        if (animateFloat) {
+          _addFloatingIslandUnderside(
+            holder,
+            halfWidth: (box.max.x - box.min.x) / 2,
+            halfHeight: (box.max.y - box.min.y) / 2,
+            halfDepth: (box.max.z - box.min.z) / 2,
+          );
+        }
         parent.add(holder);
         var meshCount = 0;
         scene.traverse((child) {
@@ -1816,9 +1880,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// تسع قطع ديكورية مستقلة، خارج قائمة النقر والحفظ وحدّ الغراس. مواضعها
   /// موزعة حول الجزيرة بدل حشرها في الفراغ الأيسر القديم، وتتمايل ببطء شديد.
   void _buildNaturePackIslands(three.Group parent) {
-    // B5: right-size the nine assets against the central island.
-    // B7: use staggered camera-space depth bands, not a flat billboard ring.
-    // Normalized screen positions remain stable on portrait and landscape.
+    // B5/B7: calibrated size and depth. B10: shared, testable projection.
     const islets = <({
       String path,
       double nx,
@@ -1841,64 +1903,44 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       (path: 'assets/3d/floating_moss_2.glb', nx: -0.96, ny: 0.02, depthFactor: 0.74, scale: 1.28, tiltX: 0.11, tiltZ: -0.06, spin: 1.7, speed: 0.00078),
     ];
 
-    final aspect = (_width / _height).clamp(0.35, 2.4).toDouble();
-    final verticalFov = aspect < 1.0 ? 56.0 : 44.0;
-    final tanHalfFov = tan(verticalFov * pi / 360.0);
-
-    final cx = _camera.position.x;
-    final cy = _camera.position.y;
-    final cz = _camera.position.z;
-    final tx = _controls.target.x;
-    final ty = _controls.target.y;
-    final tz = _controls.target.z;
-
-    // Camera forward = target - camera; right = forward × world-up;
-    // camera-up = right × forward. Normalize each basis vector explicitly.
-    var fx = tx - cx;
-    var fy = ty - cy;
-    var fz = tz - cz;
-    final fl = sqrt(fx * fx + fy * fy + fz * fz);
-    fx /= fl;
-    fy /= fl;
-    fz /= fl;
-
-    var rx = -fz;
-    var ry = 0.0;
-    var rz = fx;
-    final rl = sqrt(rx * rx + rz * rz);
-    rx /= rl;
-    rz /= rl;
-
-    final ux = ry * fz - rz * fy;
-    final uy = rz * fx - rx * fz;
-    final uz = rx * fy - ry * fx;
+    final aspect = ArchipelagoLayout.aspectRatio(_width, _height);
+    final fov = ArchipelagoLayout.verticalFov(aspect);
+    final projected = ArchipelagoLayout.project(
+      camera: (_camera.position.x, _camera.position.y, _camera.position.z),
+      target: (_controls.target.x, _controls.target.y, _controls.target.z),
+      width: _width,
+      height: _height,
+      homeDistance: _prototypeHomeDistance,
+      spots: islets.map((spot) => (
+        nx: spot.nx,
+        ny: spot.ny,
+        depthFactor: spot.depthFactor,
+      )).toList(growable: false),
+    );
 
     _floatingIslets.clear();
     _floatingIsletSpeeds.clear();
     _recordPrototypeDiagnostic(
       'ARCHIPELAGO layout | aspect=${aspect.toStringAsFixed(3)} '
       'cameraDistance=${_prototypeHomeDistance.toStringAsFixed(1)} '
-      'depthBands=0.66..0.86 fov=$verticalFov',
+      'depthBands=0.66..0.86 fov=$fov anchors=${projected.length}',
     );
 
-    for (final spot in islets) {
-      // Three depth bands create real perspective separation while keeping
-      // every island at its intended normalized screen position.
-      final depth = _prototypeHomeDistance * spot.depthFactor;
-      final halfHeightAtDepth = depth * tanHalfFov;
-      final halfWidthAtDepth = halfHeightAtDepth * aspect;
-      final ox = spot.nx * halfWidthAtDepth;
-      final oy = spot.ny * halfHeightAtDepth;
-      final x = cx + fx * depth + rx * ox + ux * oy;
-      final y = cy + fy * depth + ry * ox + uy * oy;
-      final z = cz + fz * depth + rz * ox + uz * oy;
-      _recordPrototypeDiagnostic('ARCHIPELAGO layer | depth=${depth.toStringAsFixed(1)} factor=${spot.depthFactor.toStringAsFixed(2)} scale=${spot.scale.toStringAsFixed(2)}');
+    for (var i = 0; i < islets.length; i++) {
+      final spot = islets[i];
+      final point = projected[i];
+      _recordPrototypeDiagnostic(
+        'ARCHIPELAGO layer | depth=${point.depth.toStringAsFixed(1)} '
+        'factor=${spot.depthFactor.toStringAsFixed(2)} '
+        'scale=${spot.scale.toStringAsFixed(2)} '
+        'screen=(${point.screenX.toStringAsFixed(2)},${point.screenY.toStringAsFixed(2)})',
+      );
       _placeNatureModel(
         parent: parent,
         path: spot.path,
-        x: x,
-        y: y,
-        z: z,
+        x: point.x,
+        y: point.y,
+        z: point.z,
         scale: spot.scale,
         tiltX: spot.tiltX,
         tiltZ: spot.tiltZ,

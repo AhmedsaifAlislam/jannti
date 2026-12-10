@@ -34,11 +34,14 @@ jobs:
       - name: Patch nullable WebGL uniform locations in the pinned renderer
         run: python3 tool/patch_three_dart_webgl.py
 
+      - name: Verify bundled GLB integrity and manifest entries
+        run: python3 tool/verify_prototype_assets.py
+
       - name: Analyze Dart and Flutter sources
         run: flutter analyze --no-fatal-infos
 
-      - name: Run procedural paradise geometry tests
-        run: flutter test test/procedural_paradise_test.dart --reporter expanded
+      - name: Run complete Flutter test suite
+        run: flutter test --reporter expanded
 
       - name: Build Flutter web preview with source maps
         run: >-
