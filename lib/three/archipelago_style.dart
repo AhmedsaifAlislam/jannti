@@ -12,6 +12,11 @@ class ArchipelagoStyle {
   static const int undersideMeshesPerIsland = 4;
   static const int mossCrownMeshesPerIsland = 1;
   static const int meadowTreesPerIsland = 3;
+  static const int mossIslandCount = 4;
+  static const int meadowIslandCount = 2;
+  static const int totalIslandCount = mossIslandCount + meadowIslandCount;
+  static const double minimumIslandScale = 0.96;
+  static const double maximumIslandScale = 1.08;
   static const int meshesPerMeadowTree = 2;
 
   static int detailMeshCount({required int mossIslands, required int meadowIslands}) =>

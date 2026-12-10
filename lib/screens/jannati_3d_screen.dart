@@ -24,6 +24,7 @@ import '../three/model_evolution.dart';
 import '../three/model_fit.dart';
 import '../three/model_sway.dart';
 import '../three/model_texture.dart';
+import '../three/main_island_style.dart';
 import '../three/nature_layout.dart';
 import '../three/procedural_paradise_prototype.dart';
 import '../utils/garden_assets.dart';
@@ -1517,6 +1518,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
     // 3. Fine Volumetric Grass Tufts & Flowers
     _buildMeadowFlora();
+    _buildMeadowUnderstory();
 
     // 4. Crystalline Geode Rock Formations on the Meadow
     _buildCrystalGeodes();
@@ -1614,7 +1616,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       // تمويج يظهر مع العمق فقط: الحلقة العليا يجب أن تبقى مطابقة لحدّ الأرض،
       // وما تحتها يصير صخرًا غير منتظم بدل مخروط رياضي أملس.
       final depth = -p[0];
-      final wobble = depth <= 4 ? 0.0 : min(0.055, (depth - 4) * 0.0035);
+      final wobble = depth <= MainIslandStyle.cliffWobbleStartDepth
+            ? 0.0
+            : min(
+                MainIslandStyle.cliffWobbleMax,
+                (depth - MainIslandStyle.cliffWobbleStartDepth) *
+                    MainIslandStyle.cliffWobbleDepthRate,
+              );
 
       for (var i = 0; i < samples; i++) {
         var x = contour[i * 2];
@@ -1624,7 +1632,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           final w =
               1.0 +
               wobble *
-                  (0.7 * sin(3.0 * theta + 0.6) + 0.3 * sin(7.0 * theta + 2.2));
+                  (0.52 * sin(3.0 * theta + 0.6) +
+                      0.30 * sin(7.0 * theta + 2.2) +
+                      0.18 * sin(11.0 * theta - 0.4));
           x = center[0] + (x - center[0]) * w;
           z = center[1] + (z - center[1]) * w;
         }
@@ -1695,20 +1705,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// بعدها تغور القشرة للداخل حتى نقطة على عمق ٥٦.
   void _buildIslandShell(three.Group parent) {
     // [y, معامل الانكماش حول مركز المحيط]
-    final profile = <List<double>>[
-      [-0.30, 1.004], // حدّ الأرض نفسه، خارجًا ٠٫٤ وحدة كي لا يتزاحم السطحان
-      [-0.55, 1.030], // حافة صخرية بارزة تُرى من فوق كإطار حجري
-      [-2.20, 1.028],
-      [-5.20, 1.000],
-      [-10.0, 0.970],
-      [-16.0, 0.920],
-      [-24.0, 0.830],
-      [-33.0, 0.700],
-      [-42.0, 0.520],
-      [-49.0, 0.320],
-      [-54.0, 0.130],
-      [-57.0, 0.020],
-    ];
+    final profile = MainIslandStyle.cliffProfile;
 
     parent.add(
       _islandShellMesh(
@@ -2023,15 +2020,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       double spin,
       double speed,
     })>[
-      (path: 'assets/3d/floating_moss_1.glb', nx: -0.92, ny: 0.70, depthFactor: 0.66, scale: 1.48, tiltX: 0.05, tiltZ: -0.10, spin: 0.7, speed: 0.00065),
-      (path: 'assets/3d/floating_meadow_1.glb', nx: -0.42, ny: 0.91, depthFactor: 0.78, scale: 1.28, tiltX: -0.10, tiltZ: 0.07, spin: 1.9, speed: 0.00042),
-      (path: 'assets/3d/floating_moss_2.glb', nx: 0.38, ny: 0.91, depthFactor: 0.82, scale: 1.38, tiltX: 0.08, tiltZ: 0.06, spin: 2.6, speed: 0.00088),
-      (path: 'assets/3d/floating_moss_1.glb', nx: 0.91, ny: 0.62, depthFactor: 0.72, scale: 1.32, tiltX: -0.06, tiltZ: 0.11, spin: 0.2, speed: 0.00055),
-      (path: 'assets/3d/floating_meadow_1.glb', nx: 0.96, ny: 0.02, depthFactor: 0.84, scale: 1.30, tiltX: 0.09, tiltZ: -0.08, spin: 2.2, speed: 0.00072),
-      (path: 'assets/3d/floating_moss_2.glb', nx: 0.48, ny: -0.84, depthFactor: 0.76, scale: 1.30, tiltX: -0.08, tiltZ: -0.04, spin: 1.3, speed: 0.00038),
-      (path: 'assets/3d/floating_moss_1.glb', nx: -0.34, ny: -0.91, depthFactor: 0.68, scale: 1.38, tiltX: 0.04, tiltZ: 0.10, spin: 2.8, speed: 0.00095),
-      (path: 'assets/3d/floating_meadow_1.glb', nx: -0.91, ny: -0.58, depthFactor: 0.86, scale: 1.25, tiltX: -0.07, tiltZ: 0.05, spin: 0.9, speed: 0.00048),
-      (path: 'assets/3d/floating_moss_2.glb', nx: -0.96, ny: 0.02, depthFactor: 0.74, scale: 1.28, tiltX: 0.11, tiltZ: -0.06, spin: 1.7, speed: 0.00078),
+      (path: 'assets/3d/floating_moss_1.glb', nx: -0.86, ny: 0.68, depthFactor: 0.74, scale: 1.08, tiltX: 0.05, tiltZ: -0.10, spin: 0.7, speed: 0.00052),
+      (path: 'assets/3d/floating_meadow_1.glb', nx: 0.62, ny: 0.78, depthFactor: 0.88, scale: 0.98, tiltX: -0.10, tiltZ: 0.07, spin: 1.9, speed: 0.00038),
+      (path: 'assets/3d/floating_moss_2.glb', nx: 0.92, ny: 0.10, depthFactor: 0.78, scale: 1.02, tiltX: 0.08, tiltZ: 0.06, spin: 2.6, speed: 0.00064),
+      (path: 'assets/3d/floating_moss_1.glb', nx: 0.54, ny: -0.76, depthFactor: 0.90, scale: 0.96, tiltX: -0.06, tiltZ: 0.11, spin: 0.2, speed: 0.00044),
+      (path: 'assets/3d/floating_meadow_1.glb', nx: -0.52, ny: -0.80, depthFactor: 0.82, scale: 1.00, tiltX: 0.09, tiltZ: -0.08, spin: 2.2, speed: 0.00058),
+      (path: 'assets/3d/floating_moss_2.glb', nx: -0.92, ny: -0.16, depthFactor: 0.76, scale: 1.06, tiltX: 0.11, tiltZ: -0.06, spin: 1.7, speed: 0.00048),
     ];
 
     final aspect = ArchipelagoLayout.aspectRatio(_width, _height);
@@ -2055,7 +2049,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _recordPrototypeDiagnostic(
       'ARCHIPELAGO layout | aspect=${aspect.toStringAsFixed(3)} '
       'cameraDistance=${_prototypeHomeDistance.toStringAsFixed(1)} '
-      'depthBands=0.66..0.86 fov=$fov anchors=${projected.length}',
+      'depthBands=0.74..0.90 fov=$fov anchors=${projected.length}',
     );
 
     for (var i = 0; i < islets.length; i++) {
@@ -2189,6 +2183,124 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
       _scene.add(tuftGroup);
     }
+  }
+
+  /// Broad-leaf groundcover gives the main island a layered garden scale.
+  /// Positions avoid lakes, mountain feet, the celestial river, the palace
+  /// court, and the trunks already placed by the nature pack.
+  void _buildMeadowUnderstory() {
+    final leafGeometry = three.DodecahedronGeometry(0.78, 0);
+    final bloomGeometry = three.SphereGeometry(0.15, 6, 4);
+    final leafMaterials = <three.MeshPhongMaterial>[
+      three.MeshPhongMaterial({
+        "color": 0x477D3D,
+        "emissive": 0x10210B,
+        "shininess": 5,
+        "flatShading": true,
+      }),
+      three.MeshPhongMaterial({
+        "color": 0x5C9148,
+        "emissive": 0x14240C,
+        "shininess": 5,
+        "flatShading": true,
+      }),
+      three.MeshPhongMaterial({
+        "color": 0x79A852,
+        "emissive": 0x17270C,
+        "shininess": 5,
+        "flatShading": true,
+      }),
+    ];
+    final bloomMaterials = <three.MeshBasicMaterial>[
+      three.MeshBasicMaterial({"color": 0xF0D98A}),
+      three.MeshBasicMaterial({"color": 0xE7AFC0}),
+      three.MeshBasicMaterial({"color": 0xF4F0D7}),
+    ];
+    final occupied = <(double, double)>[];
+    var placed = 0;
+    var attempts = 0;
+
+    while (placed < MainIslandStyle.understoryClusterTarget &&
+        attempts < MainIslandStyle.understoryAttemptLimit) {
+      attempts++;
+      final x = _kPlantMinX +
+          _rng.nextDouble() * (_kPlantMaxX - _kPlantMinX);
+      final z = _kPlantMinZ +
+          _rng.nextDouble() * (_kPlantMaxZ - _kPlantMinZ);
+      if (!_isPlantable(x, z)) continue;
+
+      final plateauX = (x - _kPlateauX) / _kPavingRadiusX;
+      final plateauZ = (z - _kPlateauZ) / _kPavingRadiusZ;
+      if (plateauX * plateauX + plateauZ * plateauZ < 1.55) continue;
+
+      var tooClose = false;
+      for (final point in occupied) {
+        final dx = x - point.$1;
+        final dz = z - point.$2;
+        if (dx * dx + dz * dz <
+            MainIslandStyle.understorySpacing *
+                MainIslandStyle.understorySpacing) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (tooClose) continue;
+
+      // Keep a clean collar around existing birch and tree trunks.
+      for (final row in kNatureInstances) {
+        final meshIndex = row[0].toInt();
+        if (meshIndex != 0 && meshIndex != 1 &&
+            meshIndex != 15 && meshIndex != 16) {
+          continue;
+        }
+        final dx = x - row[13];
+        final dz = z - row[15];
+        if (dx * dx + dz * dz <
+            MainIslandStyle.understoryTreeClearance *
+                MainIslandStyle.understoryTreeClearance) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (tooClose) continue;
+
+      final groundY = _calculateGroundElevation(x, z);
+      final cluster = three.Group()
+        ..name = 'main_island_understory_$placed'
+        ..position.set(x, groundY + 0.12, z);
+      const leaves = <({double x, double y, double z, double sx, double sy, double sz})>[
+        (x: -0.48, y: 0.28, z: 0.10, sx: 0.78, sy: 0.68, sz: 0.72),
+        (x: 0.45, y: 0.34, z: -0.16, sx: 0.86, sy: 0.72, sz: 0.78),
+        (x: 0.02, y: 0.56, z: 0.48, sx: 0.72, sy: 0.66, sz: 0.70),
+      ];
+      for (var leaf = 0; leaf < leaves.length; leaf++) {
+        final spot = leaves[leaf];
+        cluster.add(three.Mesh(
+          leafGeometry,
+          leafMaterials[(placed + leaf) % leafMaterials.length],
+        )
+          ..name = 'main_island_understory_leaf_${placed}_$leaf'
+          ..position.set(spot.x, spot.y, spot.z)
+          ..scale.set(spot.sx, spot.sy, spot.sz));
+      }
+      if (placed % MainIslandStyle.bloomEveryClusters == 0) {
+        cluster.add(three.Mesh(
+          bloomGeometry,
+          bloomMaterials[(placed ~/ MainIslandStyle.bloomEveryClusters) %
+              bloomMaterials.length],
+        )
+          ..name = 'main_island_understory_bloom_$placed'
+          ..position.set(0.08, 0.93, 0.06));
+      }
+      _scene.add(cluster);
+      occupied.add((x, z));
+      placed++;
+    }
+
+    _recordPrototypeDiagnostic(
+      'MAIN ISLAND undergrowth | clusters=$placed '
+      'leaves=${placed * MainIslandStyle.leavesPerCluster} attempts=$attempts',
+    );
   }
 
   void _buildCrystalGeodes() {

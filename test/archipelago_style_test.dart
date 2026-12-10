@@ -16,10 +16,16 @@ void main() {
       expect(ArchipelagoStyle.mossCrownHorizontalRatio, greaterThan(0.5));
     });
 
-    test('nine islands produce 60 intentional detail meshes', () {
+    test('six smaller islands produce 40 intentional detail meshes', () {
+      expect(ArchipelagoStyle.totalIslandCount, 6);
+      expect(ArchipelagoStyle.minimumIslandScale, lessThan(1.0));
+      expect(ArchipelagoStyle.maximumIslandScale, lessThan(1.2));
       expect(
-        ArchipelagoStyle.detailMeshCount(mossIslands: 6, meadowIslands: 3),
-        60,
+        ArchipelagoStyle.detailMeshCount(
+          mossIslands: ArchipelagoStyle.mossIslandCount,
+          meadowIslands: ArchipelagoStyle.meadowIslandCount,
+        ),
+        40,
       );
     });
   });

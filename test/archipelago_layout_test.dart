@@ -4,18 +4,15 @@ import 'package:jannti/three/archipelago_layout.dart';
 void main() {
   group('Archipelago camera projection', () {
     const anchors = <ArchipelagoScreenSpot>[
-      (nx: -0.92, ny: 0.70, depthFactor: 0.66),
-      (nx: -0.42, ny: 0.91, depthFactor: 0.78),
-      (nx: 0.38, ny: 0.91, depthFactor: 0.82),
-      (nx: 0.91, ny: 0.62, depthFactor: 0.72),
-      (nx: 0.96, ny: 0.02, depthFactor: 0.84),
-      (nx: 0.48, ny: -0.84, depthFactor: 0.76),
-      (nx: -0.34, ny: -0.91, depthFactor: 0.68),
-      (nx: -0.91, ny: -0.58, depthFactor: 0.86),
-      (nx: -0.96, ny: 0.02, depthFactor: 0.74),
+      (nx: -0.86, ny: 0.68, depthFactor: 0.74),
+      (nx: 0.62, ny: 0.78, depthFactor: 0.88),
+      (nx: 0.92, ny: 0.10, depthFactor: 0.78),
+      (nx: 0.54, ny: -0.76, depthFactor: 0.90),
+      (nx: -0.52, ny: -0.80, depthFactor: 0.82),
+      (nx: -0.92, ny: -0.16, depthFactor: 0.76),
     ];
 
-    test('all nine anchors stay finite in landscape and portrait', () {
+    test('all six anchors stay finite in landscape and portrait', () {
       for (final viewport in [(1231.0, 713.0), (393.0, 873.0)]) {
         final points = ArchipelagoLayout.project(
           camera: (150, 172, 180),
@@ -25,7 +22,7 @@ void main() {
           homeDistance: 221,
           spots: anchors,
         );
-        expect(points, hasLength(9));
+        expect(points, hasLength(6));
         for (var i = 0; i < points.length; i++) {
           final point = points[i];
           expect(point.x.isFinite && point.y.isFinite && point.z.isFinite, isTrue);
@@ -75,8 +72,8 @@ void main() {
         spots: anchors,
       );
       final depths = points.map((point) => point.depth).toList()..sort();
-      expect(depths.first, closeTo(145.86, 1e-2));
-      expect(depths.last, closeTo(190.06, 1e-2));
+      expect(depths.first, closeTo(163.54, 1e-2));
+      expect(depths.last, closeTo(198.90, 1e-2));
       expect(depths.toSet(), hasLength(anchors.length));
     });
 
