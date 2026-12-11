@@ -4933,7 +4933,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                       child: Text(
-                        'PROD #$_productionBuildNumber · ${_productionCommit.length > 7 ? _productionCommit.substring(0, 7) : _productionCommit}\\n$_groundCoverageStatus',
+                        'PROD #$_productionBuildNumber · ${_productionCommit.length > 7 ? _productionCommit.substring(0, 7) : _productionCommit}\n$_groundCoverageStatus',
                         textDirection: TextDirection.ltr,
                         style: const TextStyle(
                           color: Color(0xFFE5F2C6),
