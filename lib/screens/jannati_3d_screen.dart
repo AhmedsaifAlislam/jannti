@@ -535,6 +535,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   bool _groundTexturesRequested = false;
   final List<three.Mesh> _groundSurfaceMeshes = <three.Mesh>[];
   MainIslandGroundSurface? _groundSurface;
+  String _groundCoverageStatus = 'GROUND pending';
   final List<({three.Object3D object, double offset})> _groundCoverObjects =
       <({three.Object3D object, double offset})>[];
 
@@ -1507,6 +1508,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         }
       },
     );
+    final firstLocations = uncoveredLocations
+        .take(3)
+        .map((point) =>
+            '(${point[0].toStringAsFixed(0)},${point[1].toStringAsFixed(0)})')
+        .join(' ');
+    _groundCoverageStatus =
+        'GROUND ${(coverage.coverageRatio * 100).toStringAsFixed(1)}% '
+        '· gaps ${coverage.uncoveredSamples}'
+        '${firstLocations.isEmpty ? '' : ' · $firstLocations'}';
     _reconcileObjectsWithMainIslandGround();
     debugPrint(
       '🗺 main-island ground sampler ready | '
@@ -4923,7 +4933,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                       child: Text(
-                        'PROD #$_productionBuildNumber · ${_productionCommit.length > 7 ? _productionCommit.substring(0, 7) : _productionCommit}',
+                        'PROD #$_productionBuildNumber · ${_productionCommit.length > 7 ? _productionCommit.substring(0, 7) : _productionCommit}\\n$_groundCoverageStatus',
                         textDirection: TextDirection.ltr,
                         style: const TextStyle(
                           color: Color(0xFFE5F2C6),
