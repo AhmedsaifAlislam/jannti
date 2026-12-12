@@ -1379,6 +1379,20 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               mat.side = three.DoubleSide;
               mat.metalness = 0.0;
               mat.emissive?.setHex(0x0C0C0C);
+
+              // Ground-family grading: preserve each GLB's original UV palette
+              // and geometry, but give meadow variants and the path distinct,
+              // restrained albedo balance so the main island reads as one
+              // continuous meadow with a legible earthy route.
+              final groundTint = switch (i) {
+                8 => 0xE5F1D8, // meadow_a: fresh, slightly cool green
+                9 => 0xDCEBCF, // meadow_b: deeper moss-green family
+                10 => 0xF0E2CA, // meadow_path: muted warm soil/stone
+                _ => null,
+              };
+              if (groundTint != null) {
+                mat.color?.setHex(groundTint);
+              }
               mat.needsUpdate = true;
             }
           }
