@@ -1472,7 +1472,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         // تحرير مسار الإطارات (Event Loop) لضمان دوران أنيميشن التحميل بنعومة فائقة دون تقطيع
         await Future<void>.delayed(Duration.zero);
       } catch (e) {
-        debugPrint('⚠️ nature island failed: $path $e');
+        debugPrint('⚠️ nature island failed at mesh index $i: $e');
       }
     }
     _captureMainIslandGroundSurface();
