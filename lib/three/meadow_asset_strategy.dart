@@ -18,8 +18,8 @@ String? kReferenceMeadowAssetPath(int meshIndex) => switch (meshIndex) {
 /// Values: (activeMaxY - referenceMaxY) × placement Y scale.
 double referenceMeadowVerticalCompensation(int meshIndex) =>
     switch (meshIndex) {
-      8 => 1.6612,
-      9 => 1.6980,
-      10 => 1.7049,
+      8 => 1.661241657075,
+      9 => 1.697894277300,
+      10 => 1.704924249600,
       _ => 0.0,
     };

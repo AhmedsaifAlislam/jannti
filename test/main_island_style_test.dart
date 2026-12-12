@@ -38,10 +38,23 @@ void main() {
       expect(kReferenceMeadowAssetPath(11), isNull);
     });
 
-    test('compensates each reference mesh local vertical origin', () {
-      expect(referenceMeadowVerticalCompensation(8), closeTo(2.212776, 1e-5));
-      expect(referenceMeadowVerticalCompensation(9), closeTo(2.291356, 1e-5));
-      expect(referenceMeadowVerticalCompensation(10), closeTo(2.462874, 1e-5));
+    test('aligns reference top surfaces with the active meadow below river level', () {
+      // [active max Y, reference max Y, placement Y scale, placement Y].
+      const meshes = <List<double>>[
+        [2.8251443, 0.6123682, 0.75075, -2.1618],
+        [2.9172597, 0.6259044, 0.74100, -2.1618],
+        [3.3307238, 0.8678502, 0.69225, -2.1617],
+      ];
+      for (var i = 0; i < meshes.length; i++) {
+        final mesh = meshes[i];
+        final activeTop = mesh[3] + mesh[0] * mesh[2];
+        final referenceTop =
+            mesh[3] + mesh[1] * mesh[2] +
+            referenceMeadowVerticalCompensation(i + 8);
+        expect(referenceTop, closeTo(activeTop, 1e-6));
+        // Even the highest path surface stays below the river's water plane.
+        expect(referenceTop, lessThan(0.26));
+      }
       expect(referenceMeadowVerticalCompensation(0), 0);
     });
   });
