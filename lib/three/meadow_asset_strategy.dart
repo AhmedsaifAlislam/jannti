@@ -95,3 +95,44 @@ extension MainGroundStyleDetails on MainGroundStyle {
     MainGroundStyle.layeredEarth => 0.86,
   };
 }
+
+/// Geometry budget and micro-relief profile for each production ground treatment.
+/// Imported meadow meshes remain the walkable base; batched meshes add low-poly
+/// surface relief without multiplying draw calls.
+class MainGroundDetailProfile {
+  final int patchCount;
+  final double minimumRadius;
+  final double maximumRadius;
+  final double elongation;
+  final double relief;
+  final List<int> palette;
+
+  const MainGroundDetailProfile({
+    required this.patchCount,
+    required this.minimumRadius,
+    required this.maximumRadius,
+    required this.elongation,
+    required this.relief,
+    required this.palette,
+  });
+
+  static const Map<MainGroundStyle, MainGroundDetailProfile?> profiles = {
+    MainGroundStyle.naturalReference: MainGroundDetailProfile(
+      patchCount: 64, minimumRadius: 0.32, maximumRadius: 0.78,
+      elongation: 1.25, relief: 0.075,
+      palette: [0x527C3F, 0x789653, 0xA18C62, 0x647F45],
+    ),
+    MainGroundStyle.originalForest: null,
+    MainGroundStyle.emeraldMeadow: MainGroundDetailProfile(
+      patchCount: 42, minimumRadius: 0.58, maximumRadius: 1.22,
+      elongation: 1.12, relief: 0.12,
+      palette: [0x397D43, 0x4B9450, 0x63A85B, 0x347448],
+    ),
+    MainGroundStyle.layeredEarth: MainGroundDetailProfile(
+      patchCount: 72, minimumRadius: 0.34, maximumRadius: 0.88,
+      elongation: 2.45, relief: 0.16,
+      palette: [0x76543A, 0x96704B, 0xB18A5D, 0x5F6940],
+    ),
+  };
+}
+

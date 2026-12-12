@@ -1524,6 +1524,129 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     );
   }
 
+  /// Builds a style's walkable source and its batched geometric surface treatment.
+  /// Decorative relief is excluded from the sampler, preserving planting heights.
+  Future<void> _buildMainGroundStyle(
+    three.Group parent,
+    MainGroundStyle style, {
+    bool deferGroundReconcile = false,
+  }) async {
+    await _buildNatureIsland(
+      parent,
+      groundOnly: true,
+      groundStyle: style,
+      deferGroundReconcile: deferGroundReconcile,
+    );
+    if (_disposed || _groundSurface == null) return;
+    _buildGroundMicroRelief(parent, style);
+  }
+
+  /// One indexed mesh for the complete style: no per-patch draw calls.
+  void _buildGroundMicroRelief(three.Group parent, MainGroundStyle style) {
+    final profile = MainGroundDetailProfile.profiles[style];
+    final surface = _groundSurface;
+    if (profile == null || surface == null) return;
+
+    final rng = Random(0x4A414E + style.index * 7919);
+    final positions = <double>[];
+    final colors = <double>[];
+    final indices = <int>[];
+    var placed = 0;
+    var attempts = 0;
+    const sides = 7;
+
+    while (placed < profile.patchCount && attempts < profile.patchCount * 90) {
+      attempts++;
+      final x = _kPlantMinX + rng.nextDouble() * (_kPlantMaxX - _kPlantMinX);
+      final z = _kPlantMinZ + rng.nextDouble() * (_kPlantMaxZ - _kPlantMinZ);
+      if (!_isPlantable(x, z)) continue;
+      final courtX = (x - _kPlateauX) / _kPavingRadiusX;
+      final courtZ = (z - _kPlateauZ) / _kPavingRadiusZ;
+      if (courtX * courtX + courtZ * courtZ < 1.8) continue;
+
+      final radius = profile.minimumRadius +
+          rng.nextDouble() * (profile.maximumRadius - profile.minimumRadius);
+      final angle = rng.nextDouble() * pi * 2;
+      final ca = cos(angle);
+      final sa = sin(angle);
+      final baseIndex = positions.length ~/ 3;
+      final baseY = surface.heightAt(x, z);
+      if (baseY == null) continue;
+
+      final colorHex = profile.palette[rng.nextInt(profile.palette.length)];
+      final red = ((colorHex >> 16) & 0xFF) / 255.0;
+      final green = ((colorHex >> 8) & 0xFF) / 255.0;
+      final blue = (colorHex & 0xFF) / 255.0;
+      positions.addAll([x, baseY + 0.025, z]);
+      colors.addAll([red, green, blue]);
+
+      var valid = true;
+      final ring = <(double, double, double)>[];
+      for (var side = 0; side < sides; side++) {
+        final theta = side / sides * pi * 2;
+        final wobble = 0.78 + rng.nextDouble() * 0.34;
+        final localX = cos(theta) * radius * profile.elongation * wobble;
+        final localZ = sin(theta) * radius / sqrt(profile.elongation) * wobble;
+        final px = x + localX * ca - localZ * sa;
+        final pz = z + localX * sa + localZ * ca;
+        final py = surface.heightAt(px, pz);
+        if (py == null) {
+          valid = false;
+          break;
+        }
+        final relief = sin(theta * 2 + angle) * profile.relief;
+        ring.add((px, py + 0.025 + relief, pz));
+      }
+      if (!valid) {
+        positions.removeRange(positions.length - 3, positions.length);
+        colors.removeRange(colors.length - 3, colors.length);
+        continue;
+      }
+
+      for (final vertex in ring) {
+        positions.addAll([vertex.$1, vertex.$2, vertex.$3]);
+        final shade = 0.88 + rng.nextDouble() * 0.22;
+        colors.addAll([
+          (red * shade).clamp(0.0, 1.0),
+          (green * shade).clamp(0.0, 1.0),
+          (blue * shade).clamp(0.0, 1.0),
+        ]);
+      }
+      for (var side = 0; side < sides; side++) {
+        final current = baseIndex + 1 + side;
+        final next = baseIndex + 1 + (side + 1) % sides;
+        indices.addAll([baseIndex, current, next]);
+      }
+      placed++;
+    }
+
+    if (indices.isEmpty) return;
+    final geometry = three.BufferGeometry();
+    geometry.setAttribute(
+      'position',
+      three.Float32BufferAttribute(Float32Array.from(positions), 3),
+    );
+    geometry.setAttribute(
+      'color',
+      three.Float32BufferAttribute(Float32Array.from(colors), 3),
+    );
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    final material = three.MeshPhongMaterial({
+      'vertexColors': true,
+      'side': three.DoubleSide,
+      'shininess': 3,
+      'flatShading': true,
+    });
+    final reliefMesh = three.Mesh(geometry, material)
+      ..name = 'ground_micro_relief_\${style.name}';
+    parent.add(reliefMesh);
+    debugPrint(
+      'ground relief \${style.name} | patches=$placed '
+      'triangles=\${indices.length ~/ 3} vertices=\${positions.length ~/ 3}',
+    );
+  }
+
   /// Loads and parses each ground GLB once per preview session. Keeping the
   /// Future in the cache also coalesces concurrent requests for the same file.
   Future<dynamic> _loadGroundGltfCached(String assetPath) async {
@@ -1761,11 +1884,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     // The preview can then replace only the three ground meshes without
     // rebuilding the rest of the 3D scene or touching persisted garden objects.
     _trackAsset(_buildNatureIsland(natureEnvironmentGroup));
-    _trackAsset(_buildNatureIsland(
-      natureGroundGroup,
-      groundOnly: true,
-      groundStyle: _mainGroundStyle,
-    ));
+    _trackAsset(_buildMainGroundStyle(natureGroundGroup, _mainGroundStyle));
 
     // كومة التراب تحت الشجرة: مادة واحدة يشترك فيها كل النماذج، فتُنشأ هنا كي
     // تلتقط خامة الطحلب عند وصولها بدل أن تُنشأ متأخرًا بلا خامة.
@@ -5203,10 +5322,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _groundSurfaceMeshes.clear();
     _groundSurface = null;
     try {
-      await _buildNatureIsland(
+      await _buildMainGroundStyle(
         replacement,
-        groundOnly: true,
-        groundStyle: style,
+        style,
         deferGroundReconcile: true,
       );
       if (_disposed) {
