@@ -40,6 +40,25 @@ void main() {
       expect(kMainMeadowTint, isNot(kMainMeadowPathTint));
     });
 
+    test('exposes four distinct ground treatments with bounded path footprints', () {
+      expect(MainGroundStyle.values, hasLength(4));
+      expect(
+        MainGroundStyle.values.map((style) => style.label).toSet(),
+        hasLength(4),
+      );
+      expect(MainGroundStyle.naturalReference.useReferenceMeshes, isTrue);
+      expect(MainGroundStyle.originalForest.useReferenceMeshes, isFalse);
+      expect(MainGroundStyle.originalForest.meadowTint, isNull);
+      for (final style in MainGroundStyle.values) {
+        expect(style.pathFootprintScale, inInclusiveRange(0.80, 1.0));
+        expect(style.description, isNotEmpty);
+      }
+      expect(
+        MainGroundStyle.values.map((style) => style.pathFootprintScale).toSet(),
+        hasLength(4),
+      );
+    });
+
     test('maps only the three meadow-family meshes to reference assets', () {
       expect(kReferenceMeadowAssetPath(8), 'assets/3d/floating_meadow_1.glb');
       expect(kReferenceMeadowAssetPath(9), 'assets/3d/floating_meadow_2.glb');
@@ -69,3 +88,5 @@ void main() {
     });
   });
 }
+
+

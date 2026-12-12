@@ -38,3 +38,60 @@ const int kMainMeadowPathSideTint = 0x6F624D;
 /// Horizontal footprint multiplier for each reference path segment.
 /// The vertical basis is deliberately untouched to preserve top-surface alignment.
 const double kMainMeadowPathFootprintScale = 0.90;
+
+
+/// Runtime-selectable ground treatments used only by the production preview lab.
+/// Each preset changes the actual meadow source and/or its material palette;
+/// shared river, cliff, plateau and foliage assets remain untouched.
+enum MainGroundStyle {
+  naturalReference,
+  originalForest,
+  emeraldMeadow,
+  layeredEarth,
+}
+
+extension MainGroundStyleDetails on MainGroundStyle {
+  String get label => switch (this) {
+    MainGroundStyle.naturalReference => 'Natural Meadow',
+    MainGroundStyle.originalForest => 'Original Forest',
+    MainGroundStyle.emeraldMeadow => 'Emerald Meadow',
+    MainGroundStyle.layeredEarth => 'Layered Earth',
+  };
+
+  String get description => switch (this) {
+    MainGroundStyle.naturalReference => 'Reference meshes · balanced grass and earth path',
+    MainGroundStyle.originalForest => 'Original textured meshes · source artwork preserved',
+    MainGroundStyle.emeraldMeadow => 'Reference meshes · cooler, denser emerald palette',
+    MainGroundStyle.layeredEarth => 'Reference meshes · muted meadow and stronger trail contrast',
+  };
+
+  bool get useReferenceMeshes => this != MainGroundStyle.originalForest;
+
+  int? get meadowTint => switch (this) {
+    MainGroundStyle.naturalReference => 0x78B85A,
+    MainGroundStyle.originalForest => null,
+    MainGroundStyle.emeraldMeadow => 0x65A85E,
+    MainGroundStyle.layeredEarth => 0x8BB66B,
+  };
+
+  int? get pathTint => switch (this) {
+    MainGroundStyle.naturalReference => 0x9A8E73,
+    MainGroundStyle.originalForest => null,
+    MainGroundStyle.emeraldMeadow => 0xA18B68,
+    MainGroundStyle.layeredEarth => 0x92745A,
+  };
+
+  int? get pathSideTint => switch (this) {
+    MainGroundStyle.naturalReference => 0x6F624D,
+    MainGroundStyle.originalForest => null,
+    MainGroundStyle.emeraldMeadow => 0x705A43,
+    MainGroundStyle.layeredEarth => 0x594635,
+  };
+
+  double get pathFootprintScale => switch (this) {
+    MainGroundStyle.naturalReference => 0.90,
+    MainGroundStyle.originalForest => 0.94,
+    MainGroundStyle.emeraldMeadow => 0.88,
+    MainGroundStyle.layeredEarth => 0.86,
+  };
+}

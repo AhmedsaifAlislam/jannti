@@ -179,7 +179,7 @@ class _SavedEntry {
 }
 
 class Jannati3DScreen extends StatefulWidget {
-  const Jannati3DScreen({super.key, this.embedded = false, this.onExit, this.prototypeMode = false});
+  const Jannati3DScreen({super.key, this.embedded = false, this.onExit, this.prototypeMode = false, this.showGroundStyleLab = false});
 
   /// عند التضمين تُعرض الشاشة كتبويب داخل [HomeScreen] بدل مسار مستقل:
   /// لا `Scaffold` ثانٍ ولا `Navigator.pop`، والخروج يعود للرئيسية عبر [onExit].
@@ -190,6 +190,9 @@ class Jannati3DScreen extends StatefulWidget {
 
   /// Opens the isolated procedural prototype without loading production assets.
   final bool prototypeMode;
+
+  /// Enables the temporary ground-style selector in the dedicated preview only.
+  final bool showGroundStyleLab;
 
   @override
   State<Jannati3DScreen> createState() => _Jannati3DScreenState();
@@ -535,6 +538,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   bool _groundTexturesRequested = false;
   final List<three.Mesh> _groundSurfaceMeshes = <three.Mesh>[];
   MainIslandGroundSurface? _groundSurface;
+  three.Group? _terrainGroup;
+  three.Group? _natureGroundGroup;
+  MainGroundStyle _mainGroundStyle = MainGroundStyle.naturalReference;
+  bool _groundStyleSwitching = false;
   String _groundCoverageStatus = 'GROUND pending';
   final List<({three.Object3D object, double offset})> _groundCoverObjects =
       <({three.Object3D object, double offset})>[];
@@ -1348,19 +1355,27 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// الجبال والصخور والمرج لا تعرف التمايل، والبحيرات سطح ماء ساكن.
   static const Set<int> _kNatureSwayMeshes = {0, 1, 15, 16};
 
-  Future<void> _buildNatureIsland(three.Group parent) async {
-    _groundSurfaceMeshes.clear();
+  Future<void> _buildNatureIsland(
+    three.Group parent, {
+    bool groundOnly = false,
+    MainGroundStyle groundStyle = MainGroundStyle.naturalReference,
+  }) async {
+    if (groundOnly) _groundSurfaceMeshes.clear();
     final rowsByMesh = <int, List<List<double>>>{};
     for (final row in kNatureInstances) {
       rowsByMesh.putIfAbsent(row[0].toInt(), () => <List<double>>[]).add(row);
     }
 
     for (var i = 0; i < kNatureMeshPaths.length; i++) {
+      final isGroundMesh = i >= 8 && i <= 10;
+      if (groundOnly != isGroundMesh) continue;
       final rows = rowsByMesh[i];
       if (rows == null || rows.isEmpty) continue;
       try {
       final originalPath = kNatureMeshPaths[i];
-      final referencePath = kReferenceMeadowAssetPath(i);
+      final referencePath = groundOnly && groundStyle.useReferenceMeshes
+          ? kReferenceMeadowAssetPath(i)
+          : null;
       final loader = three_jsm.GLTFLoader();
       dynamic gltf;
       var usedReferenceAsset = false;
@@ -1403,13 +1418,14 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               // its side is darker so the edge reads as a path, not a second
               // grass layer or an accidental yellow patch.
               final groundTint = switch (i) {
-                8 || 9 => kMainMeadowTint,
-                10 => kMainMeadowPathTint,
+                8 || 9 => groundStyle.meadowTint,
+                10 => groundStyle.pathTint,
                 _ => null,
               };
               if (usedReferenceAsset && i == 10 && mat.name == 'nature_side') {
-                mat.color?.setHex(kMainMeadowPathSideTint);
-              } else if (groundTint != null) {
+                final sideTint = groundStyle.pathSideTint;
+                if (sideTint != null) mat.color?.setHex(sideTint);
+              } else if (usedReferenceAsset && groundTint != null) {
                 mat.color?.setHex(groundTint);
               }
               mat.needsUpdate = true;
@@ -1446,9 +1462,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           // Keep the earth path legible without letting its broad reference
           // footprint dominate the meadow. Scale only its horizontal basis;
           // preserve its calibrated vertical alignment and placement center.
-          if (i == 10) {
+          if (groundOnly && i == 10) {
             for (final k in const [0, 1, 2, 8, 9, 10]) {
-              elements[k] *= kMainMeadowPathFootprintScale;
+              elements[k] *= groundStyle.pathFootprintScale;
             }
           }
           // إزاحات النهر السماوي: ثلاثة مجسّمات كانت واقفة في المجرى.
@@ -1481,8 +1497,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         debugPrint('⚠️ nature island failed at mesh index $i: $e');
       }
     }
-    _captureMainIslandGroundSurface();
-    debugPrint('🏝 nature island ready (${kNatureInstances.length} copies)');
+    if (groundOnly) _captureMainIslandGroundSurface();
+    debugPrint(
+      '🏝 nature ${groundOnly ? 'ground' : 'environment'} ready | '
+      'style=${groundStyle.label} copies=${kNatureInstances.length}',
+    );
   }
 
   /// Builds a lightweight spatial index from the actual transformed meadow
@@ -1674,11 +1693,22 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
   void _buildSculptedTerrain() {
     final terrainGroup = three.Group();
+    _terrainGroup = terrainGroup;
+    final natureEnvironmentGroup = three.Group();
+    final natureGroundGroup = three.Group();
+    _natureGroundGroup = natureGroundGroup;
+    terrainGroup.add(natureEnvironmentGroup);
+    terrainGroup.add(natureGroundGroup);
 
-    // الجزيرة كاملة — جبال، بحيرتان، ممرات، مرج — من مشهد
-    // `PP_FreeLowPolyForest_v3.0`. تحلّ محل الأرض المسطّحة والنهر المحفور:
-    // الماء هنا بحيرتان مغلقتان، والمرج بلاطات مصمَّمة لا شبكة مولَّدة.
-    _trackAsset(_buildNatureIsland(terrainGroup));
+    // Keep the walkable meadow isolated from trees, lakes and mountains.
+    // The preview can then replace only the three ground meshes without
+    // rebuilding the rest of the 3D scene or touching persisted garden objects.
+    _trackAsset(_buildNatureIsland(natureEnvironmentGroup));
+    _trackAsset(_buildNatureIsland(
+      natureGroundGroup,
+      groundOnly: true,
+      groundStyle: _mainGroundStyle,
+    ));
 
     // كومة التراب تحت الشجرة: مادة واحدة يشترك فيها كل النماذج، فتُنشأ هنا كي
     // تلتقط خامة الطحلب عند وصولها بدل أن تُنشأ متأخرًا بلا خامة.
@@ -5006,6 +5036,14 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               ),
             ),
 
+            if (widget.showGroundStyleLab)
+              Positioned(
+                top: 72,
+                left: 10,
+                right: 10,
+                child: SafeArea(child: _buildGroundStyleLabPanel()),
+              ),
+
             // 🎬 بطاقة جولة الفردوس السينمائية — تطفو أسفل الشريط العلوي
             if (_isCinematicTour)
               SafeArea(
@@ -5083,6 +5121,158 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     );
   }
 
+
+  Future<void> _selectMainGroundStyle(MainGroundStyle style) async {
+    if (!widget.showGroundStyleLab ||
+        _groundStyleSwitching ||
+        style == _mainGroundStyle) {
+      return;
+    }
+    final terrain = _terrainGroup;
+    if (terrain == null || _disposed) return;
+
+    setState(() => _groundStyleSwitching = true);
+    final previous = _natureGroundGroup;
+    if (previous != null) {
+      terrain.remove(previous);
+      previous.traverse((object) {
+        if (object is three.Mesh) {
+          object.geometry?.dispose();
+          final dynamic material = object.material;
+          if (material is List) {
+            for (final item in material) {
+              try { item?.dispose(); } catch (_) {}
+            }
+          } else {
+            try { material?.dispose(); } catch (_) {}
+          }
+        }
+      });
+    }
+
+    final replacement = three.Group();
+    _natureGroundGroup = replacement;
+    terrain.add(replacement);
+    _groundSurfaceMeshes.clear();
+    _groundSurface = null;
+    _groundCoverageStatus = 'GROUND rebuilding · ${style.label}';
+    _mainGroundStyle = style;
+
+    try {
+      await _buildNatureIsland(
+        replacement,
+        groundOnly: true,
+        groundStyle: style,
+      );
+    } catch (error, stack) {
+      debugPrint('⚠️ ground style switch failed: $error\\n$stack');
+      _groundCoverageStatus = 'GROUND style failed · ${style.label}';
+    } finally {
+      if (mounted && !_disposed) {
+        setState(() => _groundStyleSwitching = false);
+      }
+    }
+  }
+
+  Widget _buildGroundStyleLabPanel() {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 680),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0xED092319),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: const Color(0xFFB7D66B).withValues(alpha: 0.55),
+            ),
+            boxShadow: const [
+              BoxShadow(color: Colors.black38, blurRadius: 18, offset: Offset(0, 6)),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.terrain, color: Color(0xFFD6E9A2), size: 17),
+                      const SizedBox(width: 7),
+                      const Expanded(
+                        child: Text(
+                          'JANNATI · GROUND STYLE LAB',
+                          textDirection: TextDirection.ltr,
+                          style: TextStyle(
+                            color: Color(0xFFE7F2D1),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.45,
+                          ),
+                        ),
+                      ),
+                      if (_groundStyleSwitching)
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Color(0xFFD6E9A2),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    _groundStyleSwitching
+                        ? 'جارٍ استبدال سطح المرج فقط…'
+                        : _mainGroundStyle.description,
+                    style: const TextStyle(color: Colors.white70, fontSize: 10),
+                  ),
+                  const SizedBox(height: 7),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final style in MainGroundStyle.values)
+                        ChoiceChip(
+                          label: Text(style.label),
+                          selected: style == _mainGroundStyle,
+                          onSelected: _groundStyleSwitching
+                              ? null
+                              : (selected) {
+                                  if (selected) _selectMainGroundStyle(style);
+                                },
+                          selectedColor: const Color(0xFF557D43),
+                          backgroundColor: const Color(0xFF193B2B),
+                          labelStyle: TextStyle(
+                            color: style == _mainGroundStyle
+                                ? Colors.white
+                                : Colors.white70,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          side: BorderSide(
+                            color: style == _mainGroundStyle
+                                ? const Color(0xFFD6E9A2)
+                                : Colors.white24,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   /// Minimal test HUD for the isolated asset-free environment.
   Widget _buildProductionFailurePanel(String details) {

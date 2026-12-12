@@ -19,7 +19,7 @@ class JannatiProductionScenePreviewApp extends StatelessWidget {
     return const MaterialApp(
       title: 'جنتي — المشهد الإنتاجي',
       debugShowCheckedModeBanner: false,
-      home: Jannati3DScreen(),
+      home: Jannati3DScreen(showGroundStyleLab: true),
     );
   }
 }
