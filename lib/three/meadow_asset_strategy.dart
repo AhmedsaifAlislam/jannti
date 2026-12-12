@@ -1,8 +1,9 @@
 /// Experimental reference-mesh route for the main-island meadow.
 ///
-/// The reference GLBs preserve the active meshes' X/Z footprints, but their
-/// local vertical origins are lower. The compensation keeps their top surface
-/// aligned with the current placements. Set the flag to false to roll back.
+/// The reference GLBs use a different local vertical origin and a different
+/// top-surface range from the extracted active meshes. Compensation is derived
+/// from the *upper walkable surface*, not the lower bound: aligning the bottom
+/// of these meshes lifts the meadow above the river and hides the water.
 const bool kUseReferenceMeadowAssets = true;
 
 String? kReferenceMeadowAssetPath(int meshIndex) => switch (meshIndex) {
@@ -12,10 +13,13 @@ String? kReferenceMeadowAssetPath(int meshIndex) => switch (meshIndex) {
   _ => null,
 };
 
+/// Vertical offsets align each reference mesh's highest top vertex with the
+/// corresponding active mesh after its placement matrix is applied.
+/// Values: (activeMaxY - referenceMaxY) × placement Y scale.
 double referenceMeadowVerticalCompensation(int meshIndex) =>
     switch (meshIndex) {
-      8 => 2.21277594566345,
-      9 => 2.2913556098938,
-      10 => 2.46287393569946,
+      8 => 1.6612,
+      9 => 1.6980,
+      10 => 1.7049,
       _ => 0.0,
     };

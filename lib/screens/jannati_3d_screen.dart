@@ -297,14 +297,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   ///     ~٧٠–٨٠)، فسدّت الجدران الأرضية الأفق. هذه لقطة ما قبل الإصلاح.
   ///   • (170,130,200) مسافة ٢٩٤ وزاوية **٢٦°** → الجزيرة كاملة، لكن السطح
   ///     يُرى جانبيًا فتنضغط الممرات والبحيرتان في شريط رقيق.
-  ///   • الآن (150,172,180) مسافة **٢٨٩٫٥** وزاوية **٣٦°**: نفس الاتجاه
-  ///     (سمت ٣٩٫٨° عن +z) وارتفاع كادر رأسي ٣٠٧ وحدات (2·d·tan28°)، فتدخل
-  ///     الجزيرة كاملة ويظهر سطحها مائلًا نحو الكاميرا — الممرات والبحيرتان
-  ///     والرصف تُقرأ بلا تكبير.
+  ///   • الكادر الأوسع الحالي (168,193,202) مسافة **٣٢٦** تقريبًا وبزاوية **٣٦°**:
+  ///     (سمت ٣٩٫٨° عن +z). الكادر الحالي أوسع بنحو ١٣٪ ليُظهر طوق الجزيرة
+  ///     كاملًا مع فراغ أكبر حولها، بدل ضغط المشهد على حدود الشاشة.
   /// `_resetCamera` يقرأ هذه القيم نفسها، فأي تعديل يسري على الزر أيضًا.
-  static const double _kHomeX = 150;
-  static const double _kHomeY = 172;
-  static const double _kHomeZ = 180;
+  static const double _kHomeX = 168;
+  static const double _kHomeY = 193;
+  static const double _kHomeZ = 202;
   static const double _kHomeTargetX = 0;
   static const double _kHomeTargetY = 2;
   static const double _kHomeTargetZ = 0;
@@ -1404,9 +1403,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               // restrained albedo balance so the main island reads as one
               // continuous meadow with a legible earthy route.
               final groundTint = switch (i) {
-                8 => 0xE5F1D8, // meadow_a: fresh, slightly cool green
-                9 => 0xDCEBCF, // meadow_b: deeper moss-green family
-                10 => 0xE4CBA5, // meadow_path top: warm earth
+                8 => 0xE9D39C, // meadow_a: pale sun-dried grass
+                9 => 0xE2CB91, // meadow_b: slightly deeper dry meadow
+                10 => 0xE8D0A0, // meadow_path top: warm pale earth
                 _ => null,
               };
               if (usedReferenceAsset && i == 10 && mat.name == 'nature_side') {
@@ -6489,7 +6488,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _controls.enableDamping = true;
     _controls.dampingFactor = 0.08;
     _controls.minDistance = 18;
-    _controls.maxDistance = 340;
+    _controls.maxDistance = 400;
     // ٨٥° تقريبًا: تسمح بالنزول إلى مستوى الأرض تقريبًا بدل التوقف عند ٧٢°.
     _controls.maxPolarAngle = 1.483;
     _controls.panSpeed = 1.25;
