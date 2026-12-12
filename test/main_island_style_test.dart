@@ -30,6 +30,13 @@ void main() {
   });
 
   group('Jannati reference meadow asset experiment', () {
+    test('uses one green palette for meadow variants and a distinct earth path', () {
+      expect(kMainMeadowTint, 0xB6D29A);
+      expect(kMainMeadowPathTint, 0xB99A70);
+      expect(kMainMeadowPathSideTint, 0x806044);
+      expect(kMainMeadowTint, isNot(kMainMeadowPathTint));
+    });
+
     test('maps only the three meadow-family meshes to reference assets', () {
       expect(kReferenceMeadowAssetPath(8), 'assets/3d/floating_meadow_1.glb');
       expect(kReferenceMeadowAssetPath(9), 'assets/3d/floating_meadow_2.glb');

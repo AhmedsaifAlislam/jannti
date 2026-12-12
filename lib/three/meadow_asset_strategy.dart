@@ -23,3 +23,12 @@ double referenceMeadowVerticalCompensation(int meshIndex) =>
       10 => 1.704924249600,
       _ => 0.0,
     };
+
+/// Shared restrained green tint for both meadow mesh variants.
+const int kMainMeadowTint = 0xB6D29A;
+
+/// Earth-toned top of the distinct walking path mesh.
+const int kMainMeadowPathTint = 0xB99A70;
+
+/// Darker side material keeps the path edge readable without another ground layer.
+const int kMainMeadowPathSideTint = 0x806044;

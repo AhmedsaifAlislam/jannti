@@ -1398,18 +1398,17 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               mat.metalness = 0.0;
               mat.emissive?.setHex(0x0C0C0C);
 
-              // Ground-family grading: preserve each GLB's original UV palette
-              // and geometry, but give meadow variants and the path distinct,
-              // restrained albedo balance so the main island reads as one
-              // continuous meadow with a legible earthy route.
+              // Keep both meadow variants on one shared grass palette.
+              // The path remains a deliberate, separate earth-toned surface;
+              // its side is darker so the edge reads as a path, not a second
+              // grass layer or an accidental yellow patch.
               final groundTint = switch (i) {
-                8 => 0xE9D39C, // meadow_a: pale sun-dried grass
-                9 => 0xE2CB91, // meadow_b: slightly deeper dry meadow
-                10 => 0xE8D0A0, // meadow_path top: warm pale earth
+                8 || 9 => kMainMeadowTint,
+                10 => kMainMeadowPathTint,
                 _ => null,
               };
               if (usedReferenceAsset && i == 10 && mat.name == 'nature_side') {
-                mat.color?.setHex(0x806044);
+                mat.color?.setHex(kMainMeadowPathSideTint);
               } else if (groundTint != null) {
                 mat.color?.setHex(groundTint);
               }
