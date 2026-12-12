@@ -34,6 +34,9 @@ void main() {
       expect(kMainMeadowTint, 0x78B85A);
       expect(kMainMeadowPathTint, 0x9A8E73);
       expect(kMainMeadowPathSideTint, 0x6F624D);
+      expect(kMainMeadowPathFootprintScale, 0.90);
+      expect(kMainMeadowPathFootprintScale, greaterThan(0.8));
+      expect(kMainMeadowPathFootprintScale, lessThan(1.0));
       expect(kMainMeadowTint, isNot(kMainMeadowPathTint));
     });
 

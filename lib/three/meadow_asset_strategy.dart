@@ -34,3 +34,7 @@ const int kMainMeadowPathTint = 0x9A8E73;
 
 /// Darker side material keeps the path edge readable without another ground layer.
 const int kMainMeadowPathSideTint = 0x6F624D;
+
+/// Horizontal footprint multiplier for each reference path segment.
+/// The vertical basis is deliberately untouched to preserve top-surface alignment.
+const double kMainMeadowPathFootprintScale = 0.90;

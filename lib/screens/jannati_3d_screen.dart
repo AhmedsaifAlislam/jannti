@@ -1443,6 +1443,14 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               elements[k] = elements[k] * squeeze;
             }
           }
+          // Keep the earth path legible without letting its broad reference
+          // footprint dominate the meadow. Scale only its horizontal basis;
+          // preserve its calibrated vertical alignment and placement center.
+          if (i == 10) {
+            for (final k in const [0, 1, 2, 8, 9, 10]) {
+              elements[k] *= kMainMeadowPathFootprintScale;
+            }
+          }
           // إزاحات النهر السماوي: ثلاثة مجسّمات كانت واقفة في المجرى.
           // المطابقة بـ(الشبكة + الإحداثي) لا بفهرس الصف، لأن الجدول مولَّد
           // وترتيبه يتغيّر مع كل توليد.
