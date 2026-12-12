@@ -1376,54 +1376,47 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final rows = rowsByMesh[i];
       if (rows == null || rows.isEmpty) continue;
       try {
-      final originalPath = kNatureMeshPaths[i];
-      final referencePath = groundOnly && groundStyle.useReferenceMeshes
-          ? kReferenceMeadowAssetPath(i)
-          : null;
-      dynamic gltf;
-      var usedReferenceAsset = false;
-      if (referencePath != null && kUseReferenceMeadowAssets) {
-        try {
-          gltf = groundOnly
-              ? await _loadGroundGltfCached(referencePath)
-              : await three_jsm.GLTFLoader()
-                  .loadAsync(_prototypeModelAssetPath(referencePath))
-                  .timeout(const Duration(seconds: 30));
-          usedReferenceAsset = gltf?['scene'] != null;
-        } catch (error) {
-          debugPrint('⚠️ reference meadow fallback for $referencePath: $error');
-        }
-      }
-      if (gltf?['scene'] == null) {
-        gltf = groundOnly
-            ? await _loadGroundGltfCached(originalPath)
-            : await three_jsm.GLTFLoader()
-                .loadAsync(_prototypeModelAssetPath(originalPath))
-                .timeout(const Duration(seconds: 30));
-        usedReferenceAsset = false;
-      }
-      if (_disposed) return;
-      final path = usedReferenceAsset ? referencePath! : originalPath;
-      final sourceScene = gltf?['scene'];
-      final scene = groundOnly ? sourceScene?.clone(true) : sourceScene;
-      if (groundOnly && scene != null) {
-        // GLTF scene clones share materials by default. Clone materials before
-        // applying a preset tint so cached source assets remain untouched.
-        scene.traverse((child) {
-          if (child is three.Mesh) {
-            final material = child.material;
-            child.material = material is List
-                ? material.map((item) => item?.clone()).toList()
-                : material?.clone();
+        final originalPath = kNatureMeshPaths[i];
+        final referencePath = groundOnly && groundStyle.useReferenceMeshes
+            ? kReferenceMeadowAssetPath(i)
+            : null;
+        dynamic gltf;
+        var usedReferenceAsset = false;
+        if (referencePath != null && kUseReferenceMeadowAssets) {
+          try {
+            gltf = groundOnly
+                ? await _loadGroundGltfCached(referencePath)
+                : await three_jsm.GLTFLoader()
+                    .loadAsync(_prototypeModelAssetPath(referencePath))
+                    .timeout(const Duration(seconds: 30));
+            usedReferenceAsset = gltf?['scene'] != null;
+          } catch (error) {
+            debugPrint('⚠️ reference meadow fallback for $referencePath: $error');
           }
-        });
-      }
+        }
+        if (gltf?['scene'] == null) {
+          gltf = groundOnly
+              ? await _loadGroundGltfCached(originalPath)
+              : await three_jsm.GLTFLoader()
+                  .loadAsync(_prototypeModelAssetPath(originalPath))
+                  .timeout(const Duration(seconds: 30));
+          usedReferenceAsset = false;
+        }
+        if (_disposed) return;
+        final path = usedReferenceAsset ? referencePath! : originalPath;
+        // Keep the parsed GLTF scene as the immutable template. Clone each
+        // placed instance once below; an extra scene-level clone here caused
+        // the ground meshes to pass through two clone layers before rendering.
+        final scene = gltf?['scene'];
+
         if (scene == null) {
           debugPrint('⚠️ nature island scene is null: $path');
           continue;
         }
-        scene.traverse((child) {
-          if (child is three.Mesh) {
+
+        void configureMaterials(three.Object3D target) {
+          target.traverse((child) {
+            if (child is! three.Mesh) return;
             final materials = child.material is List
                 ? child.material as List
                 : [child.material];
@@ -1433,10 +1426,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               mat.metalness = 0.0;
               mat.emissive?.setHex(0x0C0C0C);
 
-              // Keep both meadow variants on one shared grass palette.
-              // The path remains a deliberate, separate earth-toned surface;
-              // its side is darker so the edge reads as a path, not a second
-              // grass layer or an accidental yellow patch.
               final groundTint = switch (i) {
                 8 || 9 => groundStyle.meadowTint,
                 10 => groundStyle.pathTint,
@@ -1450,15 +1439,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               }
               mat.needsUpdate = true;
             }
-          }
-        });
+          });
+        }
+
+        // Environment assets retain their established shared-material path.
+        // Ground instances get private materials after cloning, so a preset
+        // never mutates the cached GLTF template or another active instance.
+        if (!groundOnly) configureMaterials(scene);
         makeTexturesUploadable(scene);
-        // المؤشرات ٣٢-بت في كل تصدير، و`clone` لا يعرف إلا ١٦-بت: التضييق
-        // يجب أن يسبق التخزين وإلا رمى أول نسخة.
         makeModelCloneable(scene);
 
-        // غابة الجزيرة تتنفّس مع المكافآت. التثبيت يسبق `clone` لأن المواد
-        // مشتركة بالمرجع بين النسخ الأربعين، فبرنامج واحد يخدمها كلها.
         if (_kNatureSwayMeshes.contains(i)) {
           installModelSway(
             scene,
@@ -1479,17 +1469,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               elements[k] = elements[k] * squeeze;
             }
           }
-          // Keep the earth path legible without letting its broad reference
-          // footprint dominate the meadow. Scale only its horizontal basis;
-          // preserve its calibrated vertical alignment and placement center.
           if (groundOnly && i == 10) {
             for (final k in const [0, 1, 2, 8, 9, 10]) {
               elements[k] *= groundStyle.pathFootprintScale;
             }
           }
-          // إزاحات النهر السماوي: ثلاثة مجسّمات كانت واقفة في المجرى.
-          // المطابقة بـ(الشبكة + الإحداثي) لا بفهرس الصف، لأن الجدول مولَّد
-          // وترتيبه يتغيّر مع كل توليد.
           for (final shift in kCelestialPropShifts) {
             if (shift[0].toInt() != i) continue;
             if ((elements[12] - shift[1]).abs() > 0.01) continue;
@@ -1497,7 +1481,20 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
             elements[12] = shift[3];
             elements[14] = shift[4];
           }
+
           final copy = scene.clone(true);
+          if (groundOnly) {
+            // Object3D.clone shares material references. Isolate them per
+            // placed ground mesh before applying this style's palette.
+            copy.traverse((child) {
+              if (child is! three.Mesh) return;
+              final material = child.material;
+              child.material = material is List
+                  ? material.map((item) => item?.clone()).toList()
+                  : material?.clone();
+            });
+            configureMaterials(copy);
+          }
           copy.applyMatrix4(matrix);
           if (usedReferenceAsset) {
             copy.position.y += referenceMeadowVerticalCompensation(i);
@@ -1511,10 +1508,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           parent.add(copy);
         }
         debugPrint('🏝 nature ${rows.length}× $path');
-        // تحرير مسار الإطارات (Event Loop) لضمان دوران أنيميشن التحميل بنعومة فائقة دون تقطيع
         await Future<void>.delayed(Duration.zero);
-      } catch (e) {
-        debugPrint('⚠️ nature island failed at mesh index $i: $e');
+      } catch (error, stack) {
+        debugPrint('⚠️ nature island failed at mesh index $i: $error\\n$stack');
       }
     }
     if (groundOnly) {
