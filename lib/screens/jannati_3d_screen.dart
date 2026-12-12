@@ -1387,7 +1387,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               final groundTint = switch (i) {
                 8 => 0xE5F1D8, // meadow_a: fresh, slightly cool green
                 9 => 0xDCEBCF, // meadow_b: deeper moss-green family
-                10 => 0xF0E2CA, // meadow_path: muted warm soil/stone
+                10 => 0xE4CBA5, // meadow_path: clearer warm earth, restrained against meadow greens
                 _ => null,
               };
               if (groundTint != null) {
