@@ -26,6 +26,7 @@ import '../three/model_sway.dart';
 import '../three/model_texture.dart';
 import '../three/main_island_style.dart';
 import '../three/main_island_ground.dart';
+import '../three/meadow_asset_strategy.dart';
 import '../three/nature_layout.dart';
 import '../three/procedural_paradise_prototype.dart';
 import '../utils/garden_assets.dart';
@@ -1358,13 +1359,30 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     for (var i = 0; i < kNatureMeshPaths.length; i++) {
       final rows = rowsByMesh[i];
       if (rows == null || rows.isEmpty) continue;
-      final path = kNatureMeshPaths[i];
-      try {
-        final gltf = await three_jsm.GLTFLoader()
-            .loadAsync(_prototypeModelAssetPath(path))
+      final originalPath = kNatureMeshPaths[i];
+      final referencePath = kReferenceMeadowAssetPath(i);
+      final loader = three_jsm.GLTFLoader();
+      dynamic gltf;
+      var usedReferenceAsset = false;
+      if (referencePath != null && kUseReferenceMeadowAssets) {
+        try {
+          gltf = await loader
+              .loadAsync(_prototypeModelAssetPath(referencePath))
+              .timeout(const Duration(seconds: 30));
+          usedReferenceAsset = gltf?['scene'] != null;
+        } catch (error) {
+          debugPrint('⚠️ reference meadow fallback for $referencePath: $error');
+        }
+      }
+      if (gltf?['scene'] == null) {
+        gltf = await loader
+            .loadAsync(_prototypeModelAssetPath(originalPath))
             .timeout(const Duration(seconds: 30));
-        if (_disposed) return;
-        final scene = gltf?['scene'];
+        usedReferenceAsset = false;
+      }
+      if (_disposed) return;
+      final path = usedReferenceAsset ? referencePath! : originalPath;
+      final scene = gltf?['scene'];
         if (scene == null) {
           debugPrint('⚠️ nature island scene is null: $path');
           continue;
@@ -1387,10 +1405,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               final groundTint = switch (i) {
                 8 => 0xE5F1D8, // meadow_a: fresh, slightly cool green
                 9 => 0xDCEBCF, // meadow_b: deeper moss-green family
-                10 => 0xE4CBA5, // meadow_path: clearer warm earth, restrained against meadow greens
+                10 => 0xE4CBA5, // meadow_path top: warm earth
                 _ => null,
               };
-              if (groundTint != null) {
+              if (usedReferenceAsset && i == 10 && mat.name == 'nature_side') {
+                mat.color?.setHex(0x806044);
+              } else if (groundTint != null) {
                 mat.color?.setHex(groundTint);
               }
               mat.needsUpdate = true;
@@ -1436,6 +1456,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           }
           final copy = scene.clone(true);
           copy.applyMatrix4(matrix);
+          if (usedReferenceAsset) {
+            copy.position.y += referenceMeadowVerticalCompensation(i);
+          }
           copy.updateMatrixWorld(true);
           if (i == 8 || i == 9 || i == 10) {
             copy.traverse((child) {

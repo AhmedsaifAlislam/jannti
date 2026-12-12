@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jannti/three/main_island_style.dart';
+import 'package:jannti/three/meadow_asset_strategy.dart';
 
 void main() {
   group('Main island sculpted silhouette', () {
@@ -25,6 +26,23 @@ void main() {
       expect(MainIslandStyle.cliffWobbleDepthRate, greaterThan(0));
       expect(MainIslandStyle.understoryClusterTarget, 22);
       expect(MainIslandStyle.maximumUnderstoryMeshes, 72);
+    });
+  });
+
+  group('Jannati reference meadow asset experiment', () {
+    test('maps only the three meadow-family meshes to reference assets', () {
+      expect(kReferenceMeadowAssetPath(8), 'assets/3d/floating_meadow_1.glb');
+      expect(kReferenceMeadowAssetPath(9), 'assets/3d/floating_meadow_2.glb');
+      expect(kReferenceMeadowAssetPath(10), 'assets/3d/floating_meadow_path.glb');
+      expect(kReferenceMeadowAssetPath(7), isNull);
+      expect(kReferenceMeadowAssetPath(11), isNull);
+    });
+
+    test('compensates each reference mesh local vertical origin', () {
+      expect(referenceMeadowVerticalCompensation(8), closeTo(2.212776, 1e-5));
+      expect(referenceMeadowVerticalCompensation(9), closeTo(2.291356, 1e-5));
+      expect(referenceMeadowVerticalCompensation(10), closeTo(2.462874, 1e-5));
+      expect(referenceMeadowVerticalCompensation(0), 0);
     });
   });
 }
