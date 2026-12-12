@@ -1359,6 +1359,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     for (var i = 0; i < kNatureMeshPaths.length; i++) {
       final rows = rowsByMesh[i];
       if (rows == null || rows.isEmpty) continue;
+      try {
       final originalPath = kNatureMeshPaths[i];
       final referencePath = kReferenceMeadowAssetPath(i);
       final loader = three_jsm.GLTFLoader();
