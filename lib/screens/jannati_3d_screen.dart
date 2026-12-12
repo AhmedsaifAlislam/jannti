@@ -538,6 +538,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   bool _groundTexturesRequested = false;
   final List<three.Mesh> _groundSurfaceMeshes = <three.Mesh>[];
   MainIslandGroundSurface? _groundSurface;
+  // Parsed GLBs are retained across preview-style changes. The cached source
+  // scenes stay immutable; each style gets cloned materials and shared geometry.
+  final Map<String, Future<dynamic>> _groundGltfCache = <String, Future<dynamic>>{};
   three.Group? _terrainGroup;
   three.Group? _natureGroundGroup;
   MainGroundStyle _mainGroundStyle = MainGroundStyle.naturalReference;
@@ -1359,6 +1362,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     three.Group parent, {
     bool groundOnly = false,
     MainGroundStyle groundStyle = MainGroundStyle.naturalReference,
+    bool deferGroundReconcile = false,
   }) async {
     if (groundOnly) _groundSurfaceMeshes.clear();
     final rowsByMesh = <int, List<List<double>>>{};
@@ -1376,28 +1380,44 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final referencePath = groundOnly && groundStyle.useReferenceMeshes
           ? kReferenceMeadowAssetPath(i)
           : null;
-      final loader = three_jsm.GLTFLoader();
       dynamic gltf;
       var usedReferenceAsset = false;
       if (referencePath != null && kUseReferenceMeadowAssets) {
         try {
-          gltf = await loader
-              .loadAsync(_prototypeModelAssetPath(referencePath))
-              .timeout(const Duration(seconds: 30));
+          gltf = groundOnly
+              ? await _loadGroundGltfCached(referencePath)
+              : await three_jsm.GLTFLoader()
+                  .loadAsync(_prototypeModelAssetPath(referencePath))
+                  .timeout(const Duration(seconds: 30));
           usedReferenceAsset = gltf?['scene'] != null;
         } catch (error) {
           debugPrint('⚠️ reference meadow fallback for $referencePath: $error');
         }
       }
       if (gltf?['scene'] == null) {
-        gltf = await loader
-            .loadAsync(_prototypeModelAssetPath(originalPath))
-            .timeout(const Duration(seconds: 30));
+        gltf = groundOnly
+            ? await _loadGroundGltfCached(originalPath)
+            : await three_jsm.GLTFLoader()
+                .loadAsync(_prototypeModelAssetPath(originalPath))
+                .timeout(const Duration(seconds: 30));
         usedReferenceAsset = false;
       }
       if (_disposed) return;
       final path = usedReferenceAsset ? referencePath! : originalPath;
-      final scene = gltf?['scene'];
+      final sourceScene = gltf?['scene'];
+      final scene = groundOnly ? sourceScene?.clone(true) : sourceScene;
+      if (groundOnly && scene != null) {
+        // GLTF scene clones share materials by default. Clone materials before
+        // applying a preset tint so cached source assets remain untouched.
+        scene.traverse((child) {
+          if (child is three.Mesh) {
+            final material = child.material;
+            child.material = material is List
+                ? material.map((item) => item?.clone()).toList()
+                : material?.clone();
+          }
+        });
+      }
         if (scene == null) {
           debugPrint('⚠️ nature island scene is null: $path');
           continue;
@@ -1497,16 +1517,57 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         debugPrint('⚠️ nature island failed at mesh index $i: $e');
       }
     }
-    if (groundOnly) _captureMainIslandGroundSurface();
+    if (groundOnly) {
+      _captureMainIslandGroundSurface(
+        reconcileObjects: !deferGroundReconcile,
+      );
+    }
     debugPrint(
       '🏝 nature ${groundOnly ? 'ground' : 'environment'} ready | '
       'style=${groundStyle.label} copies=${kNatureInstances.length}',
     );
   }
 
+  /// Loads and parses each ground GLB once per preview session. Keeping the
+  /// Future in the cache also coalesces concurrent requests for the same file.
+  Future<dynamic> _loadGroundGltfCached(String assetPath) async {
+    final existing = _groundGltfCache[assetPath];
+    if (existing != null) return existing;
+    final future = three_jsm.GLTFLoader()
+        .loadAsync(_prototypeModelAssetPath(assetPath))
+        .timeout(const Duration(seconds: 30));
+    _groundGltfCache[assetPath] = future;
+    try {
+      return await future;
+    } catch (_) {
+      if (identical(_groundGltfCache[assetPath], future)) {
+        _groundGltfCache.remove(assetPath);
+      }
+      rethrow;
+    }
+  }
+
+  /// Releases per-style materials while retaining cached shared GLB geometry.
+  void _disposeGroundStyleGroup(three.Group group) {
+    final disposedMaterials = <Object>{};
+    group.traverse((object) {
+      if (object is! three.Mesh) return;
+      final dynamic material = object.material;
+      if (material is List) {
+        for (final item in material) {
+          if (item != null && disposedMaterials.add(item)) {
+            try { item.dispose(); } catch (_) {}
+          }
+        }
+      } else if (material != null && disposedMaterials.add(material)) {
+        try { material.dispose(); } catch (_) {}
+      }
+    });
+  }
+
   /// Builds a lightweight spatial index from the actual transformed meadow
   /// and path triangles. This is the runtime source of truth for ground Y.
-  void _captureMainIslandGroundSurface() {
+  void _captureMainIslandGroundSurface({bool reconcileObjects = true}) {
     final triangles = <MainIslandGroundTriangle>[];
     for (final mesh in _groundSurfaceMeshes) {
       final geometry = mesh.geometry;
@@ -1580,7 +1641,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         'GROUND ${(coverage.coverageRatio * 100).toStringAsFixed(1)}% '
         '· gaps ${coverage.uncoveredSamples}'
         '${firstLocations.isEmpty ? '' : ' · $firstLocations'}';
-    _reconcileObjectsWithMainIslandGround();
+    if (reconcileObjects) _reconcileObjectsWithMainIslandGround();
     debugPrint(
       '🗺 main-island ground sampler ready | '
       'meshes=${_groundSurfaceMeshes.length} triangles=${triangles.length} '
@@ -5133,40 +5194,55 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
     setState(() => _groundStyleSwitching = true);
     final previous = _natureGroundGroup;
-    if (previous != null) {
-      terrain.remove(previous);
-      previous.traverse((object) {
-        if (object is three.Mesh) {
-          object.geometry?.dispose();
-          final dynamic material = object.material;
-          if (material is List) {
-            for (final item in material) {
-              try { item?.dispose(); } catch (_) {}
-            }
-          } else {
-            try { material?.dispose(); } catch (_) {}
-          }
-        }
-      });
-    }
-
-    final replacement = three.Group();
-    _natureGroundGroup = replacement;
+    final previousMeshes = List<three.Mesh>.of(_groundSurfaceMeshes);
+    final previousSurface = _groundSurface;
+    final previousCoverage = _groundCoverageStatus;
+    final replacement = three.Group()
+      ..name = 'main_island_ground_${style.name}'
+      ..visible = false;
     terrain.add(replacement);
+
+    // Keep the old ground and sampler alive until the new meshes are fully
+    // loaded, parsed, instantiated and audited. This prevents blue/empty gaps.
     _groundSurfaceMeshes.clear();
     _groundSurface = null;
-    _groundCoverageStatus = 'GROUND rebuilding · ${style.label}';
-    _mainGroundStyle = style;
-
     try {
       await _buildNatureIsland(
         replacement,
         groundOnly: true,
         groundStyle: style,
+        deferGroundReconcile: true,
       );
+      if (_disposed) {
+        terrain.remove(replacement);
+        _disposeGroundStyleGroup(replacement);
+        return;
+      }
+      if (_groundSurface == null || _groundSurfaceMeshes.isEmpty) {
+        throw StateError('Ground style produced no walkable surface meshes');
+      }
+
+      // Atomic visual commit: reveal the complete replacement, then retire
+      // the previous group. No intermediate frame can expose a missing floor.
+      replacement.visible = true;
+      if (previous != null) {
+        previous.visible = false;
+        terrain.remove(previous);
+        _disposeGroundStyleGroup(previous);
+      }
+      _natureGroundGroup = replacement;
+      _mainGroundStyle = style;
+      _reconcileObjectsWithMainIslandGround();
+      debugPrint('✅ ground style committed: ${style.label}');
     } catch (error, stack) {
-      debugPrint('⚠️ ground style switch failed: $error\\n$stack');
-      _groundCoverageStatus = 'GROUND style failed · ${style.label}';
+      terrain.remove(replacement);
+      _disposeGroundStyleGroup(replacement);
+      _groundSurfaceMeshes
+        ..clear()
+        ..addAll(previousMeshes);
+      _groundSurface = previousSurface;
+      _groundCoverageStatus = previousCoverage;
+      debugPrint('⚠️ ground style switch rolled back: $error\\n$stack');
     } finally {
       if (mounted && !_disposed) {
         setState(() => _groundStyleSwitching = false);
