@@ -32,8 +32,8 @@ void main() {
   group('Jannati reference meadow asset experiment', () {
     test('uses one green palette for meadow variants and a distinct earth path', () {
       expect(kMainMeadowTint, 0x78B85A);
-      expect(kMainMeadowPathTint, 0xB99A70);
-      expect(kMainMeadowPathSideTint, 0x806044);
+      expect(kMainMeadowPathTint, 0x9A8E73);
+      expect(kMainMeadowPathSideTint, 0x6F624D);
       expect(kMainMeadowTint, isNot(kMainMeadowPathTint));
     });
 

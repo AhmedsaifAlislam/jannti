@@ -30,7 +30,7 @@ double referenceMeadowVerticalCompensation(int meshIndex) =>
 const int kMainMeadowTint = 0x78B85A;
 
 /// Earth-toned top of the distinct walking path mesh.
-const int kMainMeadowPathTint = 0xB99A70;
+const int kMainMeadowPathTint = 0x9A8E73;
 
 /// Darker side material keeps the path edge readable without another ground layer.
-const int kMainMeadowPathSideTint = 0x806044;
+const int kMainMeadowPathSideTint = 0x6F624D;
