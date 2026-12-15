@@ -18,6 +18,37 @@ void main() {
       expect(layered.relief, greaterThan(natural.relief));
     });
 
+    test('ground styles sculpt real geometry with bounded path relief', () {
+      for (final style in MainGroundStyle.values) {
+        final meadow = MainGroundDetailProfile.terrainAmplitude(style, 8);
+        final path = MainGroundDetailProfile.terrainAmplitude(style, 10);
+        expect(path, lessThanOrEqualTo(meadow));
+        expect(meadow, lessThanOrEqualTo(0.15));
+      }
+      expect(
+        MainGroundDetailProfile.terrainOffset(
+          MainGroundStyle.originalForest, 8, 12, 7,
+        ),
+        0,
+      );
+      expect(
+        MainGroundDetailProfile.terrainOffset(
+          MainGroundStyle.naturalReference, 8, 12, 7,
+        ),
+        isNot(0),
+      );
+      expect(
+        MainGroundDetailProfile.terrainOffset(
+          MainGroundStyle.layeredEarth, 8, 12, 7,
+        ),
+        isNot(
+          MainGroundDetailProfile.terrainOffset(
+            MainGroundStyle.emeraldMeadow, 8, 12, 7,
+          ),
+        ),
+      );
+    });
+
     test('all relief profiles stay within a lightweight vertex budget', () {
       final total = MainGroundDetailProfile.profiles.values
           .whereType<MainGroundDetailProfile>()

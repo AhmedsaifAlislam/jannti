@@ -116,6 +116,45 @@ class MainGroundDetailProfile {
     required this.palette,
   });
 
+  /// Maximum vertical displacement applied to the actual walkable mesh.
+  /// Paths are intentionally flatter than the surrounding meadow.
+  static double terrainAmplitude(MainGroundStyle style, int meshIndex) {
+    if (style == MainGroundStyle.originalForest) return 0.0;
+    final base = switch (style) {
+      MainGroundStyle.naturalReference => 0.105,
+      MainGroundStyle.originalForest => 0.0,
+      MainGroundStyle.emeraldMeadow => 0.065,
+      MainGroundStyle.layeredEarth => 0.145,
+    };
+    return meshIndex == 10 ? base * 0.24 : base;
+  }
+
+  /// Deterministic, bounded low-frequency sculpting in mesh-local coordinates.
+  /// The two wave bands avoid a repetitive grid while retaining a walkable top.
+  static double terrainOffset(
+    MainGroundStyle style,
+    int meshIndex,
+    double x,
+    double z,
+  ) {
+    final amplitude = terrainAmplitude(style, meshIndex);
+    if (amplitude == 0) return 0;
+    final broad = sin(x * 0.105 + z * 0.071) *
+        cos(z * 0.092 - x * 0.043);
+    final detail = sin(x * 0.235 + z * 0.181) *
+        cos(z * 0.207 - x * 0.119);
+    final ridge = style == MainGroundStyle.layeredEarth
+        ? sin(x * 0.075 - z * 0.14).abs() * 0.22
+        : 0.0;
+    final smooth = switch (style) {
+      MainGroundStyle.naturalReference => broad * 0.72 + detail * 0.28,
+      MainGroundStyle.originalForest => 0.0,
+      MainGroundStyle.emeraldMeadow => broad * 0.88 + detail * 0.12,
+      MainGroundStyle.layeredEarth => broad * 0.52 + detail * 0.24 + ridge,
+    };
+    return amplitude * smooth;
+  }
+
   static const Map<MainGroundStyle, MainGroundDetailProfile?> profiles = {
     MainGroundStyle.naturalReference: MainGroundDetailProfile(
       patchCount: 64, minimumRadius: 0.32, maximumRadius: 0.78,

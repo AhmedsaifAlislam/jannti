@@ -1484,6 +1484,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
           final copy = scene.clone(true);
           if (groundOnly) {
+            // Ground geometry is also shared by Object3D.clone. Give this
+            // style instance a private sculpted vertex buffer before placement.
+            _sculptGroundInstance(copy, groundStyle, i);
             // Object3D.clone shares material references. Isolate them per
             // placed ground mesh before applying this style's palette.
             copy.traverse((child) {
@@ -1522,6 +1525,37 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       '🏝 nature ${groundOnly ? 'ground' : 'environment'} ready | '
       'style=${groundStyle.label} copies=${kNatureInstances.length}',
     );
+  }
+
+  /// Deforms a private geometry clone so each style changes the actual
+  /// walkable terrain silhouette, not only decorative overlays or tint values.
+  void _sculptGroundInstance(three.Object3D root, MainGroundStyle style, int meshIndex) {
+    if (style == MainGroundStyle.originalForest) return;
+    root.traverse((child) {
+      if (child is! three.Mesh) return;
+      final sourceGeometry = child.geometry;
+      if (sourceGeometry == null) return;
+      final geometry = sourceGeometry.clone();
+      final sourcePosition = geometry.getAttribute('position');
+      if (sourcePosition == null || sourcePosition.count < 3) return;
+      final sculpted = <double>[];
+      for (var vertex = 0; vertex < sourcePosition.count; vertex++) {
+        final x = sourcePosition.getX(vertex);
+        final y = sourcePosition.getY(vertex);
+        final z = sourcePosition.getZ(vertex);
+        sculpted.add(x);
+        sculpted.add(y + MainGroundDetailProfile.terrainOffset(
+          style, meshIndex, x, z,
+        ));
+        sculpted.add(z);
+      }
+      geometry.setAttribute(
+        'position',
+        three.Float32BufferAttribute(Float32Array.from(sculpted), 3),
+      );
+      geometry.computeVertexNormals();
+      child.geometry = geometry;
+    });
   }
 
   /// Builds a style's walkable source and its batched geometric surface treatment.
