@@ -5271,31 +5271,60 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               ),
             ),
 
-            // Temporary deployment fingerprint: visible only on the production preview.
+            // Production diagnostics: below the top HUD and directly copyable.
             Positioned(
-              top: 8,
+              top: 82,
               left: 8,
               child: SafeArea(
-                child: IgnorePointer(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 350),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: const Color(0xE6082118),
-                      borderRadius: BorderRadius.circular(7),
+                      color: const Color(0xF20A2118),
+                      borderRadius: BorderRadius.circular(9),
                       border: Border.all(
-                        color: const Color(0xFFB7D66B).withValues(alpha: 0.72),
+                        color: const Color(0xFFB7D66B).withValues(alpha: 0.82),
                       ),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                      child: Text(
-                        'PROD #$_productionBuildNumber · ${_productionCommit.length > 7 ? _productionCommit.substring(0, 7) : _productionCommit}\n$_groundCoverageStatus\n$_groundBoundsStatus',
-                        textDirection: TextDirection.ltr,
-                        style: const TextStyle(
-                          color: Color(0xFFE5F2C6),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.45,
-                        ),
+                      padding: const EdgeInsets.fromLTRB(9, 6, 4, 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Flexible(
+                            child: SelectableText(
+                              'PROD #$_productionBuildNumber · ${_productionCommit.length > 7 ? _productionCommit.substring(0, 7) : _productionCommit}\\n$_groundCoverageStatus\\n$_groundBoundsStatus',
+                              textDirection: TextDirection.ltr,
+                              style: const TextStyle(
+                                color: Color(0xFFE5F2C6),
+                                fontSize: 10,
+                                height: 1.25,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.25,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 32,
+                              height: 32,
+                            ),
+                            padding: EdgeInsets.zero,
+                            tooltip: 'نسخ تشخيص الأرضية',
+                            onPressed: () {
+                              Clipboard.setData(ClipboardData(
+                                text: 'PROD #$_productionBuildNumber · $_productionCommit\\n$_groundCoverageStatus\\n$_groundBoundsStatus',
+                              ));
+                            },
+                            icon: const Icon(
+                              Icons.copy,
+                              color: Color(0xFFD6E9A2),
+                              size: 16,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
