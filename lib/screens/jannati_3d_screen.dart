@@ -1560,7 +1560,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           }
           parent.add(copy);
         }
-        debugPrint(
+        _recordPrototypeDiagnostic(
           'NATURE FOOTPRINT | index=$i instances=${rows.length} meshes=$footprintMeshes '
           'vertices=$footprintVertices triangles=$footprintTriangles '
           'X=${footprintMinX.toStringAsFixed(2)}..${footprintMaxX.toStringAsFixed(2)} '
