@@ -1356,6 +1356,26 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// الجبال والصخور والمرج لا تعرف التمايل، والبحيرات سطح ماء ساكن.
   static const Set<int> _kNatureSwayMeshes = {0, 1, 15, 16};
 
+  /// Loads each ground GLB once and keeps its parsed scene as an immutable
+  /// template. Failed loads are evicted so a later attempt can retry.
+  Future<dynamic> _loadGroundGltfCached(String path) async {
+    final cached = _groundGltfCache[path];
+    if (cached != null) return await cached;
+
+    final pending = three_jsm.GLTFLoader()
+        .loadAsync(_prototypeModelAssetPath(path))
+        .timeout(const Duration(seconds: 30));
+    _groundGltfCache[path] = pending;
+    try {
+      return await pending;
+    } catch (_) {
+      if (identical(_groundGltfCache[path], pending)) {
+        _groundGltfCache.remove(path);
+      }
+      rethrow;
+    }
+  }
+
   Future<void> _buildNatureIsland(
     three.Group parent, {
     bool groundOnly = false,
