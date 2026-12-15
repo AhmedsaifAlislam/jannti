@@ -1472,6 +1472,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           );
         }
 
+        var footprintMinX = double.infinity, footprintMaxX = double.negativeInfinity;
+        var footprintMinY = double.infinity, footprintMaxY = double.negativeInfinity;
+        var footprintMinZ = double.infinity, footprintMaxZ = double.negativeInfinity;
+        var footprintMeshes = 0, footprintVertices = 0, footprintTriangles = 0;
         for (final row in rows) {
           final matrix = three.Matrix4();
           final elements = matrix.elements;
@@ -1522,6 +1526,33 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
             copy.position.y += referenceMeadowVerticalCompensation(i);
           }
           copy.updateMatrixWorld(true);
+          // Capture the real world-space footprint after instance transforms,
+          // reference compensation, path scaling and ground sculpting.
+          copy.traverse((node) {
+            if (node is! three.Mesh) return;
+            final geometry = node.geometry;
+            if (geometry == null) return;
+            final position = geometry.getAttribute('position');
+            if (position == null || position.count == 0) return;
+            node.updateMatrixWorld(true);
+            final world = node.matrixWorld.elements;
+            footprintMeshes++;
+            footprintVertices += position.count;
+            final index = geometry.index;
+            footprintTriangles += (index == null ? position.count : index.count) ~/ 3;
+            for (var vertex = 0; vertex < position.count; vertex++) {
+              final x = position.getX(vertex), y = position.getY(vertex), z = position.getZ(vertex);
+              final wx = world[0] * x + world[4] * y + world[8] * z + world[12];
+              final wy = world[1] * x + world[5] * y + world[9] * z + world[13];
+              final wz = world[2] * x + world[6] * y + world[10] * z + world[14];
+              if (wx < footprintMinX) footprintMinX = wx;
+              if (wx > footprintMaxX) footprintMaxX = wx;
+              if (wy < footprintMinY) footprintMinY = wy;
+              if (wy > footprintMaxY) footprintMaxY = wy;
+              if (wz < footprintMinZ) footprintMinZ = wz;
+              if (wz > footprintMaxZ) footprintMaxZ = wz;
+            }
+          });
           if (i == 8 || i == 9 || i == 10) {
             copy.traverse((child) {
               if (child is three.Mesh) _groundSurfaceMeshes.add(child);
@@ -1529,6 +1560,14 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           }
           parent.add(copy);
         }
+        debugPrint(
+          'NATURE FOOTPRINT | index=$i instances=${rows.length} meshes=$footprintMeshes '
+          'vertices=$footprintVertices triangles=$footprintTriangles '
+          'X=${footprintMinX.toStringAsFixed(2)}..${footprintMaxX.toStringAsFixed(2)} '
+          'Y=${footprintMinY.toStringAsFixed(2)}..${footprintMaxY.toStringAsFixed(2)} '
+          'Z=${footprintMinZ.toStringAsFixed(2)}..${footprintMaxZ.toStringAsFixed(2)} '
+          'asset=$path',
+        );
         debugPrint('🏝 nature ${rows.length}× $path');
         await Future<void>.delayed(Duration.zero);
       } catch (error, stack) {
