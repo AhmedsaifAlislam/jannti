@@ -1740,6 +1740,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final coverage = _groundSurface!.auditCoverage(
       step: 2.5,
       include: (x, z) =>
+          x >= (groundMinX ?? double.negativeInfinity) &&
+          x <= (groundMaxX ?? double.infinity) &&
+          z >= (groundMinZ ?? double.negativeInfinity) &&
+          z <= (groundMaxZ ?? double.infinity) &&
           !_isInLake(x, z, margin: _kPlantClearance) &&
           !_isOnMountain(x, z, margin: _kPlantClearance) &&
           kCelestialRiverRoute.distanceTo(x, z) >=
@@ -1756,7 +1760,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
             '(${point[0].toStringAsFixed(0)},${point[1].toStringAsFixed(0)})')
         .join(' ');
     _groundCoverageStatus =
-        'GROUND ${(coverage.coverageRatio * 100).toStringAsFixed(1)}% '
+        'MEADOW-BOUNDS ${(coverage.coverageRatio * 100).toStringAsFixed(1)}% '
         '· gaps ${coverage.uncoveredSamples}'
         '${firstLocations.isEmpty ? '' : ' · $firstLocations'}';
     if (reconcileObjects) _reconcileObjectsWithMainIslandGround();
