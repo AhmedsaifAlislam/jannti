@@ -1833,10 +1833,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       if (point[1] > outlineMaxZ) outlineMaxZ = point[1];
     }
     _groundBoundsStatus =
-        'WORLD X ${groundMinX?.toStringAsFixed(1) ?? "n/a"}..${groundMaxX?.toStringAsFixed(1) ?? "n/a"} '
+        'MEADOW/PATH X ${groundMinX?.toStringAsFixed(1) ?? "n/a"}..${groundMaxX?.toStringAsFixed(1) ?? "n/a"} '
         'Z ${groundMinZ?.toStringAsFixed(1) ?? "n/a"}..${groundMaxZ?.toStringAsFixed(1) ?? "n/a"} '
         'Y ${groundMinY?.toStringAsFixed(2) ?? "n/a"}..${groundMaxY?.toStringAsFixed(2) ?? "n/a"}'
-        ' · OUTLINE X ${outlineMinX.toStringAsFixed(1)}..${outlineMaxX.toStringAsFixed(1)} '
+        ' · ISLAND SHELL X ${outlineMinX.toStringAsFixed(1)}..${outlineMaxX.toStringAsFixed(1)} '
         'Z ${outlineMinZ.toStringAsFixed(1)}..${outlineMaxZ.toStringAsFixed(1)}';
     final uncoveredLocations = <List<double>>[];
     final coverage = _groundSurface!.auditCoverage(
