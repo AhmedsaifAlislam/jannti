@@ -1,3 +1,5 @@
+import 'dart:math';
+
 /// Experimental reference-mesh route for the main-island meadow.
 ///
 /// The reference GLBs use a different local vertical origin and a different
