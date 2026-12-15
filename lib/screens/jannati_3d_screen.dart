@@ -546,6 +546,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   MainGroundStyle _mainGroundStyle = MainGroundStyle.naturalReference;
   bool _groundStyleSwitching = false;
   String _groundCoverageStatus = 'GROUND pending';
+  String _groundBoundsStatus = 'BOUNDS pending';
   final List<({three.Object3D object, double offset})> _groundCoverObjects =
       <({three.Object3D object, double offset})>[];
   // Own only geometries cloned/generated for a replaceable ground group.
@@ -1758,6 +1759,17 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// and path triangles. This is the runtime source of truth for ground Y.
   void _captureMainIslandGroundSurface({bool reconcileObjects = true}) {
     final triangles = <MainIslandGroundTriangle>[];
+    double? groundMinX, groundMaxX, groundMinY, groundMaxY, groundMinZ, groundMaxZ;
+    var sourceVertexVisits = 0;
+    var sourceTriangleCount = 0;
+    void includeWorldVertex(three.Vector3 point) {
+      groundMinX = groundMinX == null || point.x < groundMinX! ? point.x : groundMinX;
+      groundMaxX = groundMaxX == null || point.x > groundMaxX! ? point.x : groundMaxX;
+      groundMinY = groundMinY == null || point.y < groundMinY! ? point.y : groundMinY;
+      groundMaxY = groundMaxY == null || point.y > groundMaxY! ? point.y : groundMaxY;
+      groundMinZ = groundMinZ == null || point.z < groundMinZ! ? point.z : groundMinZ;
+      groundMaxZ = groundMaxZ == null || point.z > groundMaxZ! ? point.z : groundMaxZ;
+    }
     for (final mesh in _groundSurfaceMeshes) {
       final geometry = mesh.geometry;
       if (geometry == null) continue;
@@ -1791,6 +1803,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         final acZ = c.z - a.z;
         final normalY = abZ * acX - abX * acZ;
         if (normalY.abs() < 1e-6) continue;
+        includeWorldVertex(a);
+        includeWorldVertex(b);
+        includeWorldVertex(c);
+        sourceVertexVisits += 3;
+        sourceTriangleCount++;
         triangles.add(MainIslandGroundTriangle(
           a.x, a.y, a.z,
           b.x, b.y, b.z,
@@ -1807,6 +1824,20 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       outline: kNatureOutline,
       triangles: triangles,
     );
+    var outlineMinX = double.infinity, outlineMaxX = double.negativeInfinity;
+    var outlineMinZ = double.infinity, outlineMaxZ = double.negativeInfinity;
+    for (final point in kNatureOutline) {
+      if (point[0] < outlineMinX) outlineMinX = point[0];
+      if (point[0] > outlineMaxX) outlineMaxX = point[0];
+      if (point[1] < outlineMinZ) outlineMinZ = point[1];
+      if (point[1] > outlineMaxZ) outlineMaxZ = point[1];
+    }
+    _groundBoundsStatus =
+        'WORLD X ${groundMinX?.toStringAsFixed(1) ?? "n/a"}..${groundMaxX?.toStringAsFixed(1) ?? "n/a"} '
+        'Z ${groundMinZ?.toStringAsFixed(1) ?? "n/a"}..${groundMaxZ?.toStringAsFixed(1) ?? "n/a"} '
+        'Y ${groundMinY?.toStringAsFixed(2) ?? "n/a"}..${groundMaxY?.toStringAsFixed(2) ?? "n/a"}'
+        ' · OUTLINE X ${outlineMinX.toStringAsFixed(1)}..${outlineMaxX.toStringAsFixed(1)} '
+        'Z ${outlineMinZ.toStringAsFixed(1)}..${outlineMaxZ.toStringAsFixed(1)}';
     final uncoveredLocations = <List<double>>[];
     final coverage = _groundSurface!.auditCoverage(
       step: 2.5,
@@ -1834,6 +1865,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     debugPrint(
       '🗺 main-island ground sampler ready | '
       'meshes=${_groundSurfaceMeshes.length} triangles=${triangles.length} '
+      'sourceVertices=$sourceVertexVisits sourceTriangles=$sourceTriangleCount '
+      'worldBoundsX=${groundMinX?.toStringAsFixed(2)}..${groundMaxX?.toStringAsFixed(2)} '
+      'worldBoundsY=${groundMinY?.toStringAsFixed(2)}..${groundMaxY?.toStringAsFixed(2)} '
+      'worldBoundsZ=${groundMinZ?.toStringAsFixed(2)}..${groundMaxZ?.toStringAsFixed(2)} '
       'cells=${_groundSurface!.indexedCellCount} '
       'coverage=${coverage.coveredSamples}/${coverage.expectedSamples} '
       '(${(coverage.coverageRatio * 100).toStringAsFixed(1)}%) '
@@ -5253,7 +5288,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                       child: Text(
-                        'PROD #$_productionBuildNumber · ${_productionCommit.length > 7 ? _productionCommit.substring(0, 7) : _productionCommit}\n$_groundCoverageStatus',
+                        'PROD #$_productionBuildNumber · ${_productionCommit.length > 7 ? _productionCommit.substring(0, 7) : _productionCommit}\n$_groundCoverageStatus\n$_groundBoundsStatus',
                         textDirection: TextDirection.ltr,
                         style: const TextStyle(
                           color: Color(0xFFE5F2C6),
