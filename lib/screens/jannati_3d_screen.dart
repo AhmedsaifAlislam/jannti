@@ -548,6 +548,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   String _groundCoverageStatus = 'GROUND pending';
   final List<({three.Object3D object, double offset})> _groundCoverObjects =
       <({three.Object3D object, double offset})>[];
+  // Own only geometries cloned/generated for a replaceable ground group.
+  // Cached GLB template geometry remains shared and must never be disposed here.
+  final Map<three.Group, Set<three.BufferGeometry>> _groundOwnedGeometries =
+      <three.Group, Set<three.BufferGeometry>>{};
 
   /// النهر السماوي: شبكات الماء والجدار والشلالين. يُبنى مرة عند الإقلاع،
   /// ويُحرَّك في كل إطار بـ[render].
@@ -1363,6 +1367,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     bool groundOnly = false,
     MainGroundStyle groundStyle = MainGroundStyle.naturalReference,
     bool deferGroundReconcile = false,
+    Set<three.BufferGeometry>? ownedGroundGeometries,
   }) async {
     if (groundOnly) _groundSurfaceMeshes.clear();
     final rowsByMesh = <int, List<List<double>>>{};
@@ -1486,7 +1491,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           if (groundOnly) {
             // Ground geometry is also shared by Object3D.clone. Give this
             // style instance a private sculpted vertex buffer before placement.
-            _sculptGroundInstance(copy, groundStyle, i);
+            _sculptGroundInstance(
+              copy,
+              groundStyle,
+              i,
+              ownedGeometries: ownedGroundGeometries,
+            );
             // Object3D.clone shares material references. Isolate them per
             // placed ground mesh before applying this style's palette.
             copy.traverse((child) {
@@ -1529,13 +1539,19 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
   /// Deforms a private geometry clone so each style changes the actual
   /// walkable terrain silhouette, not only decorative overlays or tint values.
-  void _sculptGroundInstance(three.Object3D root, MainGroundStyle style, int meshIndex) {
+  void _sculptGroundInstance(
+    three.Object3D root,
+    MainGroundStyle style,
+    int meshIndex, {
+    Set<three.BufferGeometry>? ownedGeometries,
+  }) {
     if (style == MainGroundStyle.originalForest) return;
     root.traverse((child) {
       if (child is! three.Mesh) return;
       final sourceGeometry = child.geometry;
       if (sourceGeometry == null) return;
       final geometry = sourceGeometry.clone();
+      ownedGeometries?.add(geometry);
       final sourcePosition = geometry.getAttribute('position');
       if (sourcePosition == null || sourcePosition.count < 3) return;
       final sculpted = <double>[];
@@ -1565,18 +1581,29 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     MainGroundStyle style, {
     bool deferGroundReconcile = false,
   }) async {
+    final ownedGeometries = <three.BufferGeometry>{};
+    _groundOwnedGeometries[parent] = ownedGeometries;
     await _buildNatureIsland(
       parent,
       groundOnly: true,
       groundStyle: style,
       deferGroundReconcile: deferGroundReconcile,
+      ownedGroundGeometries: ownedGeometries,
     );
     if (_disposed || _groundSurface == null) return;
-    _buildGroundMicroRelief(parent, style);
+    _buildGroundMicroRelief(
+      parent,
+      style,
+      ownedGeometries: ownedGeometries,
+    );
   }
 
   /// One indexed mesh for the complete style: no per-patch draw calls.
-  void _buildGroundMicroRelief(three.Group parent, MainGroundStyle style) {
+  void _buildGroundMicroRelief(
+    three.Group parent,
+    MainGroundStyle style, {
+    required Set<three.BufferGeometry> ownedGeometries,
+  }) {
     final profile = MainGroundDetailProfile.profiles[style];
     final surface = _groundSurface;
     if (profile == null || surface == null) return;
@@ -1656,6 +1683,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
     if (indices.isEmpty) return;
     final geometry = three.BufferGeometry();
+    ownedGeometries.add(geometry);
     geometry.setAttribute(
       'position',
       three.Float32BufferAttribute(Float32Array.from(positions), 3),
@@ -1700,8 +1728,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     }
   }
 
-  /// Releases per-style materials while retaining cached shared GLB geometry.
+  /// Releases private geometry/materials while retaining cached GLB geometry.
   void _disposeGroundStyleGroup(three.Group group) {
+    final ownedGeometries = _groundOwnedGeometries.remove(group);
+    if (ownedGeometries != null) {
+      for (final geometry in ownedGeometries) {
+        try {
+          geometry.dispose();
+        } catch (_) {}
+      }
+    }
     final disposedMaterials = <Object>{};
     group.traverse((object) {
       if (object is! three.Mesh) return;
