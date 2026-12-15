@@ -58,14 +58,20 @@ class MainIslandGroundCoverage {
       : coveredSamples / expectedSamples;
 }
 
+
+class _MainIslandGroundEdge {
+  final double ax, az, bx, bz;
+  const _MainIslandGroundEdge(this.ax, this.az, this.bx, this.bz);
+}
+
 class MainIslandGroundSurface {
   final List<List<double>> outline;
   final double cellSize;
   final double minimumUpDot;
   final Map<String, List<MainIslandGroundTriangle>> _cells =
       <String, List<MainIslandGroundTriangle>>{};
-  final List<MainIslandGroundTriangle> _walkableTriangles =
-      <MainIslandGroundTriangle>[];
+  final List<_MainIslandGroundEdge> _walkableBoundaryEdges =
+      <_MainIslandGroundEdge>[];
 
   MainIslandGroundSurface({
     required List<List<double>> outline,
@@ -86,7 +92,6 @@ class MainIslandGroundSurface {
       // Keep gently sloped terrain; reject vertical cliff/side faces that
       // happen to project onto the XZ plane and could win the max-height test.
       if (triangle.upDot < minimumUpDot) continue;
-      _walkableTriangles.add(triangle);
       final minX = math.min(triangle.ax, math.min(triangle.bx, triangle.cx));
       final maxX = math.max(triangle.ax, math.max(triangle.bx, triangle.cx));
       final minZ = math.min(triangle.az, math.min(triangle.bz, triangle.cz));
@@ -105,6 +110,36 @@ class MainIslandGroundSurface {
               .add(triangle);
         }
       }
+    }
+    _buildWalkableBoundaryEdges(triangles);
+  }
+
+  void _buildWalkableBoundaryEdges(Iterable<MainIslandGroundTriangle> triangles) {
+    String vertexKey(double x, double z) =>
+        '${x.toStringAsFixed(4)},${z.toStringAsFixed(4)}';
+    String edgeKey(String a, String b) => a.compareTo(b) <= 0 ? '$a|$b' : '$b|$a';
+    final seenTriangles = <String>{};
+    final edgeCounts = <String, int>{};
+    final edges = <String, _MainIslandGroundEdge>{};
+    void addEdge(double ax, double az, double bx, double bz) {
+      final a = vertexKey(ax, az), b = vertexKey(bx, bz);
+      final key = edgeKey(a, b);
+      edgeCounts.update(key, (count) => count + 1, ifAbsent: () => 1);
+      edges.putIfAbsent(key, () => _MainIslandGroundEdge(ax, az, bx, bz));
+    }
+
+    for (final t in triangles) {
+      if (t.upDot < minimumUpDot) continue;
+      final vertices = <String>[
+        vertexKey(t.ax, t.az), vertexKey(t.bx, t.bz), vertexKey(t.cx, t.cz),
+      ]..sort();
+      if (!seenTriangles.add(vertices.join('|'))) continue;
+      addEdge(t.ax, t.az, t.bx, t.bz);
+      addEdge(t.bx, t.bz, t.cx, t.cz);
+      addEdge(t.cx, t.cz, t.ax, t.az);
+    }
+    for (final entry in edgeCounts.entries) {
+      if (entry.value == 1) _walkableBoundaryEdges.add(edges[entry.key]!);
     }
   }
 
@@ -162,21 +197,18 @@ class MainIslandGroundSurface {
 
   bool contains(double x, double z) => containsPoint(outline, x, z);
 
-  /// Shortest XZ distance from a point outside the sampled surface to any
-  /// walkable triangle edge. For an uncovered point this measures proximity to
-  /// the actual meadow mesh boundary (or a real hole), not the island outline.
-  double distanceToWalkableTriangleEdges(double x, double z) {
-    if (!x.isFinite || !z.isFinite || _walkableTriangles.isEmpty) {
+  /// Shortest XZ distance from a sample to the external boundary of the
+  /// walkable triangle union. Shared triangulation edges are excluded.
+  double distanceToWalkableBoundary(double x, double z) {
+    if (!x.isFinite || !z.isFinite || _walkableBoundaryEdges.isEmpty) {
       return double.infinity;
     }
     var nearest = double.infinity;
-    for (final t in _walkableTriangles) {
-      final ab = _distanceToSegment(x, z, t.ax, t.az, t.bx, t.bz);
-      final bc = _distanceToSegment(x, z, t.bx, t.bz, t.cx, t.cz);
-      final ca = _distanceToSegment(x, z, t.cx, t.cz, t.ax, t.az);
-      if (ab < nearest) nearest = ab;
-      if (bc < nearest) nearest = bc;
-      if (ca < nearest) nearest = ca;
+    for (final edge in _walkableBoundaryEdges) {
+      final distance = _distanceToSegment(
+        x, z, edge.ax, edge.az, edge.bx, edge.bz,
+      );
+      if (distance < nearest) nearest = distance;
       if (nearest <= 1e-6) return 0.0;
     }
     return nearest;

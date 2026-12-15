@@ -1757,7 +1757,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final uncoveredLocations = <List<double>>[];
     final shellEdgeLocations = <List<double>>[];
     final interiorLocations = <List<double>>[];
-    final uncoveredEdgeDistances = <double>[];
+    final uncoveredEdgeSamples = <({double x, double z, double distance})>[];
     final coverage = _groundSurface!.auditCoverage(
       step: 2.5,
       include: (x, z) =>
@@ -1773,8 +1773,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       onUncovered: (x, z) {
         final point = <double>[x, z];
         final edgeDistance =
-            _groundSurface!.distanceToWalkableTriangleEdges(x, z);
-        uncoveredEdgeDistances.add(edgeDistance);
+            _groundSurface!.distanceToWalkableBoundary(x, z);
+        uncoveredEdgeSamples.add((x: x, z: z, distance: edgeDistance));
         if (MainIslandGroundSurface.distanceToBoundary(kNatureOutline, x, z) <= 5.0) {
           if (shellEdgeLocations.length < 12) shellEdgeLocations.add(point);
         } else if (interiorLocations.length < 12) {
@@ -1790,10 +1790,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         .map((point) =>
             '(${point[0].toStringAsFixed(0)},${point[1].toStringAsFixed(0)})')
         .join(' ');
-    final nearestEdge = uncoveredEdgeDistances.isEmpty
-        ? null : uncoveredEdgeDistances.reduce(min);
-    final farthestEdge = uncoveredEdgeDistances.isEmpty
-        ? null : uncoveredEdgeDistances.reduce(max);
+    final edgeDistances = uncoveredEdgeSamples
+        .map((sample) => sample.distance).toList();
+    final nearestEdge = edgeDistances.isEmpty ? null : edgeDistances.reduce(min);
+    final farthestEdge = edgeDistances.isEmpty ? null : edgeDistances.reduce(max);
+    final farthestSamples = uncoveredEdgeSamples.toList()
+      ..sort((a, b) => b.distance.compareTo(a.distance));
+    final farthestLocations = farthestSamples.take(3).map((sample) =>
+      '(${sample.x.toStringAsFixed(0)},${sample.z.toStringAsFixed(0)}):'
+      '${sample.distance.toStringAsFixed(1)}').join(' ');
     _groundCoverageStatus =
         'MEADOW-BOUNDS ${(coverage.coverageRatio * 100).toStringAsFixed(1)}% '
         '· gaps ${coverage.uncoveredSamples}'
@@ -1801,6 +1806,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         ' · interior ${coverage.interiorUncoveredSamples}'
         ' · mesh-edge ${nearestEdge?.toStringAsFixed(2) ?? "n/a"}..'
         '${farthestEdge?.toStringAsFixed(2) ?? "n/a"}'
+        '${farthestLocations.isEmpty ? '' : ' · far $farthestLocations'}'
         '${firstLocations.isEmpty ? '' : ' · $firstLocations'}';
     if (reconcileObjects) _reconcileObjectsWithMainIslandGround();
     debugPrint(
@@ -1814,7 +1820,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       'coverage=${coverage.coveredSamples}/${coverage.expectedSamples} '
       '(${(coverage.coverageRatio * 100).toStringAsFixed(1)}%) '
       'uncovered=${coverage.uncoveredSamples} '
-      'nearestWalkableEdge=${nearestEdge?.toStringAsFixed(3) ?? "n/a"}..'
+      'nearestWalkableBoundary=${nearestEdge?.toStringAsFixed(3) ?? "n/a"}..'
       '${farthestEdge?.toStringAsFixed(3) ?? "n/a"} '
       'height=${coverage.minimumHeight?.toStringAsFixed(3) ?? "n/a"}..'
       '${coverage.maximumHeight?.toStringAsFixed(3) ?? "n/a"}',

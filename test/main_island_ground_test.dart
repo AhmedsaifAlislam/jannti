@@ -102,15 +102,18 @@ void main() {
       expect(MainIslandGroundSurface.distanceToBoundary(square, 0, 0), 2);
     });
 
-    test('measures distance to the actual walkable triangle edges', () {
+    test('measures only the external boundary, not shared triangle edges', () {
       final surface = MainIslandGroundSurface(
         outline: square,
         triangles: const [
-          MainIslandGroundTriangle(-2, 0, -2, 0, 0, -2, -2, 0, 0),
+          MainIslandGroundTriangle(-2, 0, -2, 2, 0, -2, 2, 0, 2),
+          MainIslandGroundTriangle(-2, 0, -2, 2, 0, 2, -2, 0, 2),
         ],
       );
-      expect(surface.distanceToWalkableTriangleEdges(1, 1), closeTo(math.sqrt(8), 1e-8));
-      expect(surface.distanceToWalkableTriangleEdges(-1, -1), 0);
+      // The point lies on the shared diagonal, but is two units from the
+      // external square boundary. A shared-edge implementation returns zero.
+      expect(surface.distanceToWalkableBoundary(0, 0), closeTo(2, 1e-8));
+      expect(surface.distanceToWalkableBoundary(0, -3), closeTo(1, 1e-8));
     });
 
     test('uses the highest surface when triangles overlap', () {
