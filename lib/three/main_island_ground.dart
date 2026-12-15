@@ -70,6 +70,8 @@ class MainIslandGroundSurface {
   final double minimumUpDot;
   final Map<String, List<MainIslandGroundTriangle>> _cells =
       <String, List<MainIslandGroundTriangle>>{};
+  final List<MainIslandGroundTriangle> _walkableTriangles =
+      <MainIslandGroundTriangle>[];
   final List<_MainIslandGroundEdge> _walkableBoundaryEdges =
       <_MainIslandGroundEdge>[];
 
@@ -92,6 +94,7 @@ class MainIslandGroundSurface {
       // Keep gently sloped terrain; reject vertical cliff/side faces that
       // happen to project onto the XZ plane and could win the max-height test.
       if (triangle.upDot < minimumUpDot) continue;
+      _walkableTriangles.add(triangle);
       final minX = math.min(triangle.ax, math.min(triangle.bx, triangle.cx));
       final maxX = math.max(triangle.ax, math.max(triangle.bx, triangle.cx));
       final minZ = math.min(triangle.az, math.min(triangle.bz, triangle.cz));
@@ -111,7 +114,7 @@ class MainIslandGroundSurface {
         }
       }
     }
-    _buildWalkableBoundaryEdges(triangles);
+    _buildWalkableBoundaryEdges(_walkableTriangles);
   }
 
   void _buildWalkableBoundaryEdges(Iterable<MainIslandGroundTriangle> triangles) {
