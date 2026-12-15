@@ -1757,6 +1757,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final uncoveredLocations = <List<double>>[];
     final shellEdgeLocations = <List<double>>[];
     final interiorLocations = <List<double>>[];
+    final uncoveredEdgeDistances = <double>[];
     final coverage = _groundSurface!.auditCoverage(
       step: 2.5,
       include: (x, z) =>
@@ -1771,6 +1772,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       shellEdgeTolerance: 5.0,
       onUncovered: (x, z) {
         final point = <double>[x, z];
+        final edgeDistance =
+            _groundSurface!.distanceToWalkableTriangleEdges(x, z);
+        uncoveredEdgeDistances.add(edgeDistance);
         if (MainIslandGroundSurface.distanceToBoundary(kNatureOutline, x, z) <= 5.0) {
           if (shellEdgeLocations.length < 12) shellEdgeLocations.add(point);
         } else if (interiorLocations.length < 12) {
@@ -1786,11 +1790,17 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         .map((point) =>
             '(${point[0].toStringAsFixed(0)},${point[1].toStringAsFixed(0)})')
         .join(' ');
+    final nearestEdge = uncoveredEdgeDistances.isEmpty
+        ? null : uncoveredEdgeDistances.reduce(min);
+    final farthestEdge = uncoveredEdgeDistances.isEmpty
+        ? null : uncoveredEdgeDistances.reduce(max);
     _groundCoverageStatus =
         'MEADOW-BOUNDS ${(coverage.coverageRatio * 100).toStringAsFixed(1)}% '
         '· gaps ${coverage.uncoveredSamples}'
         ' · shell-edge ${coverage.shellEdgeUncoveredSamples}'
         ' · interior ${coverage.interiorUncoveredSamples}'
+        ' · mesh-edge ${nearestEdge?.toStringAsFixed(2) ?? "n/a"}..'
+        '${farthestEdge?.toStringAsFixed(2) ?? "n/a"}'
         '${firstLocations.isEmpty ? '' : ' · $firstLocations'}';
     if (reconcileObjects) _reconcileObjectsWithMainIslandGround();
     debugPrint(
@@ -1804,6 +1814,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       'coverage=${coverage.coveredSamples}/${coverage.expectedSamples} '
       '(${(coverage.coverageRatio * 100).toStringAsFixed(1)}%) '
       'uncovered=${coverage.uncoveredSamples} '
+      'nearestWalkableEdge=${nearestEdge?.toStringAsFixed(3) ?? "n/a"}..'
+      '${farthestEdge?.toStringAsFixed(3) ?? "n/a"} '
       'height=${coverage.minimumHeight?.toStringAsFixed(3) ?? "n/a"}..'
       '${coverage.maximumHeight?.toStringAsFixed(3) ?? "n/a"}',
     );

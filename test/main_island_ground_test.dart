@@ -100,6 +100,17 @@ void main() {
       expect(MainIslandGroundSurface.distanceToBoundary(square, 0, 0), 2);
     });
 
+    test('measures distance to the actual walkable triangle edges', () {
+      final surface = MainIslandGroundSurface(
+        outline: square,
+        triangles: const [
+          MainIslandGroundTriangle(-2, 0, -2, 0, 0, -2, -2, 0, 0),
+        ],
+      );
+      expect(surface.distanceToWalkableTriangleEdges(1, 1), closeTo(1, 1e-8));
+      expect(surface.distanceToWalkableTriangleEdges(-1, -1), 0);
+    });
+
     test('uses the highest surface when triangles overlap', () {
       final surface = MainIslandGroundSurface(
         outline: square,

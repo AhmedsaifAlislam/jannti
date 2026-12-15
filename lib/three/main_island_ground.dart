@@ -64,6 +64,8 @@ class MainIslandGroundSurface {
   final double minimumUpDot;
   final Map<String, List<MainIslandGroundTriangle>> _cells =
       <String, List<MainIslandGroundTriangle>>{};
+  final List<MainIslandGroundTriangle> _walkableTriangles =
+      <MainIslandGroundTriangle>[];
 
   MainIslandGroundSurface({
     required List<List<double>> outline,
@@ -84,6 +86,7 @@ class MainIslandGroundSurface {
       // Keep gently sloped terrain; reject vertical cliff/side faces that
       // happen to project onto the XZ plane and could win the max-height test.
       if (triangle.upDot < minimumUpDot) continue;
+      _walkableTriangles.add(triangle);
       final minX = math.min(triangle.ax, math.min(triangle.bx, triangle.cx));
       final maxX = math.max(triangle.ax, math.max(triangle.bx, triangle.cx));
       final minZ = math.min(triangle.az, math.min(triangle.bz, triangle.cz));
@@ -158,6 +161,40 @@ class MainIslandGroundSurface {
   }
 
   bool contains(double x, double z) => containsPoint(outline, x, z);
+
+  /// Shortest XZ distance from a point outside the sampled surface to any
+  /// walkable triangle edge. For an uncovered point this measures proximity to
+  /// the actual meadow mesh boundary (or a real hole), not the island outline.
+  double distanceToWalkableTriangleEdges(double x, double z) {
+    if (!x.isFinite || !z.isFinite || _walkableTriangles.isEmpty) {
+      return double.infinity;
+    }
+    var nearest = double.infinity;
+    for (final t in _walkableTriangles) {
+      final distances = <double>[
+        _distanceToSegment(x, z, t.ax, t.az, t.bx, t.bz),
+        _distanceToSegment(x, z, t.bx, t.bz, t.cx, t.cz),
+        _distanceToSegment(x, z, t.cx, t.cz, t.ax, t.az),
+      ];
+      for (final distance in distances) {
+        if (distance < nearest) nearest = distance;
+      }
+      if (nearest <= 1e-6) return 0.0;
+    }
+    return nearest;
+  }
+
+  static double _distanceToSegment(
+    double x, double z, double ax, double az, double bx, double bz,
+  ) {
+    final dx = bx - ax, dz = bz - az;
+    final lengthSquared = dx * dx + dz * dz;
+    final t = lengthSquared <= 1e-12 ? 0.0 :
+        (((x - ax) * dx + (z - az) * dz) / lengthSquared)
+            .clamp(0.0, 1.0).toDouble();
+    final px = ax + t * dx, pz = az + t * dz;
+    return math.sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
+  }
 
   /// Returns the highest rendered top-surface Y at this world-space point.
   /// Null means there is no meadow/path triangle under the point.
