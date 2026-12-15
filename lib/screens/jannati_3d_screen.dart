@@ -1532,7 +1532,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         debugPrint('🏝 nature ${rows.length}× $path');
         await Future<void>.delayed(Duration.zero);
       } catch (error, stack) {
-        debugPrint('⚠️ nature island failed at mesh index $i: $error\\n$stack');
+        debugPrint('⚠️ nature island failed at mesh index $i: $error\n$stack');
       }
     }
     if (groundOnly) {
@@ -2267,7 +2267,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           }
         }, onError: (Object error, StackTrace stackTrace) {
           _recordPrototypeDiagnostic(
-            'GLB PARSE FUTURE ERROR $path | $error\\n$stackTrace',
+            'GLB PARSE FUTURE ERROR $path | $error\n$stackTrace',
           );
           if (!completer.isCompleted) {
             completer.completeError(error, stackTrace);
@@ -2492,7 +2492,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       } catch (error, stackTrace) {
         _natureLoadFailed++;
         _recordPrototypeDiagnostic(
-          'GLB ERROR $path | ${error.runtimeType}: $error\\n$stackTrace',
+          'GLB ERROR $path | ${error.runtimeType}: $error\n$stackTrace',
         );
       }
     });
@@ -5223,7 +5223,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                         children: [
                           Flexible(
                             child: SelectableText(
-                              'PROD #$_productionBuildNumber · ${_productionCommit.length > 7 ? _productionCommit.substring(0, 7) : _productionCommit}\\n$_groundCoverageStatus\\n$_groundBoundsStatus',
+                              'PROD #$_productionBuildNumber · ${_productionCommit.length > 7 ? _productionCommit.substring(0, 7) : _productionCommit}\n$_groundCoverageStatus\n$_groundBoundsStatus',
                               textDirection: TextDirection.ltr,
                               style: const TextStyle(
                                 color: Color(0xFFE5F2C6),
@@ -5244,7 +5244,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                             tooltip: 'نسخ تشخيص الأرضية',
                             onPressed: () {
                               Clipboard.setData(ClipboardData(
-                                text: 'PROD #$_productionBuildNumber · $_productionCommit\\n$_groundCoverageStatus\\n$_groundBoundsStatus',
+                                text: 'PROD #$_productionBuildNumber · $_productionCommit\n$_groundCoverageStatus\n$_groundBoundsStatus',
                               ));
                             },
                             icon: const Icon(
@@ -6932,7 +6932,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           render();
         } catch (error, stackTrace) {
           _productionRenderFailed = true;
-          final details = '$error\\n$stackTrace';
+          final details = '$error\n$stackTrace';
           debugPrint('🔴 production render failed: $details');
           if (mounted && !_disposed) {
             setState(() => _productionInitError = details);
