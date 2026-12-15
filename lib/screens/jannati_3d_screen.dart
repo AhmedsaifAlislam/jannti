@@ -179,7 +179,7 @@ class _SavedEntry {
 }
 
 class Jannati3DScreen extends StatefulWidget {
-  const Jannati3DScreen({super.key, this.embedded = false, this.onExit, this.prototypeMode = false, this.showGroundStyleLab = false});
+  const Jannati3DScreen({super.key, this.embedded = false, this.onExit, this.prototypeMode = false});
 
   /// عند التضمين تُعرض الشاشة كتبويب داخل [HomeScreen] بدل مسار مستقل:
   /// لا `Scaffold` ثانٍ ولا `Navigator.pop`، والخروج يعود للرئيسية عبر [onExit].
@@ -190,9 +190,6 @@ class Jannati3DScreen extends StatefulWidget {
 
   /// Opens the isolated procedural prototype without loading production assets.
   final bool prototypeMode;
-
-  /// Enables the temporary ground-style selector in the dedicated preview only.
-  final bool showGroundStyleLab;
 
   @override
   State<Jannati3DScreen> createState() => _Jannati3DScreenState();
@@ -543,8 +540,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   final Map<String, Future<dynamic>> _groundGltfCache = <String, Future<dynamic>>{};
   three.Group? _terrainGroup;
   three.Group? _natureGroundGroup;
-  MainGroundStyle _mainGroundStyle = MainGroundStyle.naturalReference;
-  bool _groundStyleSwitching = false;
   String _groundCoverageStatus = 'GROUND pending';
   String _groundBoundsStatus = 'BOUNDS pending';
   final List<({three.Object3D object, double offset})> _groundCoverObjects =
@@ -1366,7 +1361,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   Future<void> _buildNatureIsland(
     three.Group parent, {
     bool groundOnly = false,
-    MainGroundStyle groundStyle = MainGroundStyle.naturalReference,
     bool deferGroundReconcile = false,
     Set<three.BufferGeometry>? ownedGroundGeometries,
   }) async {
@@ -1383,9 +1377,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       if (rows == null || rows.isEmpty) continue;
       try {
         final originalPath = kNatureMeshPaths[i];
-        final referencePath = groundOnly && groundStyle.useReferenceMeshes
-            ? kReferenceMeadowAssetPath(i)
-            : null;
+        final referencePath = groundOnly ? kReferenceMeadowAssetPath(i) : null;
         dynamic gltf;
         var usedReferenceAsset = false;
         if (referencePath != null && kUseReferenceMeadowAssets) {
@@ -1433,13 +1425,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               mat.emissive?.setHex(0x0C0C0C);
 
               final groundTint = switch (i) {
-                8 || 9 => groundStyle.meadowTint,
-                10 => groundStyle.pathTint,
+                8 || 9 => kMainMeadowTint,
+                10 => kMainMeadowPathTint,
                 _ => null,
               };
               if (usedReferenceAsset && i == 10 && mat.name == 'nature_side') {
-                final sideTint = groundStyle.pathSideTint;
-                if (sideTint != null) mat.color?.setHex(sideTint);
+                mat.color?.setHex(kMainMeadowPathSideTint);
               } else if (usedReferenceAsset && groundTint != null) {
                 mat.color?.setHex(groundTint);
               }
@@ -1477,7 +1468,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           }
           if (groundOnly && i == 10) {
             for (final k in const [0, 1, 2, 8, 9, 10]) {
-              elements[k] *= groundStyle.pathFootprintScale;
+              elements[k] *= kMainMeadowPathFootprintScale;
             }
           }
           for (final shift in kCelestialPropShifts) {
@@ -1494,7 +1485,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
             // style instance a private sculpted vertex buffer before placement.
             _sculptGroundInstance(
               copy,
-              groundStyle,
               i,
               ownedGeometries: ownedGroundGeometries,
             );
@@ -1534,19 +1524,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     }
     debugPrint(
       '🏝 nature ${groundOnly ? 'ground' : 'environment'} ready | '
-      'style=${groundStyle.label} copies=${kNatureInstances.length}',
+      'groundOnly=$groundOnly copies=${kNatureInstances.length}',
     );
   }
 
-  /// Deforms a private geometry clone so each style changes the actual
-  /// walkable terrain silhouette, not only decorative overlays or tint values.
+  /// Applies the single approved, shallow terrain profile to a private mesh clone.
   void _sculptGroundInstance(
     three.Object3D root,
-    MainGroundStyle style,
     int meshIndex, {
     Set<three.BufferGeometry>? ownedGeometries,
   }) {
-    if (style == MainGroundStyle.originalForest) return;
     root.traverse((child) {
       if (child is! three.Mesh) return;
       final sourceGeometry = child.geometry;
@@ -1561,9 +1548,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         final y = sourcePosition.getY(vertex);
         final z = sourcePosition.getZ(vertex);
         sculpted.add(x);
-        sculpted.add(y + MainGroundDetailProfile.terrainOffset(
-          style, meshIndex, x, z,
-        ));
+        sculpted.add(y + kMainGroundTerrainAmplitude * (
+          sin(x * 0.105 + z * 0.071) * cos(z * 0.092 - x * 0.043) * 0.72 +
+          sin(x * 0.235 + z * 0.181) * cos(z * 0.207 - x * 0.119) * 0.28
+        ) * (meshIndex == 10 ? 0.24 : 1.0));
         sculpted.add(z);
       }
       geometry.setAttribute(
@@ -1575,48 +1563,31 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     });
   }
 
-  /// Builds a style's walkable source and its batched geometric surface treatment.
-  /// Decorative relief is excluded from the sampler, preserving planting heights.
-  Future<void> _buildMainGroundStyle(
-    three.Group parent,
-    MainGroundStyle style, {
-    bool deferGroundReconcile = false,
-  }) async {
+  /// Builds the one production meadow source and its single batched detail layer.
+  Future<void> _buildMainIslandGround(three.Group parent) async {
     final ownedGeometries = <three.BufferGeometry>{};
     _groundOwnedGeometries[parent] = ownedGeometries;
     await _buildNatureIsland(
       parent,
       groundOnly: true,
-      groundStyle: style,
-      deferGroundReconcile: deferGroundReconcile,
       ownedGroundGeometries: ownedGeometries,
     );
     if (_disposed || _groundSurface == null) return;
-    _buildGroundMicroRelief(
-      parent,
-      style,
-      ownedGeometries: ownedGeometries,
-    );
+    _buildGroundMicroRelief(parent, ownedGeometries: ownedGeometries);
   }
 
-  /// One indexed mesh for the complete style: no per-patch draw calls.
   void _buildGroundMicroRelief(
-    three.Group parent,
-    MainGroundStyle style, {
+    three.Group parent, {
     required Set<three.BufferGeometry> ownedGeometries,
   }) {
-    final profile = MainGroundDetailProfile.profiles[style];
+    final profile = kMainGroundDetailProfile;
     final surface = _groundSurface;
-    if (profile == null || surface == null) return;
-
-    final rng = Random(0x4A414E + style.index * 7919);
-    final positions = <double>[];
-    final colors = <double>[];
+    if (surface == null) return;
+    final rng = Random(0x4A414E);
+    final positions = <double>[], colors = <double>[];
     final indices = <int>[];
-    var placed = 0;
-    var attempts = 0;
+    var placed = 0, attempts = 0;
     const sides = 7;
-
     while (placed < profile.patchCount && attempts < profile.patchCount * 90) {
       attempts++;
       final x = _kPlantMinX + rng.nextDouble() * (_kPlantMaxX - _kPlantMinX);
@@ -1625,23 +1596,18 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final courtX = (x - _kPlateauX) / _kPavingRadiusX;
       final courtZ = (z - _kPlateauZ) / _kPavingRadiusZ;
       if (courtX * courtX + courtZ * courtZ < 1.8) continue;
-
-      final radius = profile.minimumRadius +
-          rng.nextDouble() * (profile.maximumRadius - profile.minimumRadius);
-      final angle = rng.nextDouble() * pi * 2;
-      final ca = cos(angle);
-      final sa = sin(angle);
+      final radius = profile.minimumRadius + rng.nextDouble() *
+          (profile.maximumRadius - profile.minimumRadius);
+      final angle = rng.nextDouble() * pi * 2, ca = cos(angle), sa = sin(angle);
       final baseIndex = positions.length ~/ 3;
       final baseY = surface.heightAt(x, z);
       if (baseY == null) continue;
-
       final colorHex = profile.palette[rng.nextInt(profile.palette.length)];
       final red = ((colorHex >> 16) & 0xFF) / 255.0;
       final green = ((colorHex >> 8) & 0xFF) / 255.0;
       final blue = (colorHex & 0xFF) / 255.0;
       positions.addAll([x, baseY + 0.025, z]);
       colors.addAll([red, green, blue]);
-
       var valid = true;
       final ring = <(double, double, double)>[];
       for (var side = 0; side < sides; side++) {
@@ -1652,107 +1618,39 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         final px = x + localX * ca - localZ * sa;
         final pz = z + localX * sa + localZ * ca;
         final py = surface.heightAt(px, pz);
-        if (py == null) {
-          valid = false;
-          break;
-        }
-        final relief = sin(theta * 2 + angle) * profile.relief;
-        ring.add((px, py + 0.025 + relief, pz));
+        if (py == null) { valid = false; break; }
+        ring.add((px, py + 0.025 + sin(theta * 2 + angle) * profile.relief, pz));
       }
       if (!valid) {
         positions.removeRange(positions.length - 3, positions.length);
         colors.removeRange(colors.length - 3, colors.length);
         continue;
       }
-
       for (final vertex in ring) {
         positions.addAll([vertex.$1, vertex.$2, vertex.$3]);
         final shade = 0.88 + rng.nextDouble() * 0.22;
-        colors.addAll([
-          (red * shade).clamp(0.0, 1.0),
-          (green * shade).clamp(0.0, 1.0),
-          (blue * shade).clamp(0.0, 1.0),
-        ]);
+        colors.addAll([(red * shade).clamp(0.0, 1.0),
+          (green * shade).clamp(0.0, 1.0), (blue * shade).clamp(0.0, 1.0)]);
       }
       for (var side = 0; side < sides; side++) {
-        final current = baseIndex + 1 + side;
-        final next = baseIndex + 1 + (side + 1) % sides;
-        indices.addAll([baseIndex, current, next]);
+        indices.addAll([baseIndex, baseIndex + 1 + side,
+          baseIndex + 1 + (side + 1) % sides]);
       }
       placed++;
     }
-
     if (indices.isEmpty) return;
     final geometry = three.BufferGeometry();
     ownedGeometries.add(geometry);
-    geometry.setAttribute(
-      'position',
-      three.Float32BufferAttribute(Float32Array.from(positions), 3),
-    );
-    geometry.setAttribute(
-      'color',
-      three.Float32BufferAttribute(Float32Array.from(colors), 3),
-    );
+    geometry.setAttribute('position', three.Float32BufferAttribute(Float32Array.from(positions), 3));
+    geometry.setAttribute('color', three.Float32BufferAttribute(Float32Array.from(colors), 3));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
     final material = three.MeshPhongMaterial({
-      'vertexColors': true,
-      'side': three.DoubleSide,
-      'shininess': 3,
-      'flatShading': true,
+      'vertexColors': true, 'side': three.DoubleSide,
+      'shininess': 3, 'flatShading': true,
     });
-    final reliefMesh = three.Mesh(geometry, material)
-      ..name = 'ground_micro_relief_\${style.name}';
-    parent.add(reliefMesh);
-    debugPrint(
-      'ground relief \${style.name} | patches=$placed '
-      'triangles=\${indices.length ~/ 3} vertices=\${positions.length ~/ 3}',
-    );
-  }
-
-  /// Loads and parses each ground GLB once per preview session. Keeping the
-  /// Future in the cache also coalesces concurrent requests for the same file.
-  Future<dynamic> _loadGroundGltfCached(String assetPath) async {
-    final existing = _groundGltfCache[assetPath];
-    if (existing != null) return existing;
-    final future = three_jsm.GLTFLoader()
-        .loadAsync(_prototypeModelAssetPath(assetPath))
-        .timeout(const Duration(seconds: 30));
-    _groundGltfCache[assetPath] = future;
-    try {
-      return await future;
-    } catch (_) {
-      if (identical(_groundGltfCache[assetPath], future)) {
-        _groundGltfCache.remove(assetPath);
-      }
-      rethrow;
-    }
-  }
-
-  /// Releases private geometry/materials while retaining cached GLB geometry.
-  void _disposeGroundStyleGroup(three.Group group) {
-    final ownedGeometries = _groundOwnedGeometries.remove(group);
-    if (ownedGeometries != null) {
-      for (final geometry in ownedGeometries) {
-        try {
-          geometry.dispose();
-        } catch (_) {}
-      }
-    }
-    final disposedMaterials = <Object>{};
-    group.traverse((object) {
-      if (object is! three.Mesh) return;
-      final dynamic material = object.material;
-      if (material is List) {
-        for (final item in material) {
-          if (item != null && disposedMaterials.add(item)) {
-            try { item.dispose(); } catch (_) {}
-          }
-        }
-      } else if (material != null && disposedMaterials.add(material)) {
-        try { material.dispose(); } catch (_) {}
-      }
-    });
+    parent.add(three.Mesh(geometry, material)..name = 'main_ground_micro_relief');
+    debugPrint('ground relief | patches=$placed triangles=${indices.length ~/ 3} vertices=${positions.length ~/ 3}');
   }
 
   /// Builds a lightweight spatial index from the actual transformed meadow
@@ -1989,7 +1887,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     // The preview can then replace only the three ground meshes without
     // rebuilding the rest of the 3D scene or touching persisted garden objects.
     _trackAsset(_buildNatureIsland(natureEnvironmentGroup));
-    _trackAsset(_buildMainGroundStyle(natureGroundGroup, _mainGroundStyle));
+    _trackAsset(_buildMainIslandGround(natureGroundGroup));
 
     // كومة التراب تحت الشجرة: مادة واحدة يشترك فيها كل النماذج، فتُنشأ هنا كي
     // تلتقط خامة الطحلب عند وصولها بدل أن تُنشأ متأخرًا بلا خامة.
@@ -5346,14 +5244,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               ),
             ),
 
-            if (widget.showGroundStyleLab)
-              Positioned(
-                top: 72,
-                left: 10,
-                right: 10,
-                child: SafeArea(child: _buildGroundStyleLabPanel()),
-              ),
-
             // 🎬 بطاقة جولة الفردوس السينمائية — تطفو أسفل الشريط العلوي
             if (_isCinematicTour)
               SafeArea(
@@ -5431,172 +5321,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     );
   }
 
-
-  Future<void> _selectMainGroundStyle(MainGroundStyle style) async {
-    if (!widget.showGroundStyleLab ||
-        _groundStyleSwitching ||
-        style == _mainGroundStyle) {
-      return;
-    }
-    final terrain = _terrainGroup;
-    if (terrain == null || _disposed) return;
-
-    setState(() => _groundStyleSwitching = true);
-    final previous = _natureGroundGroup;
-    final previousMeshes = List<three.Mesh>.of(_groundSurfaceMeshes);
-    final previousSurface = _groundSurface;
-    final previousCoverage = _groundCoverageStatus;
-    final replacement = three.Group()
-      ..name = 'main_island_ground_${style.name}'
-      ..visible = false;
-    terrain.add(replacement);
-
-    // Keep the old ground and sampler alive until the new meshes are fully
-    // loaded, parsed, instantiated and audited. This prevents blue/empty gaps.
-    _groundSurfaceMeshes.clear();
-    _groundSurface = null;
-    try {
-      await _buildMainGroundStyle(
-        replacement,
-        style,
-        deferGroundReconcile: true,
-      );
-      if (_disposed) {
-        terrain.remove(replacement);
-        _disposeGroundStyleGroup(replacement);
-        return;
-      }
-      if (_groundSurface == null || _groundSurfaceMeshes.isEmpty) {
-        throw StateError('Ground style produced no walkable surface meshes');
-      }
-
-      // Atomic visual commit: reveal the complete replacement, then retire
-      // the previous group. No intermediate frame can expose a missing floor.
-      replacement.visible = true;
-      if (previous != null) {
-        previous.visible = false;
-        terrain.remove(previous);
-        _disposeGroundStyleGroup(previous);
-      }
-      _natureGroundGroup = replacement;
-      _mainGroundStyle = style;
-      _reconcileObjectsWithMainIslandGround();
-      debugPrint('✅ ground style committed: ${style.label}');
-    } catch (error, stack) {
-      terrain.remove(replacement);
-      _disposeGroundStyleGroup(replacement);
-      _groundSurfaceMeshes
-        ..clear()
-        ..addAll(previousMeshes);
-      _groundSurface = previousSurface;
-      _groundCoverageStatus = previousCoverage;
-      debugPrint('⚠️ ground style switch rolled back: $error\\n$stack');
-    } finally {
-      if (mounted && !_disposed) {
-        setState(() => _groundStyleSwitching = false);
-      }
-    }
-  }
-
-  Widget _buildGroundStyleLabPanel() {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: const Color(0xED092319),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: const Color(0xFFB7D66B).withValues(alpha: 0.55),
-            ),
-            boxShadow: const [
-              BoxShadow(color: Colors.black38, blurRadius: 18, offset: Offset(0, 6)),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            child: Directionality(
-              textDirection: TextDirection.rtl,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.terrain, color: Color(0xFFD6E9A2), size: 17),
-                      const SizedBox(width: 7),
-                      const Expanded(
-                        child: Text(
-                          'JANNATI · GROUND STYLE LAB',
-                          textDirection: TextDirection.ltr,
-                          style: TextStyle(
-                            color: Color(0xFFE7F2D1),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.45,
-                          ),
-                        ),
-                      ),
-                      if (_groundStyleSwitching)
-                        const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Color(0xFFD6E9A2),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    _groundStyleSwitching
-                        ? 'جارٍ استبدال سطح المرج فقط…'
-                        : _mainGroundStyle.description,
-                    style: const TextStyle(color: Colors.white70, fontSize: 10),
-                  ),
-                  const SizedBox(height: 7),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      for (final style in MainGroundStyle.values)
-                        ChoiceChip(
-                          label: Text(style.label),
-                          selected: style == _mainGroundStyle,
-                          onSelected: _groundStyleSwitching
-                              ? null
-                              : (selected) {
-                                  if (selected) _selectMainGroundStyle(style);
-                                },
-                          selectedColor: const Color(0xFF557D43),
-                          backgroundColor: const Color(0xFF193B2B),
-                          labelStyle: TextStyle(
-                            color: style == _mainGroundStyle
-                                ? Colors.white
-                                : Colors.white70,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          side: BorderSide(
-                            color: style == _mainGroundStyle
-                                ? const Color(0xFFD6E9A2)
-                                : Colors.white24,
-                          ),
-                          visualDensity: VisualDensity.compact,
-                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 
   /// Minimal test HUD for the isolated asset-free environment.
   Widget _buildProductionFailurePanel(String details) {

@@ -42,6 +42,35 @@ const int kMainMeadowPathSideTint = 0x6F624D;
 const double kMainMeadowPathFootprintScale = 0.90;
 
 
+/// Fixed, low-cost micro-relief budget for the single production meadow.
+const double kMainGroundTerrainAmplitude = 0.105;
+
+class MainGroundDetailProfile {
+  final int patchCount;
+  final double minimumRadius;
+  final double maximumRadius;
+  final double elongation;
+  final double relief;
+  final List<int> palette;
+
+  const MainGroundDetailProfile({
+    required this.patchCount,
+    required this.minimumRadius,
+    required this.maximumRadius,
+    required this.elongation,
+    required this.relief,
+    required this.palette,
+  });
+}
+
+const kMainGroundDetailProfile = MainGroundDetailProfile(
+  patchCount: 64,
+  minimumRadius: 0.32,
+  maximumRadius: 0.78,
+  elongation: 1.25,
+  relief: 0.075,
+  palette: [0x527C3F, 0x789653, 0xA18C62, 0x647F45],
+);
 /// Runtime-selectable ground treatments used only by the production preview lab.
 /// Each preset changes the actual meadow source and/or its material palette;
 /// shared river, cliff, plateau and foliage assets remain untouched.
