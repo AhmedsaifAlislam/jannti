@@ -1537,9 +1537,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
             node.updateMatrixWorld(true);
             final world = node.matrixWorld.elements;
             footprintMeshes++;
-            footprintVertices += position.count.toInt();
+            footprintVertices = (footprintVertices + position.count).toInt();
             final index = geometry.index;
-            footprintTriangles += (index == null ? position.count : index.count).toInt() ~/ 3;
+            footprintTriangles = (footprintTriangles + ((index == null ? position.count : index.count).toInt() ~/ 3)).toInt();
             for (var vertex = 0; vertex < position.count; vertex++) {
               final x = position.getX(vertex), y = position.getY(vertex), z = position.getZ(vertex);
               final wx = world[0] * x + world[4] * y + world[8] * z + world[12];
