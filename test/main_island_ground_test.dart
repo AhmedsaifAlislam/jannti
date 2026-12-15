@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jannti/three/main_island_ground.dart';
 
@@ -107,7 +109,7 @@ void main() {
           MainIslandGroundTriangle(-2, 0, -2, 0, 0, -2, -2, 0, 0),
         ],
       );
-      expect(surface.distanceToWalkableTriangleEdges(1, 1), closeTo(1, 1e-8));
+      expect(surface.distanceToWalkableTriangleEdges(1, 1), closeTo(math.sqrt(8), 1e-8));
       expect(surface.distanceToWalkableTriangleEdges(-1, -1), 0);
     });
 

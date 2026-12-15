@@ -171,14 +171,12 @@ class MainIslandGroundSurface {
     }
     var nearest = double.infinity;
     for (final t in _walkableTriangles) {
-      final distances = <double>[
-        _distanceToSegment(x, z, t.ax, t.az, t.bx, t.bz),
-        _distanceToSegment(x, z, t.bx, t.bz, t.cx, t.cz),
-        _distanceToSegment(x, z, t.cx, t.cz, t.ax, t.az),
-      ];
-      for (final distance in distances) {
-        if (distance < nearest) nearest = distance;
-      }
+      final ab = _distanceToSegment(x, z, t.ax, t.az, t.bx, t.bz);
+      final bc = _distanceToSegment(x, z, t.bx, t.bz, t.cx, t.cz);
+      final ca = _distanceToSegment(x, z, t.cx, t.cz, t.ax, t.az);
+      if (ab < nearest) nearest = ab;
+      if (bc < nearest) nearest = bc;
+      if (ca < nearest) nearest = ca;
       if (nearest <= 1e-6) return 0.0;
     }
     return nearest;
