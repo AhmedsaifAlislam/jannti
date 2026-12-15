@@ -1755,6 +1755,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         ' · ISLAND SHELL X ${outlineMinX.toStringAsFixed(1)}..${outlineMaxX.toStringAsFixed(1)} '
         'Z ${outlineMinZ.toStringAsFixed(1)}..${outlineMaxZ.toStringAsFixed(1)}';
     final uncoveredLocations = <List<double>>[];
+    final shellEdgeLocations = <List<double>>[];
+    final interiorLocations = <List<double>>[];
     final coverage = _groundSurface!.auditCoverage(
       step: 2.5,
       include: (x, z) =>
@@ -1766,12 +1768,19 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           !_isOnMountain(x, z, margin: _kPlantClearance) &&
           kCelestialRiverRoute.distanceTo(x, z) >=
               kCelestialRiverPlantClearance,
+      shellEdgeTolerance: 5.0,
       onUncovered: (x, z) {
-        if (uncoveredLocations.length < 12) {
-          uncoveredLocations.add(<double>[x, z]);
+        final point = <double>[x, z];
+        if (MainIslandGroundSurface.distanceToBoundary(kNatureOutline, x, z) <= 5.0) {
+          if (shellEdgeLocations.length < 12) shellEdgeLocations.add(point);
+        } else if (interiorLocations.length < 12) {
+          interiorLocations.add(point);
         }
       },
     );
+    uncoveredLocations
+      ..addAll(interiorLocations)
+      ..addAll(shellEdgeLocations);
     final firstLocations = uncoveredLocations
         .take(3)
         .map((point) =>
@@ -1780,6 +1789,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _groundCoverageStatus =
         'MEADOW-BOUNDS ${(coverage.coverageRatio * 100).toStringAsFixed(1)}% '
         '· gaps ${coverage.uncoveredSamples}'
+        ' · shell-edge ${coverage.shellEdgeUncoveredSamples}'
+        ' · interior ${coverage.interiorUncoveredSamples}'
         '${firstLocations.isEmpty ? '' : ' · $firstLocations'}';
     if (reconcileObjects) _reconcileObjectsWithMainIslandGround();
     debugPrint(

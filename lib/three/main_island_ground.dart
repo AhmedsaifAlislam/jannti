@@ -40,12 +40,16 @@ class MainIslandGroundCoverage {
   final int coveredSamples;
   final double? minimumHeight;
   final double? maximumHeight;
+  final int shellEdgeUncoveredSamples;
+  final int interiorUncoveredSamples;
 
   const MainIslandGroundCoverage({
     required this.expectedSamples,
     required this.coveredSamples,
     required this.minimumHeight,
     required this.maximumHeight,
+    required this.shellEdgeUncoveredSamples,
+    required this.interiorUncoveredSamples,
   });
 
   int get uncoveredSamples => expectedSamples - coveredSamples;
@@ -102,6 +106,23 @@ class MainIslandGroundSurface {
   }
 
   static String _key(int x, int z) => '$x:$z';
+
+  /// Shortest XZ distance from a sample to the supplied polygon perimeter.
+  static double distanceToBoundary(List<List<double>> polygon, double x, double z) {
+    if (polygon.length < 2 || !x.isFinite || !z.isFinite) return double.infinity;
+    var nearest = double.infinity;
+    for (var i = 0; i < polygon.length; i++) {
+      final a = polygon[i], b = polygon[(i + 1) % polygon.length];
+      final dx = b[0] - a[0], dz = b[1] - a[1];
+      final lengthSquared = dx * dx + dz * dz;
+      final t = lengthSquared <= 1e-12 ? 0.0 :
+          (((x-a[0])*dx + (z-a[1])*dz)/lengthSquared).clamp(0.0,1.0).toDouble();
+      final px = a[0] + t*dx, pz = a[1] + t*dz;
+      final distance = math.sqrt((x-px)*(x-px) + (z-pz)*(z-pz));
+      if (distance < nearest) nearest = distance;
+    }
+    return nearest;
+  }
 
   static bool containsPoint(
     List<List<double>> polygon,
@@ -170,10 +191,15 @@ class MainIslandGroundSurface {
   MainIslandGroundCoverage auditCoverage({
     required bool Function(double x, double z) include,
     double step = 2.5,
+    double shellEdgeTolerance = 5.0,
     void Function(double x, double z)? onUncovered,
   }) {
     if (step <= 0 || !step.isFinite) {
       throw ArgumentError.value(step, "step", "must be finite and positive");
+    }
+    if (shellEdgeTolerance < 0 || !shellEdgeTolerance.isFinite) {
+      throw ArgumentError.value(shellEdgeTolerance, "shellEdgeTolerance",
+          "must be finite and non-negative");
     }
     if (outline.isEmpty) {
       return const MainIslandGroundCoverage(
@@ -181,6 +207,8 @@ class MainIslandGroundSurface {
         coveredSamples: 0,
         minimumHeight: null,
         maximumHeight: null,
+        shellEdgeUncoveredSamples: 0,
+        interiorUncoveredSamples: 0,
       );
     }
     final minX = outline.map((point) => point[0]).reduce((a, b) => a < b ? a : b);
@@ -189,6 +217,8 @@ class MainIslandGroundSurface {
     final maxZ = outline.map((point) => point[1]).reduce((a, b) => a > b ? a : b);
     var expected = 0;
     var covered = 0;
+    var shellEdgeUncovered = 0;
+    var interiorUncovered = 0;
     double? minY;
     double? maxY;
     for (var x = minX; x <= maxX; x += step) {
@@ -197,6 +227,11 @@ class MainIslandGroundSurface {
         expected++;
         final y = heightAt(x, z);
         if (y == null) {
+          if (distanceToBoundary(outline, x, z) <= shellEdgeTolerance) {
+            shellEdgeUncovered++;
+          } else {
+            interiorUncovered++;
+          }
           onUncovered?.call(x, z);
           continue;
         }
@@ -210,6 +245,8 @@ class MainIslandGroundSurface {
       coveredSamples: covered,
       minimumHeight: minY,
       maximumHeight: maxY,
+      shellEdgeUncoveredSamples: shellEdgeUncovered,
+      interiorUncoveredSamples: interiorUncovered,
     );
   }
 

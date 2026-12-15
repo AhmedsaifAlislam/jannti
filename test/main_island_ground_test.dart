@@ -81,6 +81,25 @@ void main() {
       );
     });
 
+    test('classifies uncovered samples by distance to the shell perimeter', () {
+      final surface = MainIslandGroundSurface(
+        outline: square,
+        triangles: const [
+          MainIslandGroundTriangle(-2, 0, -2, 0, 0, -2, -2, 0, 0),
+        ],
+      );
+      final audit = surface.auditCoverage(
+        step: 1,
+        include: (x, z) => true,
+        shellEdgeTolerance: 0.5,
+      );
+      expect(audit.uncoveredSamples,
+          audit.shellEdgeUncoveredSamples + audit.interiorUncoveredSamples);
+      expect(audit.shellEdgeUncoveredSamples, greaterThan(0));
+      expect(audit.interiorUncoveredSamples, greaterThan(0));
+      expect(MainIslandGroundSurface.distanceToBoundary(square, 0, 0), 2);
+    });
+
     test('uses the highest surface when triangles overlap', () {
       final surface = MainIslandGroundSurface(
         outline: square,
