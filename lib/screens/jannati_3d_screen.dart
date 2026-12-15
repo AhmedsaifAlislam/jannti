@@ -538,8 +538,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   // Parsed GLBs are retained across preview-style changes. The cached source
   // scenes stay immutable; each style gets cloned materials and shared geometry.
   final Map<String, Future<dynamic>> _groundGltfCache = <String, Future<dynamic>>{};
-  three.Group? _terrainGroup;
-  three.Group? _natureGroundGroup;
   String _groundCoverageStatus = 'GROUND pending';
   String _groundBoundsStatus = 'BOUNDS pending';
   final List<({three.Object3D object, double offset})> _groundCoverObjects =
@@ -1880,10 +1878,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
   void _buildSculptedTerrain() {
     final terrainGroup = three.Group();
-    _terrainGroup = terrainGroup;
     final natureEnvironmentGroup = three.Group();
     final natureGroundGroup = three.Group();
-    _natureGroundGroup = natureGroundGroup;
     terrainGroup.add(natureEnvironmentGroup);
     terrainGroup.add(natureGroundGroup);
 
