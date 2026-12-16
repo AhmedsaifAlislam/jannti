@@ -26,6 +26,7 @@ import '../three/model_sway.dart';
 import '../three/model_texture.dart';
 import '../three/main_island_style.dart';
 import '../three/main_island_ground.dart';
+import '../three/main_island_terrain_profile.dart';
 import '../three/meadow_asset_strategy.dart';
 import '../three/nature_layout.dart';
 import '../three/procedural_paradise_prototype.dart';
@@ -560,6 +561,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   final List<({three.Mesh mesh, MainIslandGroundKind kind})> _groundSurfaceMeshes =
       <({three.Mesh mesh, MainIslandGroundKind kind})>[];
   MainIslandGroundSurface? _groundSurface;
+  late final MainIslandTerrainProfile _mainIslandTerrainProfile =
+      MainIslandTerrainProfile(outline: kNatureOutline);
   // Parsed GLBs are retained across preview-style changes. The cached source
   // scenes stay immutable; each style gets cloned materials and shared geometry.
   final Map<String, Future<dynamic>> _groundGltfCache = <String, Future<dynamic>>{};
@@ -1565,13 +1568,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           final copy = scene.clone(true);
           final baseVertexSamples = <List<double>>[];
           if (groundOnly) {
-            // Ground geometry is also shared by Object3D.clone. Give this
-            // style instance a private sculpted vertex buffer before placement.
-            _sculptGroundInstance(
-              copy,
-              i,
-              ownedGeometries: ownedGroundGeometries,
-            );
             // Object3D.clone shares material references. Isolate them per
             // placed ground mesh before applying this style's palette.
             copy.traverse((child) {
@@ -1588,6 +1584,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
             copy.position.y += referenceMeadowVerticalCompensation(i);
           }
           copy.updateMatrixWorld(true);
+          if (groundOnly) {
+            // Sculpt in world-space so adjacent GLB pieces share one coherent
+            // deterministic landform instead of repeating local sine waves.
+            _sculptGroundInstance(
+              copy,
+              i,
+              ownedGeometries: ownedGroundGeometries,
+            );
+            copy.updateMatrixWorld(true);
+          }
           // Capture the real world-space footprint after instance transforms,
           // reference compensation, path scaling and ground sculpting.
           copy.traverse((node) {
@@ -1874,7 +1880,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     }
   }
 
-  /// Applies the single approved, shallow terrain profile to a private mesh clone.
+  /// Applies one deterministic, coast-aware terrain profile to a private
+  /// clone. Sampling in world space keeps adjacent placed GLBs coherent.
   void _sculptGroundInstance(
     three.Object3D root,
     int meshIndex, {
@@ -1888,16 +1895,25 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       ownedGeometries?.add(geometry);
       final sourcePosition = geometry.getAttribute('position');
       if (sourcePosition == null || sourcePosition.count < 3) return;
+      child.updateMatrixWorld(true);
+      final world = child.matrixWorld.elements;
+      final worldYPerLocalY = world[5];
+      if (!worldYPerLocalY.isFinite || worldYPerLocalY.abs() < 1e-6) return;
       final sculpted = <double>[];
+      final isPath = meshIndex == 10;
       for (var vertex = 0; vertex < sourcePosition.count; vertex++) {
         final x = sourcePosition.getX(vertex);
         final y = sourcePosition.getY(vertex);
         final z = sourcePosition.getZ(vertex);
+        final worldX = world[0] * x + world[4] * y + world[8] * z + world[12];
+        final worldZ = world[2] * x + world[6] * y + world[10] * z + world[14];
+        final offset = _mainIslandTerrainProfile.heightOffsetAt(
+          worldX,
+          worldZ,
+          path: isPath,
+        );
         sculpted.add(x);
-        sculpted.add(y + kMainGroundTerrainAmplitude * (
-          sin(x * 0.105 + z * 0.071) * cos(z * 0.092 - x * 0.043) * 0.72 +
-          sin(x * 0.235 + z * 0.181) * cos(z * 0.207 - x * 0.119) * 0.28
-        ) * (meshIndex == 10 ? 0.24 : 1.0));
+        sculpted.add(y + offset / worldYPerLocalY);
         sculpted.add(z);
       }
       geometry.setAttribute(
