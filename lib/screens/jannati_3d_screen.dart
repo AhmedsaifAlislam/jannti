@@ -49,6 +49,7 @@ const String _prototypeBuildNumber = String.fromEnvironment(
 );
 
 String _prototypeBuildLabel() => 'BETA #$_prototypeBuildNumber';
+String _productionBuildLabel() => 'PROD #$_productionBuildNumber';
 
 String _prototypeModelAssetPath(String path) {
   // three_dart's FileLoader adds the Flutter Web "assets/" prefix itself.
@@ -236,9 +237,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   void _recordPrototypeDiagnostic(String message) {
     final line = '[${DateTime.now().toIso8601String()}] $message';
     _prototypeDiagnostics.add(line);
-    if (_prototypeDiagnostics.length > 100) {
-      _prototypeDiagnostics.removeAt(0);
-    }
+    // Preserve the complete in-session history; the old 100-line cap hid early asset events.
     debugPrint(line);
     if (mounted && !_disposed) setState(() {});
   }
@@ -268,9 +267,18 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   }
 
   String _prototypeDiagnosticReport() {
+    final productionCommit = _productionCommit.trim().isEmpty
+        ? 'unavailable'
+        : _productionCommit;
     return <String>[
       'JANNATI WEB DIAGNOSTICS',
-      'Build: ${_prototypeBuildLabel()}',
+      'Build: ${widget.prototypeMode ? _prototypeBuildLabel() : _productionBuildLabel()}',
+      'Production build: ${_productionBuildLabel()}',
+      'Production commit: $productionCommit',
+      'Prototype build: ${_prototypeBuildLabel()}',
+      'Scene mode: ${widget.prototypeMode ? 'prototype' : 'production'}',
+      'Build mode: ${kReleaseMode ? 'release' : kProfileMode ? 'profile' : 'debug'}',
+      'Captured at: ${DateTime.now().toIso8601String()}',
       'Platform: ${kIsWeb ? 'web' : defaultTargetPlatform.name}',
       'Viewport: ${_width.toStringAsFixed(0)} x ${_height.toStringAsFixed(0)}',
       'Ground coverage: $_groundCoverageStatus',
@@ -280,8 +288,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       'GLB failed: $_natureLoadFailed',
       'Archipelago instances: ${_floatingIslets.length}/9',
       'Archipelago detail meshes: $_floatingIsletDetailMeshes',
-      'WebGL init error: ${_prototypeInitError ?? 'none'}',
-      _prototypeSceneMetrics(),
+      'Production render failed: $_productionRenderFailed',
+      'Prototype render failed: $_prototypeRenderFailed',
+      'Production init/render error:',
+      _productionInitError ?? 'none',
+      'Prototype init/render error:',
+      _prototypeInitError ?? 'none',
+      _loaded ? _prototypeSceneMetrics() : 'Scene geometry | not initialized',
+      'Runtime diagnostic entries: ${_prototypeDiagnostics.length}',
+      'Runtime diagnostic truncation: none (full session history retained)',
       '',
       ..._prototypeDiagnostics.where(
         (line) => !line.contains('NATURE FOOTPRINT |'),
@@ -304,7 +319,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       ...(_natureBaseDiagnostics.entries.toList()
         ..sort((a, b) => a.key.compareTo(b.key)))
           .map((entry) => entry.value),
-    ].join('\n');
+    ].join('\\n');
   }
 
   // الدوران التلقائي كان يلفّ المشهد حول نقطة واحدة رغم المستخدم؛ صار مطفأً
@@ -5813,6 +5828,21 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                     textAlign: TextAlign.center,
                     textDirection: TextDirection.rtl,
                     style: TextStyle(color: Color(0xFFFFD700), fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.center,
+                    child: OutlinedButton.icon(
+                      onPressed: () => Clipboard.setData(
+                        ClipboardData(text: _prototypeDiagnosticReport()),
+                      ),
+                      icon: const Icon(Icons.copy, size: 16),
+                      label: const Text('نسخ تقرير التشخيص الكامل'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFFFD700),
+                        side: const BorderSide(color: Color(0x66FFD700)),
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 12),
                   const Text(
