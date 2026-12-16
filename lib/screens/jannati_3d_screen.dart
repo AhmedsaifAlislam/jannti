@@ -1629,6 +1629,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         debugPrint('⚠️ nature island failed at mesh index $i: $error\n$stack');
       }
     }
+    if (!groundOnly && _groundSurface != null) {
+      // Environment GLBs and the ground sampler load independently; refresh
+      // base diagnostics when the last side becomes available.
+      _auditNatureInstanceAnchors();
+    }
     if (groundOnly) {
       _captureMainIslandGroundSurface(
         reconcileObjects: !deferGroundReconcile,
