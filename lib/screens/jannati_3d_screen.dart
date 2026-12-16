@@ -290,6 +290,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       ...(_natureFootprintDiagnostics.entries.toList()
         ..sort((a, b) => a.key.compareTo(b.key)))
           .map((entry) => entry.value),
+      '',
+      'GROUND SPATIAL AUDIT (${_groundSpatialDiagnostics.length}/3)',
+      ..._groundSpatialDiagnostics,
     ].join('\n');
   }
 
@@ -551,6 +554,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   final Map<String, Future<dynamic>> _groundGltfCache = <String, Future<dynamic>>{};
   String _groundCoverageStatus = 'GROUND pending';
   String _groundBoundsStatus = 'BOUNDS pending';
+  final List<String> _groundSpatialDiagnostics = <String>[];
   final List<({three.Object3D object, double offset})> _groundCoverObjects =
       <({three.Object3D object, double offset})>[];
   // Own only geometries cloned/generated for a replaceable ground group.
@@ -1791,6 +1795,33 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       outline: kNatureOutline,
       triangles: triangles,
     );
+    // Probe the three previously reported NW coverage gaps against the actual
+    // transformed, walkable triangles. heightAt performs barycentric
+    // point-in-triangle sampling; the two boundary distances keep shell
+    // containment separate from meadow coverage.
+    _groundSpatialDiagnostics.clear();
+    const knownGapProbes = <(double, double)>[
+      (-75.0, 71.0),
+      (-75.0, 68.0),
+      (-77.0, 66.0),
+    ];
+    for (final probe in knownGapProbes) {
+      final x = probe.$1, z = probe.$2;
+      final inShell = _groundSurface!.contains(x, z);
+      final height = _groundSurface!.heightAt(x, z);
+      final shellDistance =
+          MainIslandGroundSurface.distanceToBoundary(kNatureOutline, x, z);
+      final meadowDistance =
+          _groundSurface!.distanceToWalkableBoundary(x, z);
+      _groundSpatialDiagnostics.add(
+        'GROUND POINT | X=${x.toStringAsFixed(1)} Z=${z.toStringAsFixed(1)} '
+        'shell=${inShell ? "inside" : "outside"} '
+        'triangle=${height == null ? "uncovered" : "covered"} '
+        'Y=${height?.toStringAsFixed(3) ?? "n/a"} '
+        'shell-edge=${shellDistance.toStringAsFixed(2)} '
+        'meadow-edge=${meadowDistance.toStringAsFixed(2)}',
+      );
+    }
     var outlineMinX = double.infinity, outlineMaxX = double.negativeInfinity;
     var outlineMinZ = double.infinity, outlineMaxZ = double.negativeInfinity;
     for (final point in kNatureOutline) {
