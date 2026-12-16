@@ -226,22 +226,39 @@ class MainIslandGroundSurface {
 
   bool contains(double x, double z) => containsPoint(outline, x, z);
 
-  /// Shortest XZ distance from a sample to the external boundary of the
-  /// walkable triangle union. Shared triangulation edges are excluded.
-  double distanceToWalkableBoundary(double x, double z) {
+  /// Closest point and source edge on the external boundary of the walkable
+  /// triangle union. Shared triangulation edges are excluded.
+  ({double distance, double ax, double az, double bx, double bz,
+    double x, double z})? nearestWalkableBoundaryPoint(double x, double z) {
     if (!x.isFinite || !z.isFinite || _walkableBoundaryEdges.isEmpty) {
-      return double.infinity;
+      return null;
     }
     var nearest = double.infinity;
+    ({double distance, double ax, double az, double bx, double bz,
+      double x, double z})? result;
     for (final edge in _walkableBoundaryEdges) {
-      final distance = _distanceToSegment(
-        x, z, edge.ax, edge.az, edge.bx, edge.bz,
-      );
-      if (distance < nearest) nearest = distance;
-      if (nearest <= 1e-6) return 0.0;
+      final dx = edge.bx - edge.ax, dz = edge.bz - edge.az;
+      final lengthSquared = dx * dx + dz * dz;
+      final t = lengthSquared <= 1e-12 ? 0.0 :
+          (((x - edge.ax) * dx + (z - edge.az) * dz) / lengthSquared)
+              .clamp(0.0, 1.0).toDouble();
+      final px = edge.ax + t * dx, pz = edge.az + t * dz;
+      final distance = math.sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
+      if (distance < nearest) {
+        nearest = distance;
+        result = (
+          distance: distance,
+          ax: edge.ax, az: edge.az, bx: edge.bx, bz: edge.bz,
+          x: px, z: pz,
+        );
+      }
     }
-    return nearest;
+    return result;
   }
+
+  /// Shortest XZ distance from a sample to the external walkable boundary.
+  double distanceToWalkableBoundary(double x, double z) =>
+      nearestWalkableBoundaryPoint(x, z)?.distance ?? double.infinity;
 
   static double _distanceToSegment(
     double x, double z, double ax, double az, double bx, double bz,

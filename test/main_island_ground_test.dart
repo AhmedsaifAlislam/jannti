@@ -140,6 +140,14 @@ void main() {
       // external square boundary. A shared-edge implementation returns zero.
       expect(surface.distanceToWalkableBoundary(0, 0), closeTo(2, 1e-8));
       expect(surface.distanceToWalkableBoundary(0, -3), closeTo(1, 1e-8));
+      final nearest = surface.nearestWalkableBoundaryPoint(0, 0)!;
+      expect(nearest.distance, closeTo(2, 1e-8));
+      expect(nearest.x, closeTo(0, 1e-8));
+      expect(nearest.z.abs(), closeTo(2, 1e-8));
+      expect(
+        {nearest.ax, nearest.az, nearest.bx, nearest.bz},
+        containsAll(<double>[-2, 2]),
+      );
     });
 
     test('uses the highest surface when triangles overlap', () {

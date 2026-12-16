@@ -321,6 +321,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       ...(_natureBaseDiagnostics.entries.toList()
         ..sort((a, b) => a.key.compareTo(b.key)))
           .map((entry) => entry.value),
+      '',
+      'GRASS B BASES (${_grassBBaseDiagnostics.length}/20)',
+      ..._grassBBaseDiagnostics,
     ].join('\\n');
   }
 
@@ -591,6 +594,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   final Map<int, List<List<double>>> _natureBaseAnchors =
       <int, List<List<double>>>{};
   final Map<int, String> _natureBaseDiagnostics = <int, String>{};
+  final List<String> _grassBBaseDiagnostics = <String>[];
   MainIslandGroundSurface? _natureMountainSurface;
   MainIslandGroundSurface? _natureLakeShoreSurface;
   MainIslandGroundSurface? _natureLakeWaterSurface;
@@ -1780,6 +1784,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     }
     _natureAnchorDiagnostics.clear();
     _natureBaseDiagnostics.clear();
+    _grassBBaseDiagnostics.clear();
     for (final index in auditedIndices) {
       final instances = rows[index] ?? const <List<double>>[];
       var sampled = 0, noMeadow = 0, mountainMaskHits = 0, lakeMaskHits = 0;
@@ -1834,7 +1839,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       double? minMountainDelta, maxMountainDelta;
       double? minShoreDelta, maxShoreDelta;
       double? minWaterDelta, maxWaterDelta;
+      var baseInstanceNumber = 0;
       for (final base in baseAnchors) {
+        baseInstanceNumber++;
         final baseX = base[0], baseY = base[1], baseZ = base[2];
         minBaseY = minBaseY == null || baseY < minBaseY ? baseY : minBaseY;
         maxBaseY = maxBaseY == null || baseY > maxBaseY ? baseY : maxBaseY;
@@ -1849,6 +1856,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
             ? delta : minBaseDelta;
         maxBaseDelta = maxBaseDelta == null || delta > maxBaseDelta
             ? delta : maxBaseDelta;
+        if (index == 5) {
+          _grassBBaseDiagnostics.add(
+            'GRASS B BASE | instance=$baseInstanceNumber '
+            'X=${baseX.toStringAsFixed(2)} Z=${baseZ.toStringAsFixed(2)} '
+            'baseY=${baseY.toStringAsFixed(3)} '
+            'groundY=${groundY.toStringAsFixed(3)} '
+            'delta=${delta.toStringAsFixed(3)}',
+          );
+        }
         final mountainY = _natureMountainSurface?.heightAt(baseX, baseZ);
         if (mountainY != null) {
           mountainSampled++;
@@ -2124,15 +2140,20 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final height = _groundSurface!.heightAt(x, z);
       final shellDistance =
           MainIslandGroundSurface.distanceToBoundary(kNatureOutline, x, z);
-      final meadowDistance =
-          _groundSurface!.distanceToWalkableBoundary(x, z);
+      final nearestMeadowEdge =
+          _groundSurface!.nearestWalkableBoundaryPoint(x, z);
+      final meadowDistance = nearestMeadowEdge?.distance ?? double.infinity;
       _groundSpatialDiagnostics.add(
         'GROUND POINT | X=${x.toStringAsFixed(1)} Z=${z.toStringAsFixed(1)} '
         'shell=${inShell ? "inside" : "outside"} '
         'triangle=${height == null ? "uncovered" : "covered"} '
         'Y=${height?.toStringAsFixed(3) ?? "n/a"} '
         'shell-edge=${shellDistance.toStringAsFixed(2)} '
-        'meadow-edge=${meadowDistance.toStringAsFixed(2)}',
+        'meadow-edge=${meadowDistance.toStringAsFixed(2)} '
+        'nearest-edge=${nearestMeadowEdge == null ? "n/a" :
+          "(${nearestMeadowEdge.ax.toStringAsFixed(2)},${nearestMeadowEdge.az.toStringAsFixed(2)})"
+          "->(${nearestMeadowEdge.bx.toStringAsFixed(2)},${nearestMeadowEdge.bz.toStringAsFixed(2)})"
+          " closest=(${nearestMeadowEdge.x.toStringAsFixed(2)},${nearestMeadowEdge.z.toStringAsFixed(2)})"}',
       );
     }
     var outlineMinX = double.infinity, outlineMaxX = double.negativeInfinity;
@@ -2729,6 +2750,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         }
       });
       makeTexturesUploadable(scene);
+      // three_dart's Object3D.clone fails on Uint32BufferAttribute indices.
+      // Existing staged-model loading already uses this lossless conversion
+      // for these low-poly assets before cloning. Normalize the cached
+      // template once so every placement can safely share its geometry.
+      makeModelCloneable(scene);
+      _recordPrototypeDiagnostic('GLB TEMPLATE CLONE SAFE $path');
       return scene;
     }();
 
@@ -2879,8 +2906,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         }
 
         final holder = three.Group();
-        // Never reparent or reposition the cached template. Each placement
-        // owns a scene clone while geometry/material resources remain shared.
+        // Never reparent or reposition the cached template. The template's
+        // Uint32 indices were normalized once before caching; clone(true)
+        // now shares the geometry/material resources safely.
         final scene = template.clone(true);
         scene.position.set(
           -center.x,
