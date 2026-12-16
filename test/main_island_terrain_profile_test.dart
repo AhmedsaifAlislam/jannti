@@ -16,6 +16,11 @@ void main() {
       expect(profile.signedDistanceAt(25, 0), -5);
     });
 
+    test('preserves the perimeter edge tolerance as inside', () {
+      final profile = MainIslandTerrainProfile(outline: square);
+      expect(profile.signedDistanceAt(20.0000001, 0), greaterThan(0));
+    });
+
     test('signed distance remains exact for an exterior point near a corner', () {
       final profile = MainIslandTerrainProfile(outline: square);
       expect(profile.signedDistanceAt(23, 24), closeTo(-5.0, 1e-10));

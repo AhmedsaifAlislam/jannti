@@ -48,6 +48,7 @@ class MainIslandTerrainProfile {
     }
     var nearestSquared = double.infinity;
     var inside = false;
+    var onBoundary = false;
     // Compute exact nearest-edge distance and ray-crossing parity in one pass.
     for (var i = 0, j = outline.length - 1; i < outline.length; j = i++) {
       final a = outline[j];
@@ -65,13 +66,22 @@ class MainIslandTerrainProfile {
       final offsetZ = z - pz;
       final distanceSquared = offsetX * offsetX + offsetZ * offsetZ;
       if (distanceSquared < nearestSquared) nearestSquared = distanceSquared;
+      if (lengthSquared > 0) {
+        final cross = (x - a[0]) * dz - (z - a[1]) * dx;
+        final dot = (x - a[0]) * dx + (z - a[1]) * dz;
+        if (cross.abs() <= 1e-5 &&
+            dot >= -1e-5 &&
+            dot <= lengthSquared + 1e-5) {
+          onBoundary = true;
+        }
+      }
       if ((a[1] > z) != (b[1] > z)) {
         final crossingX = a[0] + (z - a[1]) * dx / dz;
         if (x < crossingX) inside = !inside;
       }
     }
     final nearest = math.sqrt(nearestSquared);
-    return inside ? nearest : -nearest;
+    return (inside || onBoundary) ? nearest : -nearest;
   }
 
   /// Coast depression is smooth on both sides of the signed boundary.
