@@ -272,6 +272,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       'Build: ${_prototypeBuildLabel()}',
       'Platform: ${kIsWeb ? 'web' : defaultTargetPlatform.name}',
       'Viewport: ${_width.toStringAsFixed(0)} x ${_height.toStringAsFixed(0)}',
+      'Ground coverage: $_groundCoverageStatus',
+      'Ground bounds: $_groundBoundsStatus',
       'GLB started: $_natureLoadStarted',
       'GLB loaded: $_natureLoadSucceeded',
       'GLB failed: $_natureLoadFailed',
@@ -5267,59 +5269,85 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               ),
             ),
 
-            // Production diagnostics: below the top HUD and directly copyable.
+            // Production diagnostics: always visible in production mode and exposes the full footprint report.
             Positioned(
               top: 82,
               left: 8,
               child: SafeArea(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 350),
+                  constraints: const BoxConstraints(maxWidth: 370),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: const Color(0xF20A2118),
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(
                         color: const Color(0xFFB7D66B).withValues(alpha: 0.82),
                       ),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(9, 6, 4, 6),
-                      child: Row(
+                      child: Column(
                         mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Flexible(
-                            child: SelectableText(
-                              'PROD #$_productionBuildNumber · ${_productionCommit.length > 7 ? _productionCommit.substring(0, 7) : _productionCommit}\n$_groundCoverageStatus\n$_groundBoundsStatus',
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.bug_report_outlined, color: Color(0xFFFFD700), size: 16),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'التشخيص · GLB $_natureLoadSucceeded/$_natureLoadStarted · أخطاء $_natureLoadFailed',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                                padding: EdgeInsets.zero,
+                                tooltip: 'نسخ تقرير التشخيص الكامل',
+                                onPressed: () => Clipboard.setData(
+                                  ClipboardData(text: _prototypeDiagnosticReport()),
+                                ),
+                                icon: const Icon(Icons.copy, color: Color(0xFFFFD700), size: 16),
+                              ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                                padding: EdgeInsets.zero,
+                                tooltip: _prototypeDiagnosticsExpanded ? 'طي التقرير' : 'عرض التقرير الكامل',
+                                onPressed: () => setState(
+                                  () => _prototypeDiagnosticsExpanded = !_prototypeDiagnosticsExpanded,
+                                ),
+                                icon: Icon(
+                                  _prototypeDiagnosticsExpanded ? Icons.expand_less : Icons.expand_more,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (!_prototypeDiagnosticsExpanded)
+                            SelectableText(
+                              'PROD #$_productionBuildNumber · ${_productionCommit.length > 7 ? _productionCommit.substring(0, 7) : _productionCommit}\n$_groundCoverageStatus',
                               textDirection: TextDirection.ltr,
-                              style: const TextStyle(
-                                color: Color(0xFFE5F2C6),
-                                fontSize: 10,
-                                height: 1.25,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.25,
+                              style: const TextStyle(color: Color(0xFFE5F2C6), fontSize: 9, height: 1.25),
+                            ),
+                          if (_prototypeDiagnosticsExpanded)
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 220),
+                              child: SingleChildScrollView(
+                                child: SelectableText(
+                                  _prototypeDiagnosticReport(),
+                                  textDirection: TextDirection.ltr,
+                                  style: const TextStyle(color: Colors.white70, fontSize: 9, height: 1.3),
+                                ),
                               ),
                             ),
-                          ),
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints.tightFor(
-                              width: 32,
-                              height: 32,
-                            ),
-                            padding: EdgeInsets.zero,
-                            tooltip: 'نسخ تشخيص الأرضية',
-                            onPressed: () {
-                              Clipboard.setData(ClipboardData(
-                                text: 'PROD #$_productionBuildNumber · $_productionCommit\n$_groundCoverageStatus\n$_groundBoundsStatus',
-                              ));
-                            },
-                            icon: const Icon(
-                              Icons.copy,
-                              color: Color(0xFFD6E9A2),
-                              size: 16,
-                            ),
-                          ),
                         ],
                       ),
                     ),
