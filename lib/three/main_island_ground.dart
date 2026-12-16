@@ -1,16 +1,42 @@
 import 'dart:math' as math;
 
+/// Semantic classification retained from the source GLB that produced a face.
+enum MainIslandGroundKind { meadow, path }
+
+/// One coherent result from the rendered ground surface.
+class MainIslandGroundSample {
+  final double height;
+  final double normalX;
+  final double normalY;
+  final double normalZ;
+  final MainIslandGroundKind kind;
+
+  const MainIslandGroundSample({
+    required this.height,
+    required this.normalX,
+    required this.normalY,
+    required this.normalZ,
+    required this.kind,
+  });
+
+  double get slopeRadians =>
+      math.acos(normalY.clamp(-1.0, 1.0).toDouble());
+}
+
 /// One transformed triangle from the rendered meadow/path GLB geometry.
 class MainIslandGroundTriangle {
   final double ax, ay, az;
   final double bx, by, bz;
   final double cx, cy, cz;
 
+  final MainIslandGroundKind kind;
+
   const MainIslandGroundTriangle(
     this.ax, this.ay, this.az,
     this.bx, this.by, this.bz,
-    this.cx, this.cy, this.cz,
-  );
+    this.cx, this.cy, this.cz, {
+    this.kind = MainIslandGroundKind.meadow,
+  });
 
   /// Absolute cosine between the triangle normal and the world-up axis.
   /// A value near zero describes a wall/edge, not a walkable ground face.
@@ -229,14 +255,14 @@ class MainIslandGroundSurface {
     return math.sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
   }
 
-  /// Returns the highest rendered top-surface Y at this world-space point.
-  /// Null means there is no meadow/path triangle under the point.
-  double? heightAt(double x, double z) {
+  /// Returns the highest rendered surface sample at a world-space point.
+  /// Height, normal and semantic kind always come from the same winning face.
+  MainIslandGroundSample? sampleAt(double x, double z) {
     if (!x.isFinite || !z.isFinite || !contains(x, z)) return null;
     final candidates = _cells[_key((x / cellSize).floor(), (z / cellSize).floor())];
     if (candidates == null) return null;
 
-    double? highest;
+    MainIslandGroundSample? highest;
     for (final t in candidates) {
       final denominator =
           (t.bz - t.cz) * (t.ax - t.cx) +
@@ -251,9 +277,43 @@ class MainIslandGroundSurface {
       final wc = 1.0 - wa - wb;
       if (wa < -1e-5 || wb < -1e-5 || wc < -1e-5) continue;
       final y = wa * t.ay + wb * t.by + wc * t.cy;
-      if (y.isFinite && (highest == null || y > highest)) highest = y;
+      if (!y.isFinite || (highest != null && y <= highest.height)) continue;
+
+      final abX = t.bx - t.ax, abY = t.by - t.ay, abZ = t.bz - t.az;
+      final acX = t.cx - t.ax, acY = t.cy - t.ay, acZ = t.cz - t.az;
+      var nx = abY * acZ - abZ * acY;
+      var ny = abZ * acX - abX * acZ;
+      var nz = abX * acY - abY * acX;
+      final length = math.sqrt(nx * nx + ny * ny + nz * nz);
+      if (!length.isFinite || length <= 1e-12) continue;
+      nx /= length;
+      ny /= length;
+      nz /= length;
+      if (ny < 0) {
+        nx = -nx;
+        ny = -ny;
+        nz = -nz;
+      }
+      highest = MainIslandGroundSample(
+        height: y,
+        normalX: nx,
+        normalY: ny,
+        normalZ: nz,
+        kind: t.kind,
+      );
     }
     return highest;
+  }
+
+  /// Compatibility accessor; all new placement code should consume sampleAt.
+  double? heightAt(double x, double z) => sampleAt(x, z)?.height;
+
+  MainIslandGroundKind? kindAt(double x, double z) => sampleAt(x, z)?.kind;
+  (double, double, double)? normalAt(double x, double z) {
+    final sample = sampleAt(x, z);
+    return sample == null
+        ? null
+        : (sample.normalX, sample.normalY, sample.normalZ);
   }
 
   /// Samples the real perimeter on a regular grid. [include] excludes known

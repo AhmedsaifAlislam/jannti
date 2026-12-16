@@ -557,7 +557,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   // جرف الجزيرة الطافية: تُحمَّل خامته مع خامات الأرض في نفس الدفعة.
   three.MeshPhongMaterial? _cliffMat;
   bool _groundTexturesRequested = false;
-  final List<three.Mesh> _groundSurfaceMeshes = <three.Mesh>[];
+  final List<({three.Mesh mesh, MainIslandGroundKind kind})> _groundSurfaceMeshes =
+      <({three.Mesh mesh, MainIslandGroundKind kind})>[];
   MainIslandGroundSurface? _groundSurface;
   // Parsed GLBs are retained across preview-style changes. The cached source
   // scenes stay immutable; each style gets cloned materials and shared geometry.
@@ -719,7 +720,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     if (x < _kPlantMinX || x > _kPlantMaxX) return false;
     if (z < _kPlantMinZ || z > _kPlantMaxZ) return false;
     final surface = _groundSurface;
-    if (surface != null && surface.heightAt(x, z) == null) return false;
+    if (surface != null && surface.sampleAt(x, z) == null) return false;
     if (_isInLake(x, z, margin: _kPlantClearance)) return false;
     if (_isOnMountain(x, z, margin: _kPlantClearance)) return false;
     // مجرى النهر السماوي: الماء والجدار يحتاجان ٣٫٤٥ حول خط المنتصف.
@@ -727,17 +728,35 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         kCelestialRiverPlantClearance;
   }
 
-  /// ما يقف عليه اللاعب/الموديل: الهضبة إن كان داخلها، وإلا سطح المرج.
-  ///
-  /// أرض الجزيرة مضلّعة لا مستوية: يُقرأ الارتفاع من مثلثات المرج والمسار
-  /// المحوّلة إلى إحداثيات العالم، بدل افتراض مستوى y=0.
-  double _calculateGroundElevation(double x, double z) {
+  /// One sampling contract for placement: plateau or the exact rendered
+  /// meadow/path face. The flat plateau is an explicit surface, not a Y=0
+  /// fallback for missing meadow triangles.
+  MainIslandGroundSample? _sampleMainIslandGround(double x, double z) {
     final dx = (x - _kPlateauX) / _kPlateauRadiusX;
     final dz = (z - _kPlateauZ) / _kPlateauRadiusZ;
     if (dx * dx + dz * dz < 1.0) {
-      return _kPlateauHeight;
+      return const MainIslandGroundSample(
+        height: _kPlateauHeight,
+        normalX: 0,
+        normalY: 1,
+        normalZ: 0,
+        kind: MainIslandGroundKind.meadow,
+      );
     }
-    return _groundSurface?.heightAt(x, z) ?? 0.0;
+    return _groundSurface?.sampleAt(x, z);
+  }
+
+  /// Legacy scalar facade. A missing sample is explicit; callers that require
+  /// a valid planting position must pass _isPlantable before reaching here.
+  double _calculateGroundElevation(double x, double z) =>
+      _sampleMainIslandGround(x, z)?.height ?? 0.0;
+
+  void _alignObjectToGroundNormal(
+    three.Object3D object,
+    MainIslandGroundSample sample,
+  ) {
+    object.rotation.x = atan2(sample.normalZ, sample.normalY);
+    object.rotation.z = -atan2(sample.normalX, sample.normalY);
   }
 
   /// أقرب بقعة صالحة للزرع من ([x]، [z]) — تُستخدم عند تحميل مواضع قديمة
@@ -1659,7 +1678,14 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           }
           if (i == 8 || i == 9 || i == 10) {
             copy.traverse((child) {
-              if (child is three.Mesh) _groundSurfaceMeshes.add(child);
+              if (child is three.Mesh) {
+                _groundSurfaceMeshes.add((
+                  mesh: child,
+                  kind: i == 10
+                      ? MainIslandGroundKind.path
+                      : MainIslandGroundKind.meadow,
+                ));
+              }
             });
           }
           parent.add(copy);
@@ -1920,8 +1946,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           (profile.maximumRadius - profile.minimumRadius);
       final angle = rng.nextDouble() * pi * 2, ca = cos(angle), sa = sin(angle);
       final baseIndex = positions.length ~/ 3;
-      final baseY = surface.heightAt(x, z);
-      if (baseY == null) continue;
+      final baseSample = surface.sampleAt(x, z);
+      if (baseSample == null || baseSample.kind != MainIslandGroundKind.meadow) continue;
+      final baseY = baseSample.height;
       final colorHex = profile.palette[rng.nextInt(profile.palette.length)];
       final red = ((colorHex >> 16) & 0xFF) / 255.0;
       final green = ((colorHex >> 8) & 0xFF) / 255.0;
@@ -1937,9 +1964,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         final localZ = sin(theta) * radius / sqrt(profile.elongation) * wobble;
         final px = x + localX * ca - localZ * sa;
         final pz = z + localX * sa + localZ * ca;
-        final py = surface.heightAt(px, pz);
-        if (py == null) { valid = false; break; }
-        ring.add((px, py + 0.025 + sin(theta * 2 + angle) * profile.relief, pz));
+        final ringSample = surface.sampleAt(px, pz);
+        if (ringSample == null || ringSample.kind != MainIslandGroundKind.meadow) {
+          valid = false;
+          break;
+        }
+        ring.add((px, ringSample.height + 0.025 + sin(theta * 2 + angle) * profile.relief, pz));
       }
       if (!valid) {
         positions.removeRange(positions.length - 3, positions.length);
@@ -1988,7 +2018,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       groundMinZ = groundMinZ == null || point.z < groundMinZ! ? point.z : groundMinZ;
       groundMaxZ = groundMaxZ == null || point.z > groundMaxZ! ? point.z : groundMaxZ;
     }
-    for (final mesh in _groundSurfaceMeshes) {
+    for (final source in _groundSurfaceMeshes) {
+      final mesh = source.mesh;
       final geometry = mesh.geometry;
       if (geometry == null) continue;
       final position = geometry.getAttribute('position');
@@ -2030,6 +2061,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           a.x, a.y, a.z,
           b.x, b.y, b.z,
           c.x, c.y, c.z,
+          kind: source.kind,
         ));
       }
     }
@@ -2177,12 +2209,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     for (final cover in _groundCoverObjects) {
       final x = cover.object.position.x;
       final z = cover.object.position.z;
-      final y = surface.heightAt(x, z);
-      if (y == null || !surface.contains(x, z)) {
+      final sample = surface.sampleAt(x, z);
+      if (sample == null || !surface.contains(x, z)) {
         _scene.remove(cover.object);
         continue;
       }
-      cover.object.position.y = y + cover.offset;
+      cover.object.position.y = sample.height + cover.offset;
+      _alignObjectToGroundNormal(cover.object, sample);
       keptCover.add(cover);
     }
     _groundCoverObjects
@@ -2196,8 +2229,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final plateauDx = (x - _kPlateauX) / _kPlateauRadiusX;
       final plateauDz = (z - _kPlateauZ) / _kPlateauRadiusZ;
       final onPlateau = plateauDx * plateauDx + plateauDz * plateauDz < 1.0;
-      final y = onPlateau ? _kPlateauHeight : surface.heightAt(x, z);
-      if (y == null) continue;
+      final sample = onPlateau
+          ? _sampleMainIslandGround(x, z)
+          : surface.sampleAt(x, z);
+      if (sample == null) continue;
+      final y = sample.height;
       model.mesh.position.y = y;
       final old = model.entry;
       if (old == null || (old.y - y).abs() < 0.001) continue;
@@ -2969,7 +3005,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final z = _kPlantMinZ + _rng.nextDouble() * (_kPlantMaxZ - _kPlantMinZ);
       if (!_isPlantable(x, z)) continue;
       final i = placed;
-      final groundY = _calculateGroundElevation(x, z);
+      final groundSample = _sampleMainIslandGround(x, z);
+      if (groundSample == null || groundSample.kind != MainIslandGroundKind.meadow) continue;
+      final groundY = groundSample.height;
 
       // لا عشب داخل فناء الرصف: البلاط يعلو الأرض ٠٫٢ فقط، فخصلة واحدة
       // تحته تعبر سطحه وتُقرأ شوكة خضراء وسط الحجر. الهامش ١٫٠٦ يترك شريط
@@ -2980,6 +3018,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
       placed++;
       final tuftGroup = three.Group();
+      _alignObjectToGroundNormal(tuftGroup, groundSample);
       // ٥ سم في الأرض: أسطح بلاطات المرج تتذبذب ±٠٫٢، والخصلة المعلّقة
       // ٢٠ سم فوق البلاطة تُقرأ شفرة طائرة.
       tuftGroup.position.set(x, groundY - 0.05, z);
@@ -3110,10 +3149,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       }
       if (tooClose) continue;
 
-      final groundY = _calculateGroundElevation(x, z);
+      final groundSample = _sampleMainIslandGround(x, z);
+      if (groundSample == null || groundSample.kind != MainIslandGroundKind.meadow) continue;
+      final groundY = groundSample.height;
       final cluster = three.Group()
         ..name = 'main_island_understory_$placed'
         ..position.set(x, groundY + 0.12, z);
+      _alignObjectToGroundNormal(cluster, groundSample);
       const leaves = <({double x, double y, double z, double sx, double sy, double sz})>[
         (x: -0.48, y: 0.28, z: 0.10, sx: 0.78, sy: 0.68, sz: 0.72),
         (x: 0.45, y: 0.34, z: -0.16, sx: 0.86, sy: 0.72, sz: 0.78),

@@ -30,6 +30,34 @@ void main() {
       expect(surface.heightAt(1, -1), closeTo(2.0, 1e-8));
     });
 
+    test('returns a normalized upward normal from the same winning triangle', () {
+      final surface = MainIslandGroundSurface(
+        outline: square,
+        triangles: const [
+          MainIslandGroundTriangle(
+            -2, 0, -2, 2, 2, -2, 2, 4, 2,
+            kind: MainIslandGroundKind.path,
+          ),
+          MainIslandGroundTriangle(-2, 0, -2, 2, 4, 2, -2, 2, 2),
+        ],
+      );
+      final sample = surface.sampleAt(0, 0)!;
+      expect(sample.height, closeTo(2, 1e-8));
+      expect(sample.kind, MainIslandGroundKind.path);
+      expect(sample.normalY, greaterThan(0));
+      expect(
+        sample.normalX * sample.normalX +
+            sample.normalY * sample.normalY +
+            sample.normalZ * sample.normalZ,
+        closeTo(1, 1e-8),
+      );
+      expect(surface.heightAt(0, 0), sample.height);
+      expect(surface.kindAt(0, 0), sample.kind);
+      expect(surface.normalAt(0, 0), (
+        sample.normalX, sample.normalY, sample.normalZ
+      ));
+    });
+
     test('returns null where the polygon has no ground triangle', () {
       final surface = MainIslandGroundSurface(
         outline: square,
@@ -123,6 +151,18 @@ void main() {
         ],
       );
       expect(surface.heightAt(0, 0), closeTo(0.2, 1e-8));
+    });
+
+    test('does not return a sample for an uncovered point', () {
+      final surface = MainIslandGroundSurface(
+        outline: square,
+        triangles: const [
+          MainIslandGroundTriangle(-2, 0, -2, 0, 0, -2, -2, 0, 0),
+        ],
+      );
+      expect(surface.sampleAt(1.5, 1.5), isNull);
+      expect(surface.normalAt(1.5, 1.5), isNull);
+      expect(surface.kindAt(1.5, 1.5), isNull);
     });
 
     test('ignores steep side faces when selecting walkable ground', () {
