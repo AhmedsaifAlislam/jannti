@@ -260,18 +260,6 @@ class MainIslandGroundSurface {
   double distanceToWalkableBoundary(double x, double z) =>
       nearestWalkableBoundaryPoint(x, z)?.distance ?? double.infinity;
 
-  static double _distanceToSegment(
-    double x, double z, double ax, double az, double bx, double bz,
-  ) {
-    final dx = bx - ax, dz = bz - az;
-    final lengthSquared = dx * dx + dz * dz;
-    final t = lengthSquared <= 1e-12 ? 0.0 :
-        (((x - ax) * dx + (z - az) * dz) / lengthSquared)
-            .clamp(0.0, 1.0).toDouble();
-    final px = ax + t * dx, pz = az + t * dz;
-    return math.sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
-  }
-
   /// Returns the highest rendered surface sample at a world-space point.
   /// Height, normal and semantic kind always come from the same winning face.
   MainIslandGroundSample? sampleAt(double x, double z) {
