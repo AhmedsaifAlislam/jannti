@@ -1,7 +1,5 @@
 import 'dart:math' as math;
 
-import 'main_island_ground.dart';
-
 /// Deterministic, world-space height offsets for the main-island terrain.
 ///
 /// The profile is deliberately non-destructive: it only displaces the existing
