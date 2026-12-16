@@ -233,6 +233,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   int _natureLoadFailed = 0;
   // GLTF parsing shares the WebGL event loop; serialize nature-pack loads.
   Future<void> _natureGlbQueue = Future<void>.value();
+  // Parsed GLB templates are shared by path; each placed islet receives its own scene clone.
+  final Map<String, Future<three.Object3D>> _naturePackTemplateCache = {};
 
   void _recordPrototypeDiagnostic(String message) {
     final line = '[${DateTime.now().toIso8601String()}] $message';
@@ -2697,6 +2699,50 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     return completer.future.timeout(const Duration(seconds: 30));
   }
 
+  Future<three.Object3D> _loadNaturePackTemplate(String path) async {
+    final cached = _naturePackTemplateCache[path];
+    if (cached != null) {
+      _recordPrototypeDiagnostic('GLB TEMPLATE CACHE HIT $path');
+      return cached;
+    }
+
+    late final Future<three.Object3D> pending;
+    pending = () async {
+      _recordPrototypeDiagnostic('GLB ROOTBUNDLE START $path');
+      final gltf = await _loadNaturePackGlb(path);
+      final scene = gltf?['scene'];
+      if (scene is! three.Object3D) {
+        throw StateError('GLB parser returned no scene for $path');
+      }
+      scene.traverse((child) {
+        if (child is three.Mesh) {
+          final materials = child.material is List
+              ? child.material as List
+              : [child.material];
+          for (final mat in materials) {
+            if (mat == null) continue;
+            mat.side = three.DoubleSide;
+            mat.metalness = 0.0;
+            mat.emissive?.setHex(0x0C0C0C);
+            mat.needsUpdate = true;
+          }
+        }
+      });
+      makeTexturesUploadable(scene);
+      return scene;
+    }();
+
+    _naturePackTemplateCache[path] = pending;
+    try {
+      return await pending;
+    } catch (_) {
+      if (identical(_naturePackTemplateCache[path], pending)) {
+        _naturePackTemplateCache.remove(path);
+      }
+      rethrow;
+    }
+  }
+
   void _addFloatingIslandUnderside(
     three.Group holder, {
     required double halfWidth,
@@ -2817,32 +2863,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _natureGlbQueue = _natureGlbQueue.then((_) async {
       try {
         if (_disposed) return;
-        _recordPrototypeDiagnostic('GLB ROOTBUNDLE START $path');
-        final gltf = await _loadNaturePackGlb(path);
+        final template = await _loadNaturePackTemplate(path);
         if (_disposed) return;
-        final scene = gltf?['scene'];
-        if (scene == null) {
-          _natureLoadFailed++;
-          _recordPrototypeDiagnostic('GLB ERROR $path | parser returned null scene');
-          return;
-        }
-        scene.traverse((child) {
-          if (child is three.Mesh) {
-            final materials = child.material is List
-                ? child.material as List
-                : [child.material];
-            for (final mat in materials) {
-              if (mat == null) continue;
-              mat.side = three.DoubleSide;
-              mat.metalness = 0.0;
-              mat.emissive?.setHex(0x0C0C0C);
-              mat.needsUpdate = true;
-            }
-          }
-        });
-        makeTexturesUploadable(scene);
-
-        final box = three.Box3().setFromObject(scene);
+        final box = three.Box3().setFromObject(template);
         final center = box.getCenter(three.Vector3());
         if (!center.x.isFinite || !center.y.isFinite || !center.z.isFinite ||
             !box.min.x.isFinite || !box.max.x.isFinite ||
@@ -2856,6 +2879,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         }
 
         final holder = three.Group();
+        // Never reparent or reposition the cached template. Each placement
+        // owns a scene clone while geometry/material resources remain shared.
+        final scene = template.clone(true);
         scene.position.set(
           -center.x,
           baseAligned ? -box.min.y : -center.y,
