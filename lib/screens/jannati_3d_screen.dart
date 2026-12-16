@@ -293,6 +293,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       '',
       'GROUND SPATIAL AUDIT (${_groundSpatialDiagnostics.length}/3)',
       ..._groundSpatialDiagnostics,
+      '',
+      'NATURE ANCHOR SCREEN (${_natureAnchorDiagnostics.length}/10)',
+      ...(_natureAnchorDiagnostics.entries.toList()
+        ..sort((a, b) => a.key.compareTo(b.key)))
+          .map((entry) => entry.value),
     ].join('\n');
   }
 
@@ -555,6 +560,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   String _groundCoverageStatus = 'GROUND pending';
   String _groundBoundsStatus = 'BOUNDS pending';
   final List<String> _groundSpatialDiagnostics = <String>[];
+  final Map<int, String> _natureAnchorDiagnostics = <int, String>{};
   final List<({three.Object3D object, double offset})> _groundCoverObjects =
       <({three.Object3D object, double offset})>[];
   // Own only geometries cloned/generated for a replaceable ground group.
@@ -1601,6 +1607,71 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     );
   }
 
+
+  /// Screens fixed nature-instance origins against the sampled meadow and
+  /// planning masks. This is deliberately not a mesh-collision test: the
+  /// matrix origin is not guaranteed to be the asset's geometric root.
+  void _auditNatureInstanceAnchors() {
+    final surface = _groundSurface;
+    if (surface == null) return;
+    const auditedIndices = <int>{0, 1, 4, 5, 11, 12, 13, 14, 15, 16};
+    final rows = <int, List<List<double>>>{};
+    for (final row in kNatureInstances) {
+      final index = row[0].toInt();
+      if (!auditedIndices.contains(index)) continue;
+      rows.putIfAbsent(index, () => <List<double>>[]).add(row);
+    }
+    _natureAnchorDiagnostics.clear();
+    for (final index in auditedIndices) {
+      final instances = rows[index] ?? const <List<double>>[];
+      var sampled = 0, noMeadow = 0, mountainMaskHits = 0, lakeMaskHits = 0;
+      double? minAnchorDelta, maxAnchorDelta, nearestMountainClearance,
+          nearestLakeClearance;
+      for (final row in instances) {
+        final x = row[13], anchorY = row[14], z = row[15];
+        final groundY = surface.heightAt(x, z);
+        if (groundY == null) {
+          noMeadow++;
+        } else {
+          sampled++;
+          final delta = anchorY - groundY;
+          minAnchorDelta = minAnchorDelta == null || delta < minAnchorDelta
+              ? delta : minAnchorDelta;
+          maxAnchorDelta = maxAnchorDelta == null || delta > maxAnchorDelta
+              ? delta : maxAnchorDelta;
+        }
+        for (final mountain in kNatureMountains) {
+          final dx = x - mountain[0], dz = z - mountain[1];
+          final clearance = sqrt(dx * dx + dz * dz) - mountain[2];
+          if (clearance <= 0) mountainMaskHits++;
+          if (nearestMountainClearance == null ||
+              clearance < nearestMountainClearance!) {
+            nearestMountainClearance = clearance;
+          }
+        }
+        for (final lake in kNatureLakes) {
+          final dx = x - lake[0], dz = z - lake[1];
+          final clearance = sqrt(dx * dx + dz * dz) - lake[3];
+          if (clearance <= 0) lakeMaskHits++;
+          if (nearestLakeClearance == null ||
+              clearance < nearestLakeClearance!) {
+            nearestLakeClearance = clearance;
+          }
+        }
+      }
+      final label = kNatureMeshPaths[index].split('/').last;
+      _natureAnchorDiagnostics[index] =
+          'NATURE ANCHOR | index=$index asset=$label instances=${instances.length} '
+          'meadow-sampled=$sampled no-meadow=$noMeadow '
+          'anchor-minus-groundY=${minAnchorDelta?.toStringAsFixed(2) ?? "n/a"}..'
+          '${maxAnchorDelta?.toStringAsFixed(2) ?? "n/a"} '
+          'mountain-circle-hits=$mountainMaskHits '
+          'lake-shore-circle-hits=$lakeMaskHits '
+          'nearest-mountain-clearance=${nearestMountainClearance?.toStringAsFixed(2) ?? "n/a"} '
+          'nearest-lake-clearance=${nearestLakeClearance?.toStringAsFixed(2) ?? "n/a"}';
+    }
+  }
+
   /// Applies the single approved, shallow terrain profile to a private mesh clone.
   void _sculptGroundInstance(
     three.Object3D root,
@@ -1795,6 +1866,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       outline: kNatureOutline,
       triangles: triangles,
     );
+    _auditNatureInstanceAnchors();
     // Probe the three previously reported NW coverage gaps against the actual
     // transformed, walkable triangles. heightAt performs barycentric
     // point-in-triangle sampling; the two boundary distances keep shell
