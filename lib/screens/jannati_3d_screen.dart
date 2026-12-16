@@ -224,6 +224,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   bool _prototypeErrorExpanded = false;
   bool _prototypeDiagnosticsExpanded = false;
   final List<String> _prototypeDiagnostics = <String>[];
+  // Keep transformed asset bounds separately so the 100-line runtime log cap cannot drop them.
+  final Map<int, String> _natureFootprintDiagnostics = <int, String>{};
   int _natureLoadStarted = 0;
   int _natureLoadSucceeded = 0;
   int _natureLoadFailed = 0;
@@ -278,7 +280,14 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       'WebGL init error: ${_prototypeInitError ?? 'none'}',
       _prototypeSceneMetrics(),
       '',
-      ..._prototypeDiagnostics,
+      ..._prototypeDiagnostics.where(
+        (line) => !line.contains('NATURE FOOTPRINT |'),
+      ),
+      '',
+      'NATURE FOOTPRINTS (${_natureFootprintDiagnostics.length}/17)',
+      ...(_natureFootprintDiagnostics.entries.toList()
+        ..sort((a, b) => a.key.compareTo(b.key)))
+          .map((entry) => entry.value),
     ].join('\n');
   }
 
@@ -1560,14 +1569,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           }
           parent.add(copy);
         }
-        _recordPrototypeDiagnostic(
-          'NATURE FOOTPRINT | index=$i instances=${rows.length} meshes=$footprintMeshes '
-          'vertices=$footprintVertices triangles=$footprintTriangles '
-          'X=${footprintMinX.toStringAsFixed(2)}..${footprintMaxX.toStringAsFixed(2)} '
-          'Y=${footprintMinY.toStringAsFixed(2)}..${footprintMaxY.toStringAsFixed(2)} '
-          'Z=${footprintMinZ.toStringAsFixed(2)}..${footprintMaxZ.toStringAsFixed(2)} '
-          'asset=$path',
-        );
+        final footprintDiagnostic =
+            'NATURE FOOTPRINT | index=$i instances=${rows.length} meshes=$footprintMeshes '
+            'vertices=$footprintVertices triangles=$footprintTriangles '
+            'X=${footprintMinX.toStringAsFixed(2)}..${footprintMaxX.toStringAsFixed(2)} '
+            'Y=${footprintMinY.toStringAsFixed(2)}..${footprintMaxY.toStringAsFixed(2)} '
+            'Z=${footprintMinZ.toStringAsFixed(2)}..${footprintMaxZ.toStringAsFixed(2)} '
+            'asset=$path';
+        _natureFootprintDiagnostics[i] = footprintDiagnostic;
+        _recordPrototypeDiagnostic(footprintDiagnostic);
         debugPrint('🏝 nature ${rows.length}× $path');
         await Future<void>.delayed(Duration.zero);
       } catch (error, stack) {
