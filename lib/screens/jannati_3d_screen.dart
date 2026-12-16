@@ -570,6 +570,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   final Map<int, List<List<double>>> _natureBaseAnchors =
       <int, List<List<double>>>{};
   final Map<int, String> _natureBaseDiagnostics = <int, String>{};
+  MainIslandGroundSurface? _natureMountainSurface;
+  MainIslandGroundSurface? _natureLakeShoreSurface;
+  MainIslandGroundSurface? _natureLakeWaterSurface;
   final List<({three.Object3D object, double offset})> _groundCoverObjects =
       <({three.Object3D object, double offset})>[];
   // Own only geometries cloned/generated for a replaceable ground group.
@@ -1413,7 +1416,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     Set<three.BufferGeometry>? ownedGroundGeometries,
   }) async {
     if (groundOnly) _groundSurfaceMeshes.clear();
-    if (!groundOnly) _natureBaseAnchors.clear();
+    if (!groundOnly) {
+      _natureBaseAnchors.clear();
+      _natureMountainSurface = null;
+      _natureLakeShoreSurface = null;
+      _natureLakeWaterSurface = null;
+    }
+    final mountainTriangles = <MainIslandGroundTriangle>[];
+    final lakeShoreTriangles = <MainIslandGroundTriangle>[];
+    final lakeWaterTriangles = <MainIslandGroundTriangle>[];
     final rowsByMesh = <int, List<List<double>>>{};
     for (final row in kNatureInstances) {
       rowsByMesh.putIfAbsent(row[0].toInt(), () => <List<double>>[]).add(row);
@@ -1587,6 +1598,45 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                 baseVertexSamples.add(<double>[wx, wy, wz]);
               }
             }
+            if (const <int>{2, 3, 6, 7}.contains(i)) {
+              final meshIndex = geometry.index;
+              final triangleCount =
+                  (meshIndex == null ? position.count : meshIndex.count).toInt();
+              three.Vector3 transformedVertex(int vertexIndex) {
+                final vx = position.getX(vertexIndex);
+                final vy = position.getY(vertexIndex);
+                final vz = position.getZ(vertexIndex);
+                return three.Vector3(
+                  world[0] * vx + world[4] * vy + world[8] * vz + world[12],
+                  world[1] * vx + world[5] * vy + world[9] * vz + world[13],
+                  world[2] * vx + world[6] * vy + world[10] * vz + world[14],
+                );
+              }
+              final target = i == 2 || i == 3
+                  ? mountainTriangles
+                  : i == 6
+                      ? lakeShoreTriangles
+                      : lakeWaterTriangles;
+              for (var offset = 0; offset + 2 < triangleCount; offset += 3) {
+                final ia = meshIndex == null
+                    ? offset
+                    : meshIndex.getX(offset)!.toInt();
+                final ib = meshIndex == null
+                    ? offset + 1
+                    : meshIndex.getX(offset + 1)!.toInt();
+                final ic = meshIndex == null
+                    ? offset + 2
+                    : meshIndex.getX(offset + 2)!.toInt();
+                final a = transformedVertex(ia);
+                final b = transformedVertex(ib);
+                final d = transformedVertex(ic);
+                target.add(MainIslandGroundTriangle(
+                  a.x, a.y, a.z,
+                  b.x, b.y, b.z,
+                  d.x, d.y, d.z,
+                ));
+              }
+            }
           });
           if (baseVertexSamples.isNotEmpty) {
             var lowestY = double.infinity;
@@ -1627,6 +1677,26 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         await Future<void>.delayed(Duration.zero);
       } catch (error, stack) {
         debugPrint('⚠️ nature island failed at mesh index $i: $error\n$stack');
+      }
+    }
+    if (!groundOnly) {
+      if (mountainTriangles.isNotEmpty) {
+        _natureMountainSurface = MainIslandGroundSurface(
+          outline: kNatureOutline,
+          triangles: mountainTriangles,
+        );
+      }
+      if (lakeShoreTriangles.isNotEmpty) {
+        _natureLakeShoreSurface = MainIslandGroundSurface(
+          outline: kNatureOutline,
+          triangles: lakeShoreTriangles,
+        );
+      }
+      if (lakeWaterTriangles.isNotEmpty) {
+        _natureLakeWaterSurface = MainIslandGroundSurface(
+          outline: kNatureOutline,
+          triangles: lakeWaterTriangles,
+        );
       }
     }
     if (!groundOnly && _groundSurface != null) {
@@ -1710,7 +1780,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           'nearest-lake-clearance=${nearestLakeClearance?.toStringAsFixed(2) ?? "n/a"}';
       final baseAnchors = _natureBaseAnchors[index] ?? const <List<double>>[];
       var baseSampled = 0, baseNoMeadow = 0;
+      var mountainSampled = 0, shoreSampled = 0, waterSampled = 0;
       double? minBaseY, maxBaseY, minBaseDelta, maxBaseDelta;
+      double? minMountainDelta, maxMountainDelta;
+      double? minShoreDelta, maxShoreDelta;
+      double? minWaterDelta, maxWaterDelta;
       for (final base in baseAnchors) {
         final baseX = base[0], baseY = base[1], baseZ = base[2];
         minBaseY = minBaseY == null || baseY < minBaseY ? baseY : minBaseY;
@@ -1726,6 +1800,33 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
             ? delta : minBaseDelta;
         maxBaseDelta = maxBaseDelta == null || delta > maxBaseDelta
             ? delta : maxBaseDelta;
+        final mountainY = _natureMountainSurface?.heightAt(baseX, baseZ);
+        if (mountainY != null) {
+          mountainSampled++;
+          final value = baseY - mountainY;
+          minMountainDelta = minMountainDelta == null || value < minMountainDelta
+              ? value : minMountainDelta;
+          maxMountainDelta = maxMountainDelta == null || value > maxMountainDelta
+              ? value : maxMountainDelta;
+        }
+        final shoreY = _natureLakeShoreSurface?.heightAt(baseX, baseZ);
+        if (shoreY != null) {
+          shoreSampled++;
+          final value = baseY - shoreY;
+          minShoreDelta = minShoreDelta == null || value < minShoreDelta
+              ? value : minShoreDelta;
+          maxShoreDelta = maxShoreDelta == null || value > maxShoreDelta
+              ? value : maxShoreDelta;
+        }
+        final waterY = _natureLakeWaterSurface?.heightAt(baseX, baseZ);
+        if (waterY != null) {
+          waterSampled++;
+          final value = baseY - waterY;
+          minWaterDelta = minWaterDelta == null || value < minWaterDelta
+              ? value : minWaterDelta;
+          maxWaterDelta = maxWaterDelta == null || value > maxWaterDelta
+              ? value : maxWaterDelta;
+        }
       }
       _natureBaseDiagnostics[index] =
           'NATURE MESH BASE | index=$index asset=$label '
@@ -1734,7 +1835,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           'lowest-worldY=${minBaseY?.toStringAsFixed(2) ?? "n/a"}..'
           '${maxBaseY?.toStringAsFixed(2) ?? "n/a"} '
           'base-minus-groundY=${minBaseDelta?.toStringAsFixed(2) ?? "n/a"}..'
-          '${maxBaseDelta?.toStringAsFixed(2) ?? "n/a"}';
+          '${maxBaseDelta?.toStringAsFixed(2) ?? "n/a"} '
+          'mountain-top=$mountainSampled '
+          'base-minus-mountainY=${minMountainDelta?.toStringAsFixed(2) ?? "n/a"}..'
+          '${maxMountainDelta?.toStringAsFixed(2) ?? "n/a"} '
+          'lake-shore=$shoreSampled '
+          'base-minus-shoreY=${minShoreDelta?.toStringAsFixed(2) ?? "n/a"}..'
+          '${maxShoreDelta?.toStringAsFixed(2) ?? "n/a"} '
+          'lake-water=$waterSampled '
+          'base-minus-waterY=${minWaterDelta?.toStringAsFixed(2) ?? "n/a"}..'
+          '${maxWaterDelta?.toStringAsFixed(2) ?? "n/a"}';
     }
   }
 
