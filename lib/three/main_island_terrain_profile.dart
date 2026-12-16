@@ -46,10 +46,12 @@ class MainIslandTerrainProfile {
     if (!x.isFinite || !z.isFinite || outline.length < 3) {
       return double.negativeInfinity;
     }
-    var nearest = double.infinity;
-    for (var i = 0; i < outline.length; i++) {
-      final a = outline[i];
-      final b = outline[(i + 1) % outline.length];
+    var nearestSquared = double.infinity;
+    var inside = false;
+    // Compute exact nearest-edge distance and ray-crossing parity in one pass.
+    for (var i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+      final a = outline[j];
+      final b = outline[i];
       final dx = b[0] - a[0];
       final dz = b[1] - a[1];
       final lengthSquared = dx * dx + dz * dz;
@@ -59,14 +61,17 @@ class MainIslandTerrainProfile {
               .clamp(0.0, 1.0).toDouble();
       final px = a[0] + t * dx;
       final pz = a[1] + t * dz;
-      final distance = math.sqrt(
-        (x - px) * (x - px) + (z - pz) * (z - pz),
-      );
-      if (distance < nearest) nearest = distance;
+      final offsetX = x - px;
+      final offsetZ = z - pz;
+      final distanceSquared = offsetX * offsetX + offsetZ * offsetZ;
+      if (distanceSquared < nearestSquared) nearestSquared = distanceSquared;
+      if ((a[1] > z) != (b[1] > z)) {
+        final crossingX = a[0] + (z - a[1]) * dx / dz;
+        if (x < crossingX) inside = !inside;
+      }
     }
-    return MainIslandGroundSurface.containsPoint(outline, x, z)
-        ? nearest
-        : -nearest;
+    final nearest = math.sqrt(nearestSquared);
+    return inside ? nearest : -nearest;
   }
 
   /// Coast depression is smooth on both sides of the signed boundary.
@@ -96,7 +101,9 @@ class MainIslandTerrainProfile {
         fineAmplitude;
     final interiorWeight = _smoothstep(-6.0, 18.0, signedDistance);
     final relief = (broad + medium + fine) * interiorWeight;
-    final offset = coastOffsetAt(x, z) + relief;
+    // Reuse signedDistance; coastOffsetAt would repeat the perimeter scan.
+    final coast = -coastDrop * math.exp(-signedDistance.abs() / coastWidth);
+    final offset = coast + relief;
     return offset * (path ? 0.20 : 1.0);
   }
 

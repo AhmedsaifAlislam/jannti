@@ -16,6 +16,11 @@ void main() {
       expect(profile.signedDistanceAt(25, 0), -5);
     });
 
+    test('signed distance remains exact for an exterior point near a corner', () {
+      final profile = MainIslandTerrainProfile(outline: square);
+      expect(profile.signedDistanceAt(23, 24), closeTo(-5.0, 1e-10));
+    });
+
     test('is deterministic for the same seed and world coordinate', () {
       final first = MainIslandTerrainProfile(outline: square, seed: 17);
       final second = MainIslandTerrainProfile(outline: square, seed: 17);
