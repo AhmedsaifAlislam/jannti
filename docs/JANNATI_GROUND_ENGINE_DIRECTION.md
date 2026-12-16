@@ -147,7 +147,7 @@
 
 ## 7.1 تحسين تكلفة profile دون تقريب حدود الجزيرة — 2026-12-16
 
-أظهر تدقيق `MainIslandTerrainProfile` أن `heightOffsetAt` كان ينفذ ثلاث دورات على أضلاع `outline` لكل vertex: أقرب مسافة داخل `signedDistanceAt`، ثم أقرب مسافة ثانية داخل `coastOffsetAt`، ثم اختبار احتواء مستقل عبر `containsPoint`. مع 448,783 vertex في meshes المرج والمسار وفق تقرير PROD #172، يعني ذلك نحو 134.6 مليون معالجة ضلع قبل حساب الضوضاء.
+أظهر تدقيق `MainIslandTerrainProfile` أن `heightOffsetAt` كان ينفذ ثلاث دورات على أضلاع `outline` لكل vertex: أقرب مسافة داخل `signedDistanceAt`، ثم أقرب مسافة ثانية داخل `coastOffsetAt`، ثم اختبار احتواء مستقل عبر `containsPoint`. مع 448,783 vertex في meshes المرج والمسار وفق تقرير PROD #172، يعني ذلك نحو 172.3 مليون معالجة ضلع قبل حساب الضوضاء.
 
 أُعيد تنظيم `signedDistanceAt` ليحسب في مرور واحد أقرب نقطة على كل ضلع واختبار ray-crossing لتحديد الداخل/الخارج، مع مقارنة المسافة المربعة وتأجيل `sqrt` إلى مرة واحدة بعد انتهاء المرور. كما أعاد `heightOffsetAt` استخدام المسافة الموقعة نفسها لحساب الانخفاض الساحلي بدل استدعاء `coastOffsetAt` وإعادة المرور. بذلك ينخفض العمل على محيط المضلع من ثلاث دورات إلى دورة واحدة لكل vertex، من دون grid approximation أو تغيير outline أو seed أو amplitudes.
 
