@@ -5,21 +5,64 @@ import 'services/storage_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await StorageService().init();
+  // Mount Flutter immediately. Waiting for browser storage before runApp()
+  // leaves the Pages document visibly white while SharedPreferences starts.
   runApp(const JannatiProductionScenePreviewApp());
 }
 
 /// Direct visual harness for the real production garden scene.
 /// This intentionally uses the default prototypeMode=false path.
-class JannatiProductionScenePreviewApp extends StatelessWidget {
+class JannatiProductionScenePreviewApp extends StatefulWidget {
   const JannatiProductionScenePreviewApp({super.key});
 
   @override
+  State<JannatiProductionScenePreviewApp> createState() =>
+      _JannatiProductionScenePreviewAppState();
+}
+
+class _JannatiProductionScenePreviewAppState
+    extends State<JannatiProductionScenePreviewApp> {
+  late final Future<void> _storageReady;
+
+  @override
+  void initState() {
+    super.initState();
+    _storageReady = StorageService().init();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
       title: 'جنتي — المشهد الإنتاجي',
       debugShowCheckedModeBanner: false,
-      home: Jannati3DScreen(),
+      home: FutureBuilder<void>(
+        future: _storageReady,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Scaffold(
+              backgroundColor: Color(0xFF071B12),
+              body: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(color: Color(0xFFFFD700)),
+                    SizedBox(height: 16),
+                    Text(
+                      '🌿 جارٍ تجهيز جنتك...',
+                      textDirection: TextDirection.rtl,
+                      style: TextStyle(
+                        fontSize: 18,
+                        color: Color(0xFFFFD700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          return const Jannati3DScreen();
+        },
+      ),
     );
   }
 }
