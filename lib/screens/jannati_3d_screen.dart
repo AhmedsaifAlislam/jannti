@@ -298,6 +298,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       ...(_natureAnchorDiagnostics.entries.toList()
         ..sort((a, b) => a.key.compareTo(b.key)))
           .map((entry) => entry.value),
+      '',
+      'NATURE MESH BASE SCREEN (${_natureBaseDiagnostics.length}/10)',
+      ...(_natureBaseDiagnostics.entries.toList()
+        ..sort((a, b) => a.key.compareTo(b.key)))
+          .map((entry) => entry.value),
     ].join('\n');
   }
 
@@ -561,6 +566,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   String _groundBoundsStatus = 'BOUNDS pending';
   final List<String> _groundSpatialDiagnostics = <String>[];
   final Map<int, String> _natureAnchorDiagnostics = <int, String>{};
+  // Lowest transformed vertex bands, retained until the ground sampler is ready.
+  final Map<int, List<List<double>>> _natureBaseAnchors =
+      <int, List<List<double>>>{};
+  final Map<int, String> _natureBaseDiagnostics = <int, String>{};
   final List<({three.Object3D object, double offset})> _groundCoverObjects =
       <({three.Object3D object, double offset})>[];
   // Own only geometries cloned/generated for a replaceable ground group.
@@ -1404,6 +1413,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     Set<three.BufferGeometry>? ownedGroundGeometries,
   }) async {
     if (groundOnly) _groundSurfaceMeshes.clear();
+    if (!groundOnly) _natureBaseAnchors.clear();
     final rowsByMesh = <int, List<List<double>>>{};
     for (final row in kNatureInstances) {
       rowsByMesh.putIfAbsent(row[0].toInt(), () => <List<double>>[]).add(row);
@@ -1523,6 +1533,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           }
 
           final copy = scene.clone(true);
+          final baseVertexSamples = <List<double>>[];
           if (groundOnly) {
             // Ground geometry is also shared by Object3D.clone. Give this
             // style instance a private sculpted vertex buffer before placement.
@@ -1572,8 +1583,30 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               if (wy > footprintMaxY) footprintMaxY = wy;
               if (wz < footprintMinZ) footprintMinZ = wz;
               if (wz > footprintMaxZ) footprintMaxZ = wz;
+              if (const <int>{0, 1, 4, 5, 11, 12, 13, 14, 15, 16}.contains(i)) {
+                baseVertexSamples.add(<double>[wx, wy, wz]);
+              }
             }
           });
+          if (baseVertexSamples.isNotEmpty) {
+            var lowestY = double.infinity;
+            for (final vertex in baseVertexSamples) {
+              if (vertex[1] < lowestY) lowestY = vertex[1];
+            }
+            var baseX = 0.0, baseZ = 0.0;
+            var baseVertexCount = 0;
+            for (final vertex in baseVertexSamples) {
+              if (vertex[1] > lowestY + 0.08) continue;
+              baseX += vertex[0];
+              baseZ += vertex[2];
+              baseVertexCount++;
+            }
+            if (baseVertexCount > 0) {
+              _natureBaseAnchors.putIfAbsent(i, () => <List<double>>[]).add(
+                <double>[baseX / baseVertexCount, lowestY, baseZ / baseVertexCount],
+              );
+            }
+          }
           if (i == 8 || i == 9 || i == 10) {
             copy.traverse((child) {
               if (child is three.Mesh) _groundSurfaceMeshes.add(child);
@@ -1622,6 +1655,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       rows.putIfAbsent(index, () => <List<double>>[]).add(row);
     }
     _natureAnchorDiagnostics.clear();
+    _natureBaseDiagnostics.clear();
     for (final index in auditedIndices) {
       final instances = rows[index] ?? const <List<double>>[];
       var sampled = 0, noMeadow = 0, mountainMaskHits = 0, lakeMaskHits = 0;
@@ -1645,7 +1679,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           final clearance = sqrt(dx * dx + dz * dz) - mountain[2];
           if (clearance <= 0) mountainMaskHits++;
           if (nearestMountainClearance == null ||
-              clearance < nearestMountainClearance!) {
+              clearance < nearestMountainClearance) {
             nearestMountainClearance = clearance;
           }
         }
@@ -1654,7 +1688,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           final clearance = sqrt(dx * dx + dz * dz) - lake[3];
           if (clearance <= 0) lakeMaskHits++;
           if (nearestLakeClearance == null ||
-              clearance < nearestLakeClearance!) {
+              clearance < nearestLakeClearance) {
             nearestLakeClearance = clearance;
           }
         }
@@ -1669,6 +1703,33 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           'lake-shore-circle-hits=$lakeMaskHits '
           'nearest-mountain-clearance=${nearestMountainClearance?.toStringAsFixed(2) ?? "n/a"} '
           'nearest-lake-clearance=${nearestLakeClearance?.toStringAsFixed(2) ?? "n/a"}';
+      final baseAnchors = _natureBaseAnchors[index] ?? const <List<double>>[];
+      var baseSampled = 0, baseNoMeadow = 0;
+      double? minBaseY, maxBaseY, minBaseDelta, maxBaseDelta;
+      for (final base in baseAnchors) {
+        final baseX = base[0], baseY = base[1], baseZ = base[2];
+        minBaseY = minBaseY == null || baseY < minBaseY ? baseY : minBaseY;
+        maxBaseY = maxBaseY == null || baseY > maxBaseY ? baseY : maxBaseY;
+        final groundY = surface.heightAt(baseX, baseZ);
+        if (groundY == null) {
+          baseNoMeadow++;
+          continue;
+        }
+        baseSampled++;
+        final delta = baseY - groundY;
+        minBaseDelta = minBaseDelta == null || delta < minBaseDelta
+            ? delta : minBaseDelta;
+        maxBaseDelta = maxBaseDelta == null || delta > maxBaseDelta
+            ? delta : maxBaseDelta;
+      }
+      _natureBaseDiagnostics[index] =
+          'NATURE MESH BASE | index=$index asset=$label '
+          'instances=${baseAnchors.length} base-sampled=$baseSampled '
+          'base-no-meadow=$baseNoMeadow '
+          'lowest-worldY=${minBaseY?.toStringAsFixed(2) ?? "n/a"}..'
+          '${maxBaseY?.toStringAsFixed(2) ?? "n/a"} '
+          'base-minus-groundY=${minBaseDelta?.toStringAsFixed(2) ?? "n/a"}..'
+          '${maxBaseDelta?.toStringAsFixed(2) ?? "n/a"}';
     }
   }
 
