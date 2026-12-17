@@ -514,3 +514,7 @@
 ## 17. #211 — GeminIsland coastal profile
 
 نُقلت coast warp وdirectional cliff factor إلى Terrain Core كجزء من دالة الارتفاع نفسها. التعديل يغيّر تضاريس الحزام الساحلي هندسيًا مع terrace blending محدود، ويُبقي الاستعلام عن السطح متطابقًا مع mesh generation. حدود الجزيرة وأصولها وخاماتها لم تتغير. أضيفت اختبارات للتحقق من الاتجاهية والاتساق.
+
+## Path shoulder engineering pass
+
+A generated shoulder ribbon now follows only the external boundary of the imported path's walkable triangles. It is sampled against the shared terrain core and registered as path surface. CI/build verification is required; visual approval remains pending.

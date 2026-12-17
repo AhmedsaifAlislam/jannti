@@ -560,3 +560,9 @@
 كان مسار المشي المرجعي يُعاد تشكيل ارتفاع رؤوس GLB الأصلية فقط وفق Terrain Core؛ وتظل المسافات الطويلة بين الرؤوس أقل قدرة على تمثيل تغيّر التضاريس، خصوصًا قرب الانحناءات والانتقالات. أصبحت هندسة الممر كاملة تمر الآن عبر RiverGroundTessellator بتقسيم تكيفي محدود إلى طول ضلع أقصى 2.5 وحدة، ثم يعاد تطبيق ملف الارتفاع العالمي على الرؤوس الناتجة وإعادة حساب الـNormals. بذلك يتبع الممر تضاريس المرج على امتداده بدل الاكتفاء بعينات GLB المتباعدة.
 
 يبقى تقسيم النهر السابق عند 1.25 وحدة كما هو للمجسمات الأخرى. لا تتغير خامة الممر أو عرضه أو مساره أو أصول GLB أو هندسة Terrain Core أو أقنعة الماء والجبال والهضبة. هذه خطوة تحسين هندسي للتماس مع التضاريس وليست إعادة تصميم نهائية لعرض الطريق أو أكتافه؛ يلزم اعتماد بصري بعد البناء.
+## 23. Path-edge shoulder transition (17 Dec 2026)
+
+- Added a low-profile procedural shoulder ribbon from the external boundary of the imported walkable path triangles. Shared internal triangle edges are cancelled after XZ welding, and duplicate triangles are ignored.
+- Each shoulder samples the shared terrain core at its outer edge, blends through a narrow intermediate band, and uses vertex color to transition from the path-side earth tone to the meadow edge. The ribbon is registered as path ground so height/normal/kind queries see the rendered surface.
+- The original path GLB, centerline, width, UVs, and source material remain intact. The generated geometry is bounded to 0.62 world units and skips protected lake/mountain/river/plaza masks.
+- This is an engineering integration awaiting visual confirmation; CI success does not establish that every path junction or shoreline seam is visually clean.

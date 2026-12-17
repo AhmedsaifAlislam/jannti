@@ -2264,6 +2264,186 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     return mesh;
   }
 
+  /// Builds a narrow, continuous shoulder from the true outer boundary of
+  /// the imported path surface. Shared interior triangle edges are cancelled,
+  /// so the shoulder follows the complete path rather than each GLB triangle.
+  void _buildMainIslandPathShoulders(
+    three.Group parent,
+    Set<three.BufferGeometry> ownedGeometries,
+  ) {
+    parent.updateMatrixWorld(true);
+    final edgeCounts = <String, int>{};
+    final edgeData = <String, List<double>>{};
+    final seenTriangles = <String>{};
+
+    String vertexKey(double x, double z) =>
+        '${(x * 1000).round()},${(z * 1000).round()}';
+    String edgeKey(String a, String b) =>
+        a.compareTo(b) <= 0 ? '$a|$b' : '$b|$a';
+
+    void addEdge(
+      three.Vector3 a,
+      three.Vector3 b,
+      double centerX,
+      double centerZ,
+    ) {
+      final ka = vertexKey(a.x, a.z), kb = vertexKey(b.x, b.z);
+      if (ka == kb) return;
+      final key = edgeKey(ka, kb);
+      edgeCounts.update(key, (value) => value + 1, ifAbsent: () => 1);
+      edgeData.putIfAbsent(key, () => [
+        a.x, a.y, a.z, b.x, b.y, b.z, centerX, centerZ,
+      ]);
+    }
+
+    for (final source in _groundSurfaceMeshes) {
+      if (source.kind != MainIslandGroundKind.path) continue;
+      final mesh = source.mesh;
+      final geometry = mesh.geometry;
+      if (geometry == null) continue;
+      final position = geometry.getAttribute('position');
+      if (position == null || position.count < 3) continue;
+      mesh.updateMatrixWorld(true);
+      final e = mesh.matrixWorld.elements;
+      three.Vector3 worldVertex(int index) {
+        final x = position.getX(index), y = position.getY(index);
+        final z = position.getZ(index);
+        return three.Vector3(
+          e[0] * x + e[4] * y + e[8] * z + e[12],
+          e[1] * x + e[5] * y + e[9] * z + e[13],
+          e[2] * x + e[6] * y + e[10] * z + e[14],
+        );
+      }
+
+      final index = geometry.index;
+      final count = index == null ? position.count : index.count;
+      for (var offset = 0; offset + 2 < count; offset += 3) {
+        final ia = index == null ? offset : index.getX(offset)!.toInt();
+        final ib = index == null ? offset + 1 : index.getX(offset + 1)!.toInt();
+        final ic = index == null ? offset + 2 : index.getX(offset + 2)!.toInt();
+        final a = worldVertex(ia), b = worldVertex(ib), c = worldVertex(ic);
+        final abX = b.x - a.x, abY = b.y - a.y, abZ = b.z - a.z;
+        final acX = c.x - a.x, acY = c.y - a.y, acZ = c.z - a.z;
+        final nx = abY * acZ - abZ * acY;
+        final ny = abZ * acX - abX * acZ;
+        final nz = abX * acY - abY * acX;
+        final normalLength = sqrt(nx * nx + ny * ny + nz * nz);
+        if (!normalLength.isFinite || normalLength < 1e-8 ||
+            ny.abs() / normalLength < 0.35) {
+          continue;
+        }
+        final keys = [vertexKey(a.x, a.z), vertexKey(b.x, b.z),
+          vertexKey(c.x, c.z)]..sort();
+        if (!seenTriangles.add(keys.join('|'))) continue;
+        final centerX = (a.x + b.x + c.x) / 3;
+        final centerZ = (a.z + b.z + c.z) / 3;
+        addEdge(a, b, centerX, centerZ);
+        addEdge(b, c, centerX, centerZ);
+        addEdge(c, a, centerX, centerZ);
+      }
+    }
+
+    final positions = <double>[];
+    final colors = <double>[];
+    final indices = <int>[];
+    var boundarySegments = 0;
+
+    void appendVertex(double x, double y, double z, int band) {
+      positions.addAll([x, y, z]);
+      switch (band) {
+        case 0:
+          colors.addAll([0.43, 0.37, 0.28]);
+        case 1:
+          colors.addAll([0.48, 0.45, 0.33]);
+        default:
+          colors.addAll([0.36, 0.46, 0.25]);
+      }
+    }
+
+    for (final entry in edgeCounts.entries) {
+      if (entry.value != 1) continue;
+      final data = edgeData[entry.key]!;
+      final ax = data[0], ay = data[1], az = data[2];
+      final bx = data[3], by = data[4], bz = data[5];
+      final cx = data[6], cz = data[7];
+      final dx = bx - ax, dz = bz - az;
+      final edgeLength = sqrt(dx * dx + dz * dz);
+      if (edgeLength < 0.22 || edgeLength > 4.25) continue;
+
+      final midX = (ax + bx) * 0.5, midZ = (az + bz) * 0.5;
+      var outX = midX - cx, outZ = midZ - cz;
+      final outLength = sqrt(outX * outX + outZ * outZ);
+      if (outLength < 1e-6) continue;
+      outX /= outLength;
+      outZ /= outLength;
+
+      const shoulderWidth = 0.62;
+      final outerAX = ax + outX * shoulderWidth;
+      final outerAZ = az + outZ * shoulderWidth;
+      final outerBX = bx + outX * shoulderWidth;
+      final outerBZ = bz + outZ * shoulderWidth;
+      final sampleA = _mainIslandTerrainCore.sampleAt(outerAX, outerAZ);
+      final sampleB = _mainIslandTerrainCore.sampleAt(outerBX, outerBZ);
+      if (sampleA == null || sampleB == null) continue;
+      if (_isProceduralMeadowPoint(outerAX, outerAZ) ||
+          _isProceduralMeadowPoint(outerBX, outerBZ)) {
+        continue;
+      }
+
+      final base = positions.length ~/ 3;
+      final midAX = ax + outX * 0.27, midAZ = az + outZ * 0.27;
+      final midBX = bx + outX * 0.27, midBZ = bz + outZ * 0.27;
+      final midAY = ay * 0.62 + sampleA.height * 0.38 - 0.012;
+      final midBY = by * 0.62 + sampleB.height * 0.38 - 0.012;
+      appendVertex(ax, ay + 0.006, az, 0);
+      appendVertex(midAX, midAY, midAZ, 1);
+      appendVertex(outerAX, sampleA.height + 0.012, outerAZ, 2);
+      appendVertex(bx, by + 0.006, bz, 0);
+      appendVertex(midBX, midBY, midBZ, 1);
+      appendVertex(outerBX, sampleB.height + 0.012, outerBZ, 2);
+      indices.addAll([
+        base, base + 1, base + 3,
+        base + 1, base + 4, base + 3,
+        base + 1, base + 2, base + 4,
+        base + 2, base + 5, base + 4,
+      ]);
+      boundarySegments++;
+    }
+
+    if (indices.isEmpty) return;
+    final geometry = three.BufferGeometry();
+    ownedGeometries.add(geometry);
+    geometry.setAttribute(
+      'position',
+      three.Float32BufferAttribute(Float32Array.from(positions), 3),
+    );
+    geometry.setAttribute(
+      'color',
+      three.Float32BufferAttribute(Float32Array.from(colors), 3),
+    );
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    final material = three.MeshPhongMaterial({
+      'name': 'JANNATI_Path_Shoulder_Transition',
+      'color': 0xffffff,
+      'vertexColors': true,
+      'side': three.DoubleSide,
+      'shininess': 3,
+      'specular': 0x17130e,
+    });
+    final shoulder = three.Mesh(geometry, material)
+      ..name = 'jannati_path_shoulders';
+    parent.add(shoulder);
+    _groundSurfaceMeshes.add((
+      mesh: shoulder,
+      kind: MainIslandGroundKind.path,
+    ));
+    debugPrint(
+      'PATH SHOULDER | boundarySegments=$boundarySegments '
+      'triangles=${indices.length ~/ 3} width=0.62',
+    );
+  }
+
   /// Replaces the repeated meadow tiles with one connected, masked terrain.
   Future<void> _buildMainIslandGround(three.Group parent) async {
     final ownedGeometries = <three.BufferGeometry>{};
@@ -2274,6 +2454,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final terrain = _buildProceduralMeadowMesh(ownedGeometries);
     parent.add(terrain);
     _groundSurfaceMeshes.add((mesh: terrain, kind: MainIslandGroundKind.meadow));
+    _buildMainIslandPathShoulders(parent, ownedGeometries);
     _captureMainIslandGroundSurface();
     if (_disposed || _groundSurface == null) return;
     _buildMeadowFlora();
