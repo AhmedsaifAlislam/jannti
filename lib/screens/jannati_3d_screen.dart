@@ -581,7 +581,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       MainIslandTerrainProfile(outline: kNatureOutline);
   late final JannatiTerrainCore _mainIslandTerrainCore = JannatiTerrainCore(
     boundary: kNatureOutline, baseHeight: -0.04, broadRelief: 0.82,
-    mediumRelief: 0.20, coastDrop: 0.52, coastWidth: 9.5,
+    mediumRelief: 0.20, fineRelief: 0.065,
+    coastDrop: 0.52, coastWidth: 9.5,
     maxEdgeLength: 4.5, lookupCellSize: 8.0,
   );
   // Parsed GLBs are retained across preview-style changes. The cached source
