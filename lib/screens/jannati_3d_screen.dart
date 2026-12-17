@@ -282,42 +282,38 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         ? 'unavailable'
         : _productionCommit;
     const retiredAuditMarkers = <String>[
-      'NATURE FOOTPRINT |',
+      'NATURE FOOTPRINT',
       'GROUND POINT |',
-      'NATURE ANCHOR |',
-      'NATURE MESH BASE |',
-      'GRASS B BASE |',
+      'GROUND SPATIAL AUDIT',
+      'NATURE ANCHOR',
+      'NATURE MESH BASE',
+      'GRASS B BASE',
+      'GROUND COVERAGE',
+      'GROUND BOUNDS',
     ];
     final operationalDiagnostics = _prototypeDiagnostics.where(
       (line) => !retiredAuditMarkers.any(line.contains),
-    );
+    ).toList(growable: false);
+    final error = _productionInitError;
     return <String>[
       'JANNATI WEB DIAGNOSTICS',
-      'Build: ${widget.prototypeMode ? _prototypeBuildLabel() : _productionBuildLabel()}',
-      'Production build: ${_productionBuildLabel()}',
+      'Build: ${_productionBuildLabel()}',
       'Production commit: $productionCommit',
-      'Prototype build: ${_prototypeBuildLabel()}',
-      'Scene mode: ${widget.prototypeMode ? 'prototype' : 'production'}',
+      'Scene mode: production',
       'Build mode: ${kReleaseMode ? 'release' : kProfileMode ? 'profile' : 'debug'}',
       'Captured at: ${DateTime.now().toIso8601String()}',
       'Platform: ${kIsWeb ? 'web' : defaultTargetPlatform.name}',
       'Viewport: ${_width.toStringAsFixed(0)} x ${_height.toStringAsFixed(0)}',
-      'Ground coverage: $_groundCoverageStatus',
-      'Ground bounds: $_groundBoundsStatus',
       'GLB started: $_natureLoadStarted',
       'GLB loaded: $_natureLoadSucceeded',
       'GLB failed: $_natureLoadFailed',
       'Archipelago instances: ${_floatingIslets.length}/9',
       'Archipelago detail meshes: $_floatingIsletDetailMeshes',
       'Production render failed: $_productionRenderFailed',
-      'Prototype render failed: $_prototypeRenderFailed',
       'Production init/render error:',
-      _productionInitError ?? 'none',
-      'Prototype init/render error:',
-      _prototypeInitError ?? 'none',
+      error ?? 'none',
       _loaded ? _prototypeSceneMetrics() : 'Scene geometry | not initialized',
-      'Runtime diagnostic entries: ${_prototypeDiagnostics.length}',
-      'Runtime diagnostic truncation: none (full session history retained)',
+      'Runtime diagnostic entries: ${operationalDiagnostics.length}',
       '',
       ...operationalDiagnostics,
     ].join('\\n');
