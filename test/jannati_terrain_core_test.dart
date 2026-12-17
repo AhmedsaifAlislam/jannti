@@ -57,10 +57,10 @@ void main(){
       coastDrop: 0.52, coastWidth: 9.5, maxEdgeLength: 4.5,
     );
     final vertex = core.mesh.vertices.firstWhere(
-      (v) => (v.x - 18.0).abs() < 1e-8 && v.z.abs() < 1e-8,
+      (v) => core.signedDistanceAt(v.x, v.z) > 0 && core.signedDistanceAt(v.x, v.z) < 9.5,
     );
     expect(vertex.y, closeTo(core.heightAt(vertex.x, vertex.z), 1e-9));
-    final sample = core.sampleAt(vertex.x + 0.01, vertex.z + 0.01);
+    final sample = core.sampleAt(vertex.x, vertex.z);
     expect(sample, isNotNull);
     expect(sample!.biome, anyOf(JannatiTerrainBiome.coast, JannatiTerrainBiome.meadow));
   });

@@ -80,7 +80,7 @@ class JannatiTerrainCore {
     final localWidth=(coastWidth+coastWarpAt(x,z)).clamp(coastWidth*0.45,coastWidth*1.8).toDouble();
     final beach=-coastDrop*(1-_smooth(d/localWidth));
     final cliff=coastCliffFactorAt(x,z)*0.28;
-    final terrace=(beach/coastTerraceStep).round()*coastTerraceStep;
+    final terrace=((beach/coastTerraceStep).round()*coastTerraceStep).clamp(-coastDrop,0.0).toDouble();
     return beach*(1-cliff)+terrace*cliff;
   }
   double heightAt(double x,double z){final d=signedDistanceAt(x,z);if(d<0)return baseHeight;final fineX=x+_noise(x-31.7,z+11.9,28.0)*1.8;final fineZ=z+_noise(x+7.3,z-43.1,28.0)*1.8;final broad=_noise(x,z,34)*broadRelief;final medium=_noise(x+17.3,z-9.1,13)*mediumRelief;final fine=_noise(fineX-23.7,fineZ+31.1,6.2)*fineRelief;return baseHeight+broad+medium+fine+coastOffsetAt(x,z);}
