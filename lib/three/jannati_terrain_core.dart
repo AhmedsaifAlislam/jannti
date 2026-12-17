@@ -41,7 +41,7 @@ class JannatiTerrainCore {
     return !((d1< -e||d2< -e||d3< -e)&&(d1>e||d2>e||d3>e));
   }
   List<JannatiTerrainTriangle> _triangulateBoundary(){
-    final pts=boundary.map((p)=><double>[p[0],p[1]]).toList();if(_area(pts)<0)pts.reverse();
+    final pts=boundary.map((p)=><double>[p[0],p[1]]).toList();if(_area(pts)<0){pts.setRange(0,pts.length,pts.reversed);}
     final rem=List<int>.generate(pts.length,(i)=>i),out=<JannatiTerrainTriangle>[];var guard=pts.length*pts.length;
     while(rem.length>3&&guard-->0){var clipped=false;for(var i=0;i<rem.length;i++){
       final prev=rem[(i-1+rem.length)%rem.length],cur=rem[i],next=rem[(i+1)%rem.length],a=pts[prev],b=pts[cur],c=pts[next];
