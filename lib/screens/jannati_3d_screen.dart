@@ -565,6 +565,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   // وصولها) كي لا يتأخر أول إطار على فكّ ترميز الصور.  مرج الجزيرة وبلاطاته
   // تأتي بخاماتها داخل ملفات الـGLB، فلم يبقَ هنا إلا ما تبنيه الشيفرة.
   three.MeshPhongMaterial? _moundMat;
+  three.MeshPhongMaterial? _proceduralMeadowMaterial;
+  three.DataTexture? _meadowTerrainTexture;
   // شبكة الأمان: الأسطوانة والقرص يبقيان ظاهرين حتى يصل موديل الهضبة،
   // فيُخفيان معًا. لو فشل التحميل تبقى الهضبة كما كانت بدل أن تختفي.
   three.Mesh? _plateauBluffMesh;
@@ -580,7 +582,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   late final JannatiTerrainCore _mainIslandTerrainCore = JannatiTerrainCore(
     boundary: kNatureOutline, baseHeight: -0.04, broadRelief: 0.82,
     mediumRelief: 0.20, coastDrop: 0.52, coastWidth: 9.5,
-    maxEdgeLength: 7.0, lookupCellSize: 8.0,
+    maxEdgeLength: 4.5, lookupCellSize: 8.0,
   );
   // Parsed GLBs are retained across preview-style changes. The cached source
   // scenes stay immutable; each style gets cloned materials and shared geometry.
@@ -2103,67 +2105,143 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     });
   }
 
-  /// Keeps generated meadow triangles clear of authored water and structures.
-  bool _isProceduralMeadowPoint(double x, double z) {
+  /// Returns the intentional surface exclusion at a world-space point.
+  /// One classifier is shared by mesh generation and the coverage audit.
+  String? _proceduralMeadowExclusionAt(double x, double z) {
     for (final lake in kNatureLakes) {
-      if (sqrt(pow(x - lake[0], 2) + pow(z - lake[1], 2)) <= lake[3] + 2.5) return true;
+      final dx = x - lake[0], dz = z - lake[1];
+      if (dx * dx + dz * dz <= (lake[3] + 2.5) * (lake[3] + 2.5)) {
+        return 'lake';
+      }
     }
     for (final mountain in kNatureMountains) {
-      if (sqrt(pow(x - mountain[0], 2) + pow(z - mountain[1], 2)) <= mountain[2] + 2.5) return true;
+      final dx = x - mountain[0], dz = z - mountain[1];
+      if (dx * dx + dz * dz <= (mountain[2] + 2.5) * (mountain[2] + 2.5)) {
+        return 'mountain';
+      }
     }
     final px = (x - _kPlateauX) / (_kPlateauRadiusX + 2.0);
     final pz = (z - _kPlateauZ) / (_kPlateauRadiusZ + 2.0);
-    if (px * px + pz * pz <= 1.0) return true;
+    if (px * px + pz * pz <= 1.0) return 'plateau';
+
     double segmentDistance(double ax, double az, double bx, double bz) {
-      final dx = bx - ax, dz = bz - az, lengthSquared = dx * dx + dz * dz;
-      final t = lengthSquared <= 1e-12 ? 0.0 :
-          (((x - ax) * dx + (z - az) * dz) / lengthSquared).clamp(0.0, 1.0).toDouble();
+      final dx = bx - ax, dz = bz - az;
+      final lengthSquared = dx * dx + dz * dz;
+      final t = lengthSquared <= 1e-12
+          ? 0.0
+          : (((x - ax) * dx + (z - az) * dz) / lengthSquared)
+              .clamp(0.0, 1.0).toDouble();
       final ox = x - (ax + t * dx), oz = z - (az + t * dz);
       return sqrt(ox * ox + oz * oz);
     }
+
+    final riverClearance =
+        kCelestialRiverHeadHalfWidth + kCelestialRiverKerbFootEdge + 2.5;
     for (var i = 0; i < kCelestialRiverControlPoints.length - 1; i++) {
-      final a = kCelestialRiverControlPoints[i], b = kCelestialRiverControlPoints[i + 1];
-      if (segmentDistance(a[0], a[1], b[0], b[1]) <
-          kCelestialRiverHeadHalfWidth + kCelestialRiverKerbFootEdge + 2.5) return true;
+      final a = kCelestialRiverControlPoints[i];
+      final b = kCelestialRiverControlPoints[i + 1];
+      if (segmentDistance(a[0], a[1], b[0], b[1]) < riverClearance) {
+        return 'river';
+      }
     }
-    return false;
+    return null;
   }
+
+  bool _isProceduralMeadowPoint(double x, double z) =>
+      _proceduralMeadowExclusionAt(x, z) != null;
 
   three.Mesh _buildProceduralMeadowMesh(Set<three.BufferGeometry> ownedGeometries) {
     final source = _mainIslandTerrainCore.mesh;
-    final positions = <double>[], normals = <double>[], colors = <double>[], indices = <int>[];
+    final positions = <double>[];
+    final normals = <double>[];
+    final colors = <double>[];
+    final uvs = <double>[];
+    final indices = <int>[];
     final vertexMap = <int, int>{};
+
     int appendVertex(int sourceIndex) {
       final existing = vertexMap[sourceIndex];
       if (existing != null) return existing;
-      final v = source.vertices[sourceIndex], index = positions.length ~/ 3;
+      final v = source.vertices[sourceIndex];
+      final index = positions.length ~/ 3;
       vertexMap[sourceIndex] = index;
       positions.addAll([v.x, v.y, v.z]);
       normals.addAll([v.normalX, v.normalY, v.normalZ]);
-      final coast = _mainIslandTerrainCore.biomeAt(v.x, v.z) == JannatiTerrainBiome.coast;
-      final variation = 0.94 + 0.035 * sin(v.x * 0.11 + v.z * 0.073) +
-          0.025 * cos(v.x * 0.057 - v.z * 0.13);
-      final base = coast ? const [0.48, 0.49, 0.34] : const [0.34, 0.52, 0.27];
-      colors.addAll(base.map((channel) => (channel * variation).clamp(0.0, 1.0).toDouble()));
+      // World-space UVs preserve one natural grass scale over the whole island.
+      uvs.addAll([v.x / 10.0, v.z / 10.0]);
+
+      final coast =
+          _mainIslandTerrainCore.biomeAt(v.x, v.z) == JannatiTerrainBiome.coast;
+      final broad = sin(v.x * 0.071 + v.z * 0.043) * 0.035;
+      final medium = cos(v.x * 0.19 - v.z * 0.13) * 0.025;
+      final fine = sin(v.x * 0.37 + v.z * 0.29) * 0.012;
+      final variation = (0.965 + broad + medium + fine).clamp(0.88, 1.04);
+      final base = coast
+          ? const [0.91, 0.88, 0.72]
+          : const [0.91, 0.99, 0.84];
+      colors.addAll(base.map(
+        (channel) => (channel * variation).clamp(0.0, 1.0).toDouble(),
+      ));
       return index;
     }
+
+    var maskedFaces = 0;
     for (final face in source.triangles) {
-      final a = source.vertices[face.a], b = source.vertices[face.b], c = source.vertices[face.c];
-      final cx = (a.x + b.x + c.x) / 3, cz = (a.z + b.z + c.z) / 3;
-      if (_isProceduralMeadowPoint(cx, cz) || _isProceduralMeadowPoint(a.x, a.z) ||
-          _isProceduralMeadowPoint(b.x, b.z) || _isProceduralMeadowPoint(c.x, c.z)) continue;
-      indices..add(appendVertex(face.a))..add(appendVertex(face.b))..add(appendVertex(face.c));
+      final a = source.vertices[face.a];
+      final b = source.vertices[face.b];
+      final c = source.vertices[face.c];
+      final cx = (a.x + b.x + c.x) / 3;
+      final cz = (a.z + b.z + c.z) / 3;
+      // A single corner touching a protected footprint must not remove an
+      // entire large triangle. Fine tessellation keeps the boundary local.
+      if (_isProceduralMeadowPoint(cx, cz)) {
+        maskedFaces++;
+        continue;
+      }
+      indices
+        ..add(appendVertex(face.a))
+        ..add(appendVertex(face.b))
+        ..add(appendVertex(face.c));
     }
+
     final geometry = three.BufferGeometry();
     ownedGeometries.add(geometry);
-    geometry.setAttribute('position', three.Float32BufferAttribute(Float32Array.from(positions), 3));
-    geometry.setAttribute('normal', three.Float32BufferAttribute(Float32Array.from(normals), 3));
-    geometry.setAttribute('color', three.Float32BufferAttribute(Float32Array.from(colors), 3));
+    geometry.setAttribute(
+      'position',
+      three.Float32BufferAttribute(Float32Array.from(positions), 3),
+    );
+    geometry.setAttribute(
+      'normal',
+      three.Float32BufferAttribute(Float32Array.from(normals), 3),
+    );
+    geometry.setAttribute(
+      'color',
+      three.Float32BufferAttribute(Float32Array.from(colors), 3),
+    );
+    geometry.setAttribute(
+      'uv',
+      three.Float32BufferAttribute(Float32Array.from(uvs), 2),
+    );
     geometry.setIndex(indices);
-    final material = three.MeshPhongMaterial({'vertexColors': true, 'side': three.DoubleSide, 'shininess': 3, 'flatShading': false});
-    final mesh = three.Mesh(geometry, material)..name = 'jannati_procedural_terrain_core';
-    debugPrint('TERRAIN CORE ACTIVE | source=${source.vertexCount}/${source.triangleCount} rendered=${positions.length ~/ 3}/${indices.length ~/ 3}');
-    _recordPrototypeDiagnostic('TERRAIN CORE ACTIVE | vertices=${positions.length ~/ 3} triangles=${indices.length ~/ 3}');
+
+    final material = three.MeshPhongMaterial({
+      'vertexColors': true,
+      'side': three.DoubleSide,
+      'shininess': 7,
+      'flatShading': false,
+      'emissive': 0x101D0B,
+    });
+    _proceduralMeadowMaterial = material;
+    final texture = _meadowTerrainTexture;
+    if (texture != null) material.map = texture;
+    final mesh = three.Mesh(geometry, material)
+      ..name = 'jannati_procedural_terrain_core';
+    final message =
+        'TERRAIN CORE ACTIVE | vertices=${positions.length ~/ 3} '
+        'triangles=${indices.length ~/ 3} masked=$maskedFaces '
+        'maxEdge=4.5 texture=${texture == null ? "pending" : "grass_base"}';
+    debugPrint(message);
+    _recordPrototypeDiagnostic(message);
     return mesh;
   }
 
@@ -2367,30 +2445,26 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           " closest=(${nearestMeadowEdge.x.toStringAsFixed(2)},${nearestMeadowEdge.z.toStringAsFixed(2)})"}',
       );
     }
-    var outlineMinX = double.infinity, outlineMaxX = double.negativeInfinity;
-    var outlineMinZ = double.infinity, outlineMaxZ = double.negativeInfinity;
-    for (final point in kNatureOutline) {
-      if (point[0] < outlineMinX) outlineMinX = point[0];
-      if (point[0] > outlineMaxX) outlineMaxX = point[0];
-      if (point[1] < outlineMinZ) outlineMinZ = point[1];
-      if (point[1] > outlineMaxZ) outlineMaxZ = point[1];
-    }
     final uncoveredLocations = <List<double>>[];
     final shellEdgeLocations = <List<double>>[];
     final interiorLocations = <List<double>>[];
     final uncoveredEdgeSamples = <({double x, double z, double distance})>[];
+    final exclusionCounts = <String, int>{};
+    final exclusionExamples = <String, List<String>>{};
     final coverage = _groundSurface!.auditCoverage(
       step: 2.5,
-      include: (x, z) =>
-          x >= (groundMinX ?? double.negativeInfinity) &&
-          x <= (groundMaxX ?? double.infinity) &&
-          z >= (groundMinZ ?? double.negativeInfinity) &&
-          z <= (groundMaxZ ?? double.infinity) &&
-          !_isInLake(x, z, margin: _kPlantClearance) &&
-          !_isOnMountain(x, z, margin: _kPlantClearance) &&
-          kCelestialRiverRoute.distanceTo(x, z) >=
-              kCelestialRiverPlantClearance,
+      // The same classifier used to cut the rendered mesh defines the
+      // expected walkable domain. The plateau is intentionally excluded too.
+      include: (x, z) => _proceduralMeadowExclusionAt(x, z) == null,
       shellEdgeTolerance: 5.0,
+      onExcluded: (x, z) {
+        final reason = _proceduralMeadowExclusionAt(x, z) ?? 'unknown';
+        exclusionCounts.update(reason, (count) => count + 1, ifAbsent: () => 1);
+        final examples = exclusionExamples.putIfAbsent(reason, () => <String>[]);
+        if (examples.length < 2) {
+          examples.add('(${x.toStringAsFixed(0)},${z.toStringAsFixed(0)})');
+        }
+      },
       onUncovered: (x, z) {
         final point = <double>[x, z];
         final edgeDistance =
@@ -2429,6 +2503,24 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         '${farthestEdge?.toStringAsFixed(2) ?? "n/a"}'
         '${farthestLocations.isEmpty ? '' : ' · far $farthestLocations'}'
         '${firstLocations.isEmpty ? '' : ' · $firstLocations'}';
+    final exclusionSummary = ['lake', 'mountain', 'plateau', 'river']
+        .map((kind) {
+          final examples = exclusionExamples[kind] ?? const <String>[];
+          return '$kind=${exclusionCounts[kind] ?? 0}'
+              '${examples.isEmpty ? '' : ':${examples.join('/')}'}';
+        }).join(' ');
+    final gapExamples = interiorLocations
+        .take(8)
+        .map((point) =>
+            '(${point[0].toStringAsFixed(1)},${point[1].toStringAsFixed(1)})')
+        .join(' ');
+    _recordPrototypeDiagnostic(
+      'TERRAIN AUDIT | expected=${coverage.expectedSamples} '
+      'covered=${coverage.coveredSamples} gaps=${coverage.uncoveredSamples} '
+      'interior=${coverage.interiorUncoveredSamples} '
+      'shell=${coverage.shellEdgeUncoveredSamples} '
+      'excluded[$exclusionSummary] interiorSamples[$gapExamples]',
+    );
     if (reconcileObjects) _reconcileObjectsWithMainIslandGround();
     debugPrint(
       '🗺 main-island ground sampler ready | '
@@ -3259,11 +3351,18 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     if (_groundTexturesRequested) return;
     _groundTexturesRequested = true;
 
+    final grass = await loadGroundTexture(kGrassBaseTexture, mirrored: true);
     final mounds = await loadGroundTexture(kGroundSpotTexture, mirrored: true);
     final cliff = await loadGroundTexture(kCliffRockTexture);
 
     if (!mounted) return;
 
+    if (grass != null) {
+      _meadowTerrainTexture = grass;
+      _proceduralMeadowMaterial
+        ?..map = grass
+        ..needsUpdate = true;
+    }
     if (mounds != null) {
       _moundMat
         ?..map = mounds

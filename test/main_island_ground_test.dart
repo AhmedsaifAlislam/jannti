@@ -183,5 +183,24 @@ void main() {
       );
       expect(surface.heightAt(0, 0), closeTo(0, 1e-8));
     });
+    test('reports intentionally excluded samples separately from ground gaps', () {
+      final surface = MainIslandGroundSurface(
+        outline: square,
+        triangles: const [
+          MainIslandGroundTriangle(-2, 0, -2, 2, 0, -2, 2, 0, 2),
+          MainIslandGroundTriangle(-2, 0, -2, 2, 0, 2, -2, 0, 2),
+        ],
+      );
+      var excluded = 0;
+      final audit = surface.auditCoverage(
+        step: 1,
+        include: (x, z) => !(x == 0 && z == 0),
+        onExcluded: (x, z) => excluded++,
+      );
+      expect(excluded, 1);
+      expect(audit.expectedSamples, 24);
+      expect(audit.uncoveredSamples, 0);
+    });
+
   });
 }

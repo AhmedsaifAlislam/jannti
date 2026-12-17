@@ -328,6 +328,7 @@ class MainIslandGroundSurface {
     double step = 2.5,
     double shellEdgeTolerance = 5.0,
     void Function(double x, double z)? onUncovered,
+    void Function(double x, double z)? onExcluded,
   }) {
     if (step <= 0 || !step.isFinite) {
       throw ArgumentError.value(step, "step", "must be finite and positive");
@@ -358,7 +359,11 @@ class MainIslandGroundSurface {
     double? maxY;
     for (var x = minX; x <= maxX; x += step) {
       for (var z = minZ; z <= maxZ; z += step) {
-        if (!contains(x, z) || !include(x, z)) continue;
+        if (!contains(x, z)) continue;
+        if (!include(x, z)) {
+          onExcluded?.call(x, z);
+          continue;
+        }
         expected++;
         final y = heightAt(x, z);
         if (y == null) {
