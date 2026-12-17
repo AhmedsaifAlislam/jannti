@@ -39,22 +39,25 @@ void main() {
 
     test('returns finite continuous offsets around the coast boundary', () {
       final profile = MainIslandTerrainProfile(outline: square);
-      final outside = profile.heightOffsetAt(20.01, 0);
-      final edge = profile.heightOffsetAt(20, 0);
-      final inside = profile.heightOffsetAt(19.99, 0);
+      final outside = profile.heightOffsetAt(20.01, 20);
+      final edge = profile.heightOffsetAt(20, 20);
+      final inside = profile.heightOffsetAt(19.99, 20);
       expect(outside.isFinite && edge.isFinite && inside.isFinite, isTrue);
       expect((outside - edge).abs(), lessThan(0.002));
       expect((edge - inside).abs(), lessThan(0.002));
-      expect(profile.coastOffsetAt(20, 0), lessThan(0));
+      expect(profile.coastOffsetAt(20, 20), lessThan(0));
       expect(profile.coastOffsetAt(0, 0).abs(),
-          lessThan(profile.coastOffsetAt(20, 0).abs()));
+          lessThan(profile.coastOffsetAt(20, 20).abs()));
     });
 
     test('broad terrain relief is materially stronger than the former micro profile', () {
-      final profile = MainIslandTerrainProfile(outline: square);
+      const broadSquare = <List<double>>[
+        [-100, -100], [100, -100], [100, 100], [-100, 100],
+      ];
+      final profile = MainIslandTerrainProfile(outline: broadSquare);
       final samples = <double>[];
-      for (var x = -18.0; x <= 18.0; x += 2.0) {
-        for (var z = -18.0; z <= 18.0; z += 2.0) {
+      for (var x = -80.0; x <= 80.0; x += 8.0) {
+        for (var z = -70.0; z <= 70.0; z += 8.0) {
           samples.add(profile.heightOffsetAt(x, z));
         }
       }
@@ -63,14 +66,17 @@ void main() {
     });
 
     test('path shares coast and broad terrain while reducing fine breakup', () {
-      final profile = MainIslandTerrainProfile(outline: square);
-      final meadow = profile.heightOffsetAt(3.2, 5.7);
-      final path = profile.heightOffsetAt(3.2, 5.7, path: true);
+      const broadSquare = <List<double>>[
+        [-100, -100], [100, -100], [100, 100], [-100, 100],
+      ];
+      final profile = MainIslandTerrainProfile(outline: broadSquare);
+      final meadow = profile.heightOffsetAt(45.0, 0.0);
+      final path = profile.heightOffsetAt(45.0, 0.0, path: true);
       expect(path, isNot(closeTo(meadow, 1e-8)));
       expect((path - meadow).abs(), lessThan(0.45));
       expect(
-        profile.heightOffsetAt(20, 0, path: true),
-        closeTo(profile.coastOffsetAt(20, 0), 1e-8),
+        profile.heightOffsetAt(100, 0, path: true),
+        closeTo(profile.coastOffsetAt(100, 0), 1e-8),
       );
     });
 
