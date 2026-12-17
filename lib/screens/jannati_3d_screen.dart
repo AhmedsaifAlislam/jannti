@@ -2193,9 +2193,14 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final c = source.vertices[face.c];
       final cx = (a.x + b.x + c.x) / 3;
       final cz = (a.z + b.z + c.z) / 3;
-      // A single corner touching a protected footprint must not remove an
-      // entire large triangle. Fine tessellation keeps the boundary local.
-      if (_isProceduralMeadowPoint(cx, cz)) {
+      // Keep boundary-straddling faces: dropping a face from its centroid
+      // alone creates a ring of uncovered ground outside the protected mask.
+      // Existing clearance around lakes, mountains, plateau and river
+      // absorbs this small overlap; fully masked faces are still removed.
+      if (_isProceduralMeadowPoint(cx, cz) &&
+          _isProceduralMeadowPoint(a.x, a.z) &&
+          _isProceduralMeadowPoint(b.x, b.z) &&
+          _isProceduralMeadowPoint(c.x, c.z)) {
         maskedFaces++;
         continue;
       }
@@ -3377,6 +3382,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         ..needsUpdate = true;
     }
 
+    _recordPrototypeDiagnostic(
+      'GROUND TEXTURE LOAD | grass=${grass == null ? "failed" : "ready"} '
+      'mounds=${mounds == null ? "failed" : "ready"} '
+      'cliff=${cliff == null ? "failed" : "ready"} '
+      'meadowMaterial=${_proceduralMeadowMaterial == null ? "deferred" : "bound"}',
+    );
     debugPrint('🌿 ground textures ready');
   }
 
