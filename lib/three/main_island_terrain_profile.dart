@@ -40,7 +40,7 @@ class MainIslandTerrainProfile {
     this.lakeShoreTransitionWidth = 6.0,
     this.fordPreservationRadius = 1.60,
     this.fordFadeWidth = 0.90,
-    this.lookupCellSize = 1.5,
+    this.lookupCellSize = 1.0,
     this.useLookupGrid = true,
   }) : outline = List<List<double>>.unmodifiable(
          outline.map((point) => List<double>.unmodifiable(point)),
