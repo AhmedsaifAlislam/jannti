@@ -3425,13 +3425,20 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   void _buildMeadowFlora() {
     final plan = generateMeadowGrassPlan(
       seed: 0x50454C49,
-      targetTufts: 900,
+      // Increase the sparse 900-tuft pass while retaining a single instanced
+      // draw call and staying far below the reference project's 120k blades.
+      targetTufts: 1500,
       bladesPerTuft: 3,
       minX: _kPlantMinX,
       maxX: _kPlantMaxX,
       minZ: _kPlantMinZ,
       maxZ: _kPlantMaxZ,
-      isPlantable: _isPlantable,
+      // Grass belongs to meadow faces only; keep the imported path clear.
+      isPlantable: (x, z) {
+        if (!_isPlantable(x, z)) return false;
+        return _groundSurface?.sampleAt(x, z)?.kind ==
+            MainIslandGroundKind.meadow;
+      },
       sampleGround: _sampleMainIslandGround,
       isExcluded: (x, z) {
         final px = (x - _kPlateauX) / _kPavingRadiusX;
