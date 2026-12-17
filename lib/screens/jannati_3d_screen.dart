@@ -210,6 +210,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   double get _dpr => kIsWeb ? View.of(context).devicePixelRatio.clamp(1.0, 1.75).toDouble() : 1.0;
   bool _disposed = false;
   bool _loaded = false;
+  final Stopwatch _startupClock = Stopwatch()..start();
+  bool _firstFlutterFrameLogged = false;
+
+  void _logStartup(String phase) {
+    debugPrint(
+      '⏱️ JANNATI STARTUP | ' + phase + ' | ' +
+      _startupClock.elapsedMilliseconds.toString() + 'ms',
+    );
+  }
 
   /// حاجب أول إقلاع (B3): المشهد لا يُكشف قبل اكتمال أصوله.
   bool _sceneReady = false;
@@ -1020,6 +1029,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   Future<void> initPlatformState() async {
     if (_platformInitStarted) return; // guard: skip if already initializing
     _platformInitStarted = true;
+    _logStartup('platform_init:start');
     _width = _screenSize!.width;
     _height = _screenSize!.height;
 
@@ -1034,7 +1044,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     };
 
     try {
+      final pluginInitWatch = Stopwatch()..start();
       await _three3dRender.initialize(options: options);
+      _logStartup('flutter_gl_initialize:' +
+          pluginInitWatch.elapsedMilliseconds.toString() + 'ms');
       if (!mounted || _disposed) return;
       setState(() {});
 
@@ -1066,7 +1079,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         );
       }
 
+      final contextWatch = Stopwatch()..start();
       await _three3dRender.prepareContext();
+      _logStartup('prepare_context:' +
+          contextWatch.elapsedMilliseconds.toString() + 'ms');
       if (!mounted || _disposed) return;
       initScene();
     } catch (error, stackTrace) {
@@ -1458,6 +1474,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     bool deferGroundReconcile = false,
     Set<three.BufferGeometry>? ownedGroundGeometries,
   }) async {
+    final buildWatch = Stopwatch()..start();
+    _logStartup('nature_build:' +
+        (groundOnly ? 'ground:start' : 'environment:start'));
     if (groundOnly) _groundSurfaceMeshes.clear();
     if (!groundOnly) {
       _natureBaseAnchors.clear();
@@ -1913,6 +1932,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     }
   }
 
+    _logStartup('nature_build:' +
+        (groundOnly ? 'ground:done ' : 'environment:done ') +
+        buildWatch.elapsedMilliseconds.toString() + 'ms');
+  }
+
   /// Applies one deterministic, coast-aware terrain profile to a private
   /// clone. Sampling in world space keeps adjacent placed GLBs coherent.
   void _sculptGroundInstance(
@@ -2346,6 +2370,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   }
 
   void _buildSculptedTerrain() {
+    _logStartup('sculpted_terrain:start');
     final terrainGroup = three.Group();
     final natureEnvironmentGroup = three.Group();
     final natureGroundGroup = three.Group();
@@ -2357,6 +2382,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     // rebuilding the rest of the 3D scene or touching persisted garden objects.
     _trackAsset(_buildNatureIsland(natureEnvironmentGroup));
     _trackAsset(_buildMainIslandGround(natureGroundGroup));
+    _logStartup('sculpted_terrain:async_builds_dispatched');
 
     // كومة التراب تحت الشجرة: مادة واحدة يشترك فيها كل النماذج، فتُنشأ هنا كي
     // تلتقط خامة الطحلب عند وصولها بدل أن تُنشأ متأخرًا بلا خامة.
@@ -5597,6 +5623,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (!_firstFlutterFrameLogged) {
+      _firstFlutterFrameLogged = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _logStartup('first_flutter_frame');
+      });
+    }
     final Widget scene = Builder(
       builder: (BuildContext context) {
         initSize(context);
@@ -7252,11 +7284,17 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   }
 
   void initScene() {
+    _logStartup('init_scene:start');
+    final rendererWatch = Stopwatch()..start();
     initRenderer();
+    _logStartup('renderer_init:' +
+        rendererWatch.elapsedMilliseconds.toString() + 'ms');
     initPage();
   }
 
   void initPage() {
+    final pageWatch = Stopwatch()..start();
+    _logStartup('init_page:start');
     _scene = three.Scene();
     // كائنان ثابتان تُعدَّل قيمهما مع دورة اليوم (بلا إعادة إنشاء)
     _bgColor = three.Color(0x134C37);
@@ -7349,7 +7387,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _scene.add(_underLightB!);
 
     _buildAtmosphere();
+    _logStartup('atmosphere:sync_done');
+    final terrainDispatchWatch = Stopwatch()..start();
     _buildSculptedTerrain();
+    _logStartup('terrain_dispatch:' +
+        terrainDispatchWatch.elapsedMilliseconds.toString() + 'ms');
     // شبكة أمان: أصل معلّق (شبكة بطيئة أو ملف مفقود) لا يحقّ له حجب الجنة.
     Future.delayed(const Duration(seconds: 25), () {
       if (!_sceneReady && !_disposed) {
@@ -7410,6 +7452,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     // بعد أول إطار يكون [DomLikeListenable] قد بُني، فتصبح أحداثه متاحة.
     WidgetsBinding.instance.addPostFrameCallback((_) => _bindScenePointer());
     animate();
+    _logStartup('init_page:sync_done:' +
+        pageWatch.elapsedMilliseconds.toString() + 'ms');
   }
 
   void animate() {
