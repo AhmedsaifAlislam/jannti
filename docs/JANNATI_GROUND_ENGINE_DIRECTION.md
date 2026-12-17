@@ -566,3 +566,4 @@
 - Each shoulder samples the shared terrain core at its outer edge, blends through a narrow intermediate band, and uses vertex color to transition from the path-side earth tone to the meadow edge. The ribbon is registered as path ground so height/normal/kind queries see the rendered surface.
 - The original path GLB, centerline, width, UVs, and source material remain intact. The generated geometry is bounded to 0.62 world units and skips protected lake/mountain/river/plaza masks.
 - This is an engineering integration awaiting visual confirmation; CI success does not establish that every path junction or shoreline seam is visually clean.
+- The shoulder material is shared across generated ground rebuilds and disposed with the screen; generated geometry remains owned by the replaceable ground group.

@@ -567,6 +567,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   // تأتي بخاماتها داخل ملفات الـGLB، فلم يبقَ هنا إلا ما تبنيه الشيفرة.
   three.MeshPhongMaterial? _moundMat;
   three.MeshPhongMaterial? _proceduralMeadowMaterial;
+  three.MeshPhongMaterial? _pathShoulderMaterial;
   three.DataTexture? _meadowTerrainTexture;
   // شبكة الأمان: الأسطوانة والقرص يبقيان ظاهرين حتى يصل موديل الهضبة،
   // فيُخفيان معًا. لو فشل التحميل تبقى الهضبة كما كانت بدل أن تختفي.
@@ -2422,7 +2423,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     );
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
-    final material = three.MeshPhongMaterial({
+    final material = _pathShoulderMaterial ??= three.MeshPhongMaterial({
       'name': 'JANNATI_Path_Shoulder_Transition',
       'color': 0xffffff,
       'vertexColors': true,
@@ -8049,6 +8050,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _decorTicker?.cancel();
     _clock.stop();
     _tourLabelNotifier.dispose();
+    _pathShoulderMaterial?.dispose();
     _three3dRender.dispose();
     super.dispose();
   }
