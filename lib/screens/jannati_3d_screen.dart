@@ -2151,58 +2151,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   bool _isProceduralMeadowPoint(double x, double z) =>
       _proceduralMeadowExclusionAt(x, z) != null;
 
-  /// Signed proximity to the nearest protected surface boundary.
-  /// Positive distance is measured outward from the exclusion footprint.
-  ({String kind, double distance})? _nearestMeadowTransition(double x, double z) {
-    String? nearestKind;
-    var nearestDistance = double.infinity;
-    void consider(String kind, double distance) {
-      if (distance >= 0 && distance < nearestDistance) {
-        nearestKind = kind;
-        nearestDistance = distance;
-      }
-    }
-
-    for (final lake in kNatureLakes) {
-      final radius = lake[3] + 2.5;
-      final distance = sqrt(pow(x - lake[0], 2) + pow(z - lake[1], 2)) - radius;
-      consider('lake', distance);
-    }
-    for (final mountain in kNatureMountains) {
-      final radius = mountain[2] + 2.5;
-      final distance =
-          sqrt(pow(x - mountain[0], 2) + pow(z - mountain[1], 2)) - radius;
-      consider('mountain', distance);
-    }
-    final px = (x - _kPlateauX) / (_kPlateauRadiusX + 2.0);
-    final pz = (z - _kPlateauZ) / (_kPlateauRadiusZ + 2.0);
-    final plateauDistance =
-        (sqrt(px * px + pz * pz) - 1.0) *
-        min(_kPlateauRadiusX + 2.0, _kPlateauRadiusZ + 2.0);
-    consider('plateau', plateauDistance);
-
-    double segmentDistance(double ax, double az, double bx, double bz) {
-      final dx = bx - ax, dz = bz - az;
-      final lengthSquared = dx * dx + dz * dz;
-      final t = lengthSquared <= 1e-12
-          ? 0.0
-          : (((x - ax) * dx + (z - az) * dz) / lengthSquared)
-              .clamp(0.0, 1.0).toDouble();
-      final ox = x - (ax + t * dx), oz = z - (az + t * dz);
-      return sqrt(ox * ox + oz * oz);
-    }
-    final riverRadius =
-        kCelestialRiverHeadHalfWidth + kCelestialRiverKerbFootEdge + 2.5;
-    for (var i = 0; i < kCelestialRiverControlPoints.length - 1; i++) {
-      final a = kCelestialRiverControlPoints[i];
-      final b = kCelestialRiverControlPoints[i + 1];
-      consider('river', segmentDistance(a[0], a[1], b[0], b[1]) - riverRadius);
-    }
-
-    final kind = nearestKind;
-    return kind == null ? null : (kind: kind, distance: nearestDistance);
-  }
-
   three.Mesh _buildProceduralMeadowMesh(Set<three.BufferGeometry> ownedGeometries) {
     final source = _mainIslandTerrainCore.mesh;
     final positions = <double>[];
@@ -2220,13 +2168,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       vertexMap[sourceIndex] = index;
       positions.addAll([v.x, v.y, v.z]);
       normals.addAll([v.normalX, v.normalY, v.normalZ]);
-      // Mild domain warp breaks the obvious straight, repeating grain while
-      // keeping a stable world-space texture scale across the island.
-      final warpU = sin(v.z * 0.037 + v.x * 0.019) * 0.72 +
-          cos(v.x * 0.021 - v.z * 0.031) * 0.38;
-      final warpV = cos(v.x * 0.033 + v.z * 0.017) * 0.68 +
-          sin(v.z * 0.024 - v.x * 0.029) * 0.34;
-      uvs.addAll([(v.x + warpU) / 17.0, (v.z + warpV) / 17.0]);
+      // World-space UVs preserve one natural grass scale over the whole island.
+      uvs.addAll([v.x / 14.0, v.z / 14.0]);
 
       final coast =
           _mainIslandTerrainCore.biomeAt(v.x, v.z) == JannatiTerrainBiome.coast;
@@ -2239,23 +2182,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final base = coast
           ? const [0.86, 0.91, 0.73]
           : const [0.84, 1.0, 0.77];
-      final transition = _nearestMeadowTransition(v.x, v.z);
-      final target = switch (transition?.kind) {
-        'lake' => const [0.78, 0.85, 0.66],
-        'mountain' => const [0.76, 0.79, 0.61],
-        'plateau' => const [0.77, 0.78, 0.59],
-        'river' => const [0.75, 0.83, 0.65],
-        _ => base,
-      };
-      final edgeWeight = transition == null
-          ? 0.0
-          : (1.0 - (transition.distance / 5.5).clamp(0.0, 1.0));
-      final smoothEdge = edgeWeight * edgeWeight * (3.0 - 2.0 * edgeWeight);
-      colors.addAll(List<double>.generate(3, (channel) {
-        final blended = base[channel] * (1.0 - smoothEdge) +
-            target[channel] * smoothEdge;
-        return (blended * variation).clamp(0.0, 1.0).toDouble();
-      }));
+      colors.addAll(base.map(
+        (channel) => (channel * variation).clamp(0.0, 1.0).toDouble(),
+      ));
       return index;
     }
 
@@ -2336,6 +2265,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _groundSurfaceMeshes.add((mesh: terrain, kind: MainIslandGroundKind.meadow));
     _captureMainIslandGroundSurface();
     if (_disposed || _groundSurface == null) return;
+    _buildMeadowFlora();
     _buildGroundMicroRelief(parent, ownedGeometries: ownedGeometries);
   }
 
@@ -2801,8 +2731,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     // أو فشل يبقى الرصف في مكانه الصحيح على القرص الاحتياطي.
     _trackAsset(_buildPlateauPaving(terrainGroup));
 
-    // 3. Fine Volumetric Grass Tufts & Flowers
-    _buildMeadowFlora();
+    // Ground-aligned vegetation is built after Terrain Core publishes its sampler.
     _buildMeadowUnderstory();
 
     // 4. Crystalline Geode Rock Formations on the Meadow
@@ -3464,86 +3393,131 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     debugPrint('🌿 ground textures ready');
   }
 
-  void _buildMeadowFlora() {
-    final grassColors = [0x2E7D32, 0x388E3C, 0x43A047, 0x4CAF50, 0x66BB6A];
-    final flowerWhite = three.MeshBasicMaterial({"color": 0xFFFFFF});
-    final flowerGold = three.MeshBasicMaterial({"color": 0xFFD54F});
-    final flowerPink = three.MeshBasicMaterial({"color": 0xF48FB1});
-
-    // ٢٨٠ خصلة على كامل مرج الجزيرة (وليس على ضفّتي نهر). كل موضع يُرفض
-    // إن وقع في بحيرة أو على سفح جبل أو داخل فناء الرصف. سقف المحاولات
-    // يمنع حلقة لا تنتهي لو ضاقت المساحة الصالحة.
-    var placed = 0;
-    var attempts = 0;
-    while (placed < 280 && attempts < 4000) {
-      attempts++;
-      final x = _kPlantMinX + _rng.nextDouble() * (_kPlantMaxX - _kPlantMinX);
-      final z = _kPlantMinZ + _rng.nextDouble() * (_kPlantMaxZ - _kPlantMinZ);
-      if (!_isPlantable(x, z)) continue;
-      final i = placed;
-      final groundSample = _sampleMainIslandGround(x, z);
-      if (groundSample == null || groundSample.kind != MainIslandGroundKind.meadow) continue;
-      final groundY = groundSample.height;
-
-      // لا عشب داخل فناء الرصف: البلاط يعلو الأرض ٠٫٢ فقط، فخصلة واحدة
-      // تحته تعبر سطحه وتُقرأ شوكة خضراء وسط الحجر. الهامش ١٫٠٦ يترك شريط
-      // عشب رفيع على الحدّ بدل حافة مقصوصة بالسكين.
-      final pdx = (x - _kPlateauX) / _kPavingRadiusX;
-      final pdz = (z - _kPlateauZ) / _kPavingRadiusZ;
-      if (pdx * pdx + pdz * pdz < 1.06) continue;
-
-      placed++;
-      final tuftGroup = three.Group();
-      _alignObjectToGroundNormal(tuftGroup, groundSample);
-      // ٥ سم في الأرض: أسطح بلاطات المرج تتذبذب ±٠٫٢، والخصلة المعلّقة
-      // ٢٠ سم فوق البلاطة تُقرأ شفرة طائرة.
-      tuftGroup.position.set(x, groundY - 0.05, z);
-
-      final gMat = three.MeshPhongMaterial({
-        "color": grassColors[i % grassColors.length],
-        "shininess": 24,
-        "flatShading": false,
-        // خصلات العشب مخاريط رأسية: أوجهها الجانبية تُقابل شمسًا في وسط السماء
-        // فتردّ ضوءًا قليلًا وتُقرأ مثلثة سوداء في المرج. إضاءة ذاتية خفيفة من
-        // لونها هي نفسها تمنع ذلك من غير أن تفقد شكلها.
-        "emissive": 0x1E5A28,
-      });
-
-      // 3 to 4 delicate, fine grass blades
-      final bladeCount = 3 + (i % 2);
-      for (int b = 0; b < bladeCount; b++) {
-        final bAngle =
-            (b / bladeCount) * three.Math.pi * 2 + _rng.nextDouble() * 0.3;
-        final bHeight =
-            0.35 + _rng.nextDouble() * 0.35; // Finer, realistic lawn scale
-        final blade = three.Mesh(three.ConeGeometry(0.08, bHeight, 4), gMat);
-        blade.position.set(
-          0.12 * sin(bAngle),
-          bHeight * 0.45,
-          0.12 * cos(bAngle),
-        );
-        blade.rotation.z = sin(bAngle) * 0.28;
-        blade.rotation.x = cos(bAngle) * 0.28;
-        tuftGroup.add(blade);
-      }
-
-      // Delicate Meadow Blossoms
-      if (i % 4 == 0) {
-        final fMat = (i % 8 == 0)
-            ? flowerPink
-            : (i % 12 == 0 ? flowerGold : flowerWhite);
-        final blossom = three.Mesh(three.SphereGeometry(0.12, 4, 4), fMat);
-        blossom.position.set(
-          (_rng.nextDouble() - 0.5) * 0.35,
-          0.35 + _rng.nextDouble() * 0.25,
-          (_rng.nextDouble() - 0.5) * 0.35,
-        );
-        tuftGroup.add(blossom);
-      }
-
-      _scene.add(tuftGroup);
-      _groundCoverObjects.add((object: tuftGroup, offset: -0.05));
+  /// Reference-derived meadow vegetation: curved three-segment blades,
+  /// deterministic placement, protected-surface masks and GPU instancing.
+  three.BufferGeometry _buildCurvedMeadowBladeGeometry() {
+    const widths = <double>[0.046, 0.039, 0.023, 0.0015];
+    const heights = <double>[0.0, 0.16, 0.32, 0.48];
+    const bends = <double>[0.0, 0.008, 0.034, 0.078];
+    final positions = <double>[];
+    final indices = <int>[];
+    for (var row = 0; row < 4; row++) {
+      positions.addAll([
+        -widths[row], heights[row], bends[row],
+         widths[row], heights[row], bends[row],
+      ]);
+      if (row == 0) continue;
+      final a = (row - 1) * 2;
+      final b = row * 2;
+      indices.addAll([a, b, a + 1, a + 1, b, b + 1]);
     }
+    final geometry = three.BufferGeometry()
+      ..setAttribute(
+        'position',
+        three.Float32BufferAttribute(Float32Array.from(positions), 3),
+      )
+      ..setIndex(indices)
+      ..computeVertexNormals();
+    return geometry;
+  }
+
+  void _buildMeadowFlora() {
+    final plan = generateMeadowGrassPlan(
+      seed: 0x50454C49,
+      targetTufts: 900,
+      bladesPerTuft: 3,
+      minX: _kPlantMinX,
+      maxX: _kPlantMaxX,
+      minZ: _kPlantMinZ,
+      maxZ: _kPlantMaxZ,
+      isPlantable: _isPlantable,
+      sampleGround: _sampleMainIslandGround,
+      isExcluded: (x, z) {
+        final px = (x - _kPlateauX) / _kPavingRadiusX;
+        final pz = (z - _kPlateauZ) / _kPavingRadiusZ;
+        return px * px + pz * pz < 1.06;
+      },
+    );
+    if (plan.blades.isEmpty) {
+      _recordPrototypeDiagnostic(
+        'REFERENCE GRASS | placements=0 attempts=${plan.attempts}',
+      );
+      return;
+    }
+
+    final bladeGeometry = _buildCurvedMeadowBladeGeometry();
+    final bladeMaterial = three.MeshPhongMaterial({
+      'color': 0xFFFFFF,
+      'emissive': 0x101D0B,
+      'shininess': 8,
+      'side': three.DoubleSide,
+      'flatShading': false,
+    });
+    final grass = three.InstancedMesh(
+      bladeGeometry,
+      bladeMaterial,
+      plan.blades.length,
+    )..name = 'jannati_reference_curved_grass';
+    const grassPalette = <int>[
+      0x356B32, 0x467F36, 0x568B3D, 0x6D9E4B, 0x83A956,
+    ];
+    final matrix = three.Matrix4();
+    for (var i = 0; i < plan.blades.length; i++) {
+      final blade = plan.blades[i];
+      final rotation = three.Euler(
+        blade.tiltX, blade.yaw, blade.tiltZ, 'YXZ',
+      );
+      final quaternion = three.Quaternion()..setFromEuler(rotation);
+      matrix.compose(
+        three.Vector3(blade.x, blade.y, blade.z),
+        quaternion,
+        three.Vector3(blade.width, blade.height, 1.0),
+      );
+      grass.setMatrixAt(i, matrix);
+      final paletteIndex = (blade.tone * grassPalette.length)
+          .floor().clamp(0, grassPalette.length - 1);
+      final tint = three.Color()..setHex(grassPalette[paletteIndex]);
+      grass.setColorAt(i, tint);
+    }
+    grass.instanceMatrix!.needsUpdate = true;
+    grass.instanceColor?.needsUpdate = true;
+    _scene.add(grass);
+
+    // Retain small flower accents, but batch them into one instanced draw.
+    final flowerCount = plan.tufts ~/ 20;
+    if (flowerCount > 0) {
+      final flowerGeometry = three.SphereGeometry(0.12, 5, 4);
+      final flowerMaterial = three.MeshPhongMaterial({
+        'color': 0xFFFFFF,
+        'emissive': 0x241B12,
+        'shininess': 16,
+      });
+      final flowers = three.InstancedMesh(
+        flowerGeometry, flowerMaterial, flowerCount,
+      )..name = 'jannati_reference_meadow_blooms';
+      const flowerPalette = <int>[0xF4F0D7, 0xE7AFC0, 0xF0D98A];
+      for (var i = 0; i < flowerCount; i++) {
+        final blade = plan.blades[i * 20 * 3];
+        matrix.compose(
+          three.Vector3(blade.x, blade.y + 0.39, blade.z),
+          three.Quaternion(),
+          three.Vector3(0.78, 0.78, 0.78),
+        );
+        flowers.setMatrixAt(i, matrix);
+        final tint = three.Color()..setHex(flowerPalette[i % flowerPalette.length]);
+        flowers.setColorAt(i, tint);
+      }
+      flowers.instanceMatrix!.needsUpdate = true;
+      flowers.instanceColor?.needsUpdate = true;
+      _scene.add(flowers);
+    }
+
+    _recordPrototypeDiagnostic(
+      'REFERENCE GRASS | source=Pelican-instancing '
+      'tufts=${plan.tufts} blades=${plan.blades.length} '
+      'drawMeshes=${flowerCount > 0 ? 2 : 1} attempts=${plan.attempts} '
+      'masked=lake,mountain,river,plateau,path-surface',
+    );
   }
 
   /// Broad-leaf groundcover gives the main island a layered garden scale.

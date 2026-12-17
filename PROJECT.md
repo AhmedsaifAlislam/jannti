@@ -699,6 +699,6 @@ Ground follow-up #206: fix boundary-straddling terrain faces by masking only fac
 تعديل بصري محدود لخامة Terrain Core: UV tile من 10 إلى 14 وحدة عالمية، ومعاملات vertex tint أكثر خضرة وأقل اصفرارًا. لا تغيير في هندسة الأرضية أو الارتفاعات أو حدود الجزيرة أو توزيع العناصر. الحالة تنتظر CI ولقطة PROD؛ لا اعتماد بصري بعد.
 
 
-### متابعة المرج — #208
+### #209 — Reference vegetation integration
 
-معايرة جديدة لكسر تكرار خامة العشب عبر domain-warp UV وتدرج لوني ناعم عند أقدام البحيرات والجبال والهضبة ومجرى النهر. لا تغيير في هندسة الأرضية أو حدود الجزيرة. انتقال حافة الممر الترابي والانكشاف الداكن خلف بعض الجبال ما زالا بندين مفتوحين للتدقيق، ولا يُعتبران محلولين بهذه الدفعة.
+Stopped grass-texture/UV tuning and restored the #207 ground material implementation. Added a deterministic, ground-sampled curved grass blade plan and replaced the legacy cone-based 280 tuft meshes with 900 three-blade tufts rendered through one InstancedMesh, plus one instanced flower mesh. Inspired by Pelican Campus Quest curved blades, exclusion masks and instancing; intentionally far below its 132k+ blade budget. Added unit tests for deterministic distribution and mask/surface filtering. Pending CI and production visual/performance validation.
