@@ -1937,7 +1937,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// recomputed after the shared world-space height profile is applied.
   three.BufferGeometry _refineGroundGeometryForRiver(
     three.BufferGeometry source,
-    List<double> world,
+    Float32Array world,
   ) {
     final position = source.getAttribute('position');
     if (position == null || position.count < 3) return source;

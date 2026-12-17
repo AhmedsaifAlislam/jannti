@@ -18,7 +18,7 @@ void main() {
       final crossing = GroundMeshTriangle(
         vertex(-8, -1, 0, 0),
         vertex(8, -1, 1, 0),
-        vertex(0, 8, 0.5, 1),
+        vertex(0, 8, 0.2, 1),
       );
       final distant = GroundMeshTriangle(
         vertex(20, 20, 0, 0),
