@@ -2350,13 +2350,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
     void appendVertex(double x, double y, double z, int band) {
       positions.addAll([x, y, z]);
-      switch (band) {
-        case 0:
-          colors.addAll([0.43, 0.37, 0.28]);
-        case 1:
-          colors.addAll([0.48, 0.45, 0.33]);
-        default:
-          colors.addAll([0.36, 0.46, 0.25]);
+      if (band == 0) {
+        colors.addAll([0.43, 0.37, 0.28]);
+      } else if (band == 1) {
+        colors.addAll([0.48, 0.45, 0.33]);
+      } else {
+        colors.addAll([0.36, 0.46, 0.25]);
       }
     }
 
