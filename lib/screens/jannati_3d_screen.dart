@@ -281,6 +281,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final productionCommit = _productionCommit.trim().isEmpty
         ? 'unavailable'
         : _productionCommit;
+    const retiredAuditMarkers = <String>[
+      'NATURE FOOTPRINT |',
+      'GROUND POINT |',
+      'NATURE ANCHOR |',
+      'NATURE MESH BASE |',
+      'GRASS B BASE |',
+    ];
+    final operationalDiagnostics = _prototypeDiagnostics.where(
+      (line) => !retiredAuditMarkers.any(line.contains),
+    );
     return <String>[
       'JANNATI WEB DIAGNOSTICS',
       'Build: ${widget.prototypeMode ? _prototypeBuildLabel() : _productionBuildLabel()}',
@@ -309,30 +319,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       'Runtime diagnostic entries: ${_prototypeDiagnostics.length}',
       'Runtime diagnostic truncation: none (full session history retained)',
       '',
-      ..._prototypeDiagnostics.where(
-        (line) => !line.contains('NATURE FOOTPRINT |'),
-      ),
-      '',
-      'NATURE FOOTPRINTS (${_natureFootprintDiagnostics.length}/17)',
-      ...(_natureFootprintDiagnostics.entries.toList()
-        ..sort((a, b) => a.key.compareTo(b.key)))
-          .map((entry) => entry.value),
-      '',
-      'GROUND SPATIAL AUDIT (${_groundSpatialDiagnostics.length}/3)',
-      ..._groundSpatialDiagnostics,
-      '',
-      'NATURE ANCHOR SCREEN (${_natureAnchorDiagnostics.length}/10)',
-      ...(_natureAnchorDiagnostics.entries.toList()
-        ..sort((a, b) => a.key.compareTo(b.key)))
-          .map((entry) => entry.value),
-      '',
-      'NATURE MESH BASE SCREEN (${_natureBaseDiagnostics.length}/10)',
-      ...(_natureBaseDiagnostics.entries.toList()
-        ..sort((a, b) => a.key.compareTo(b.key)))
-          .map((entry) => entry.value),
-      '',
-      'GRASS B BASES (${_grassBBaseDiagnostics.length}/20)',
-      ..._grassBBaseDiagnostics,
+      ...operationalDiagnostics,
     ].join('\\n');
   }
 

@@ -13,6 +13,9 @@ class MainIslandTerrainProfile {
   final double fineAmplitude;
   final double coastDrop;
   final double coastWidth;
+  final double lookupCellSize;
+  final bool useLookupGrid;
+  late final _TerrainOffsetGrid? _lookupGrid;
 
   MainIslandTerrainProfile({
     required List<List<double>> outline,
@@ -22,6 +25,8 @@ class MainIslandTerrainProfile {
     this.fineAmplitude = 0.025,
     this.coastDrop = 0.18,
     this.coastWidth = 8.0,
+    this.lookupCellSize = 2.0,
+    this.useLookupGrid = true,
   }) : outline = List<List<double>>.unmodifiable(
          outline.map((point) => List<double>.unmodifiable(point)),
        ) {
@@ -37,6 +42,13 @@ class MainIslandTerrainProfile {
       throw ArgumentError.value(coastWidth, 'coastWidth',
           'must be finite and positive');
     }
+    if (!lookupCellSize.isFinite || lookupCellSize <= 0) {
+      throw ArgumentError.value(lookupCellSize, 'lookupCellSize',
+          'must be finite and positive');
+    }
+    _lookupGrid = useLookupGrid && this.outline.length >= 3
+        ? _buildLookupGrid()
+        : null;
   }
 
   /// Signed distance to the island perimeter; positive is inside.
@@ -99,6 +111,12 @@ class MainIslandTerrainProfile {
     bool path = false,
   }) {
     if (!x.isFinite || !z.isFinite) return 0;
+    final offset = _lookupGrid?.sample(x, z) ?? _heightOffsetExact(x, z);
+    return offset * (path ? 0.20 : 1.0);
+  }
+
+  /// Exact reference implementation retained for out-of-grid queries and tests.
+  double _heightOffsetExact(double x, double z) {
     final signedDistance = signedDistanceAt(x, z);
     if (!signedDistance.isFinite) return 0;
 
@@ -109,10 +127,35 @@ class MainIslandTerrainProfile {
         fineAmplitude;
     final interiorWeight = _smoothstep(-6.0, 18.0, signedDistance);
     final relief = (broad + medium + fine) * interiorWeight;
-    // Reuse signedDistance; coastOffsetAt would repeat the perimeter scan.
     final coast = -coastDrop * math.exp(-signedDistance.abs() / coastWidth);
-    final offset = coast + relief;
-    return offset * (path ? 0.20 : 1.0);
+    return coast + relief;
+  }
+
+  _TerrainOffsetGrid _buildLookupGrid() {
+    final minX = outline.map((point) => point[0]).reduce(math.min);
+    final maxX = outline.map((point) => point[0]).reduce(math.max);
+    final minZ = outline.map((point) => point[1]).reduce(math.min);
+    final maxZ = outline.map((point) => point[1]).reduce(math.max);
+    final columns = ((maxX - minX) / lookupCellSize).ceil() + 1;
+    final rows = ((maxZ - minZ) / lookupCellSize).ceil() + 1;
+    final values = List<double>.filled(columns * rows, 0);
+    for (var row = 0; row < rows; row++) {
+      final z = minZ + row * lookupCellSize;
+      for (var column = 0; column < columns; column++) {
+        final x = minX + column * lookupCellSize;
+        values[row * columns + column] = _heightOffsetExact(x, z);
+      }
+    }
+    return _TerrainOffsetGrid(
+      minX: minX,
+      maxX: maxX,
+      minZ: minZ,
+      maxZ: maxZ,
+      cellSize: lookupCellSize,
+      columns: columns,
+      rows: rows,
+      values: values,
+    );
   }
 
   double _valueNoise(double x, double z) {
@@ -147,4 +190,51 @@ class MainIslandTerrainProfile {
   }
 
   double _lerp(double a, double b, double t) => a + (b - a) * t;
+}
+
+
+/// Compact bilinear height-offset cache. The exact profile is evaluated only
+/// at grid nodes; mesh vertices use four cached samples instead of scanning
+/// every island-outline edge independently.
+class _TerrainOffsetGrid {
+  final double minX, maxX, minZ, maxZ, cellSize;
+  final int columns, rows;
+  final List<double> values;
+
+  const _TerrainOffsetGrid({
+    required this.minX,
+    required this.maxX,
+    required this.minZ,
+    required this.maxZ,
+    required this.cellSize,
+    required this.columns,
+    required this.rows,
+    required this.values,
+  });
+
+  double? sample(double x, double z) {
+    if (x < minX || x > maxX || z < minZ || z > maxZ ||
+        columns < 2 || rows < 2) {
+      return null;
+    }
+    final gridX = (x - minX) / cellSize;
+    final gridZ = (z - minZ) / cellSize;
+    final ix = gridX.floor().clamp(0, columns - 2);
+    final iz = gridZ.floor().clamp(0, rows - 2);
+    final tx = (gridX - ix).clamp(0.0, 1.0).toDouble();
+    final tz = (gridZ - iz).clamp(0.0, 1.0).toDouble();
+    final a = _lerp(
+      values[iz * columns + ix],
+      values[iz * columns + ix + 1],
+      tx,
+    );
+    final b = _lerp(
+      values[(iz + 1) * columns + ix],
+      values[(iz + 1) * columns + ix + 1],
+      tx,
+    );
+    return _lerp(a, b, tz);
+  }
+
+  static double _lerp(double a, double b, double t) => a + (b - a) * t;
 }

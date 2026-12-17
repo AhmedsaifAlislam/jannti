@@ -53,6 +53,42 @@ void main() {
       expect(path, closeTo(meadow * 0.20, 1e-10));
     });
 
+
+    test('lookup grid stays within 0.015 units of exact terrain profile', () {
+      final cached = MainIslandTerrainProfile(outline: square);
+      final exact = MainIslandTerrainProfile(
+        outline: square,
+        useLookupGrid: false,
+      );
+      var maximumError = 0.0;
+      for (var x = -19.5; x <= 19.5; x += 1.7) {
+        for (var z = -18.75; z <= 18.75; z += 2.3) {
+          final error = (cached.heightOffsetAt(x, z) -
+                  exact.heightOffsetAt(x, z))
+              .abs();
+          if (error > maximumError) maximumError = error;
+        }
+      }
+      expect(maximumError, lessThan(0.015));
+    });
+
+    test('path lookup is the same cached landform at reduced amplitude', () {
+      final profile = MainIslandTerrainProfile(outline: square);
+      final meadow = profile.heightOffsetAt(3.2, 5.7);
+      final path = profile.heightOffsetAt(3.2, 5.7, path: true);
+      expect(path, closeTo(meadow * 0.20, 1e-12));
+    });
+
+    test('queries beyond the lookup bounds use the exact profile', () {
+      final cached = MainIslandTerrainProfile(outline: square);
+      final exact = MainIslandTerrainProfile(
+        outline: square,
+        useLookupGrid: false,
+      );
+      expect(cached.heightOffsetAt(25, 0),
+          closeTo(exact.heightOffsetAt(25, 0), 1e-12));
+    });
+
     test('rejects invalid profile parameters', () {
       expect(
         () => MainIslandTerrainProfile(outline: square, coastWidth: 0),
@@ -60,6 +96,10 @@ void main() {
       );
       expect(
         () => MainIslandTerrainProfile(outline: square, fineAmplitude: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => MainIslandTerrainProfile(outline: square, lookupCellSize: 0),
         throwsArgumentError,
       );
     });
