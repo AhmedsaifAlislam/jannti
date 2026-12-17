@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jannti/three/jannati_terrain_core.dart';
+import 'package:jannti/three/nature_layout.dart';
 void main(){
  const square=<List<double>>[[-10,-10],[10,-10],[10,10],[-10,10]];
  const concave=<List<double>>[[-10,-10],[10,-10],[10,0],[0,0],[0,10],[-10,10]];
@@ -11,5 +12,17 @@ void main(){
   test('signed distance and coast classification follow polygon',(){final t=JannatiTerrainCore(boundary:square);expect(t.signedDistanceAt(0,0),10);expect(t.signedDistanceAt(12,0),-2);expect(t.biomeAt(9.8,0),JannatiTerrainBiome.coast);expect(t.biomeAt(0,0),JannatiTerrainBiome.meadow);});
   test('rejects degenerate boundaries and invalid settings',(){expect(()=>JannatiTerrainCore(boundary:const [[0.0,0.0],[1,1]]),throwsArgumentError);expect(()=>JannatiTerrainCore(boundary:square,maxEdgeLength:0),throwsArgumentError);});
   test('keeps mesh density within bounded budget',(){final t=JannatiTerrainCore(boundary:square,maxEdgeLength:5);expect(t.mesh.vertexCount,lessThan(1000));expect(t.mesh.triangleCount,lessThan(2000));});
+  test('builds and spatially samples the real 128-point island outline',(){
+    final t=JannatiTerrainCore(boundary:kNatureOutline,maxEdgeLength:18,lookupCellSize:8);
+    expect(t.boundary.length,128);
+    expect(t.mesh.vertexCount,greaterThan(1000));
+    expect(t.mesh.vertexCount,lessThan(30000));
+    expect(t.mesh.triangleCount,lessThan(50000));
+    for(final p in const [[0.0,0.0],[35.0,20.0],[-35.0,20.0],[20.0,-35.0]]){
+      expect(t.containsPoint(p[0],p[1]),isTrue);
+      expect(t.sampleAt(p[0],p[1]),isNotNull);
+    }
+    expect(t.sampleAt(150,150),isNull);
+  });
  });
 }

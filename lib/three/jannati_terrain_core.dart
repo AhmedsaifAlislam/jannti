@@ -20,13 +20,14 @@ class JannatiTerrainSample {
 /// generated mesh vertices and the runtime surface query.
 class JannatiTerrainCore {
   final List<List<double>> boundary; final int seed;
-  final double baseHeight,broadRelief,mediumRelief,coastDrop,coastWidth,maxEdgeLength;
+  final double baseHeight,broadRelief,mediumRelief,coastDrop,coastWidth,maxEdgeLength,lookupCellSize;
   late final List<JannatiTerrainTriangle> _sourceTriangles; late final JannatiTerrainMesh mesh;
-  JannatiTerrainCore({required List<List<double>> boundary,this.seed=0x4A414E,this.baseHeight=-2.15,this.broadRelief=0.72,this.mediumRelief=0.20,this.coastDrop=0.42,this.coastWidth=8.0,this.maxEdgeLength=5.0})
+  late final Map<String,List<int>> _triangleLookup;
+  JannatiTerrainCore({required List<List<double>> boundary,this.seed=0x4A414E,this.baseHeight=-2.15,this.broadRelief=0.72,this.mediumRelief=0.20,this.coastDrop=0.42,this.coastWidth=8.0,this.maxEdgeLength=5.0,this.lookupCellSize=8.0})
     : boundary=List<List<double>>.unmodifiable(boundary.map((p)=>List<double>.unmodifiable(p))) {
-    for(final v in [baseHeight,broadRelief,mediumRelief,coastDrop,coastWidth,maxEdgeLength]) { if(!v.isFinite) throw ArgumentError.value(v,'terrain parameter'); }
-    if(broadRelief<0||mediumRelief<0||coastDrop<0||coastWidth<=0||maxEdgeLength<=0) throw ArgumentError('invalid terrain parameters');
-    _validateBoundary(); _sourceTriangles=_triangulateBoundary(); mesh=_buildMesh();
+    for(final v in [baseHeight,broadRelief,mediumRelief,coastDrop,coastWidth,maxEdgeLength,lookupCellSize]) { if(!v.isFinite) throw ArgumentError.value(v,'terrain parameter'); }
+    if(broadRelief<0||mediumRelief<0||coastDrop<0||coastWidth<=0||maxEdgeLength<=0||lookupCellSize<=0) throw ArgumentError('invalid terrain parameters');
+    _validateBoundary(); _sourceTriangles=_triangulateBoundary(); mesh=_buildMesh(); _triangleLookup=_buildTriangleLookup();
   }
   void _validateBoundary() {
     if(boundary.length<3) throw ArgumentError('boundary needs at least three points');
@@ -82,10 +83,32 @@ class JannatiTerrainCore {
     return JannatiTerrainMesh(vertices:List.unmodifiable(done),triangles:List.unmodifiable(faces));
   }
   bool containsPoint(double x,double z){if(!x.isFinite||!z.isFinite)return false;var inside=false;for(var i=0,j=boundary.length-1;i<boundary.length;j=i++){final a=boundary[j],b=boundary[i];if((a[1]>z)!=(b[1]>z)){final cx=a[0]+(b[0]-a[0])*(z-a[1])/(b[1]-a[1]);if(x<cx)inside=!inside;}final cross=_cross(a[0],a[1],b[0],b[1],x,z),dot=(x-a[0])*(x-b[0])+(z-a[1])*(z-b[1]);if(cross.abs()<1e-6&&dot<=1e-6)return true;}return inside;}
-  JannatiTerrainSample? sampleAt(double x,double z){if(!containsPoint(x,z))return null;for(final f in mesh.triangles){final a=mesh.vertices[f.a],b=mesh.vertices[f.b],c=mesh.vertices[f.c],den=(b.z-c.z)*(a.x-c.x)+(c.x-b.x)*(a.z-c.z);if(den.abs()<1e-12)continue;
-      final wa=((b.z-c.z)*(x-c.x)+(c.x-b.x)*(z-c.z))/den,wb=((c.z-a.z)*(x-c.x)+(a.x-c.x)*(z-c.z))/den,wc=1-wa-wb;if(wa< -1e-7||wb< -1e-7||wc< -1e-7)continue;
+  String _cellKey(int x,int z)=>'$x:$z';
+  Map<String,List<int>> _buildTriangleLookup(){
+    final cells=<String,List<int>>{};
+    for(var i=0;i<mesh.triangles.length;i++){
+      final f=mesh.triangles[i],a=mesh.vertices[f.a],b=mesh.vertices[f.b],c=mesh.vertices[f.c];
+      final minX=math.min(a.x,math.min(b.x,c.x)),maxX=math.max(a.x,math.max(b.x,c.x));
+      final minZ=math.min(a.z,math.min(b.z,c.z)),maxZ=math.max(a.z,math.max(b.z,c.z));
+      final x0=(minX/lookupCellSize).floor(),x1=(maxX/lookupCellSize).floor(),z0=(minZ/lookupCellSize).floor(),z1=(maxZ/lookupCellSize).floor();
+      for(var x=x0;x<=x1;x++){for(var z=z0;z<=z1;z++){(cells[_cellKey(x,z)]??= <int>[]).add(i);}}
+    }
+    return Map.unmodifiable(cells.map((key,value)=>MapEntry(key,List<int>.unmodifiable(value))));
+  }
+  /// Spatially indexed barycentric sampling of the exact generated triangles.
+  JannatiTerrainSample? sampleAt(double x,double z){
+    if(!containsPoint(x,z))return null;
+    final candidates=_triangleLookup[_cellKey((x/lookupCellSize).floor(),(z/lookupCellSize).floor())];
+    if(candidates==null)return null;
+    for(final index in candidates){final f=mesh.triangles[index],a=mesh.vertices[f.a],b=mesh.vertices[f.b],c=mesh.vertices[f.c],den=(b.z-c.z)*(a.x-c.x)+(c.x-b.x)*(z-c.z);
+      if(den.abs()<1e-12)continue;
+      final wa=((b.z-c.z)*(x-c.x)+(c.x-b.x)*(z-c.z))/den,wb=((c.z-a.z)*(x-c.x)+(a.x-c.x)*(z-c.z))/den,wc=1-wa-wb;
+      if(wa< -1e-7||wb< -1e-7||wc< -1e-7)continue;
       final nx=wa*a.normalX+wb*b.normalX+wc*c.normalX,ny=wa*a.normalY+wb*b.normalY+wc*c.normalY,nz=wa*a.normalZ+wb*b.normalZ+wc*c.normalZ,len=math.sqrt(nx*nx+ny*ny+nz*nz);
-      return JannatiTerrainSample(height:wa*a.y+wb*b.y+wc*c.y,normalX:len>1e-12?nx/len:0,normalY:len>1e-12?ny/len:1,normalZ:len>1e-12?nz/len:0,biome:biomeAt(x,z));}return null;}
+      return JannatiTerrainSample(height:wa*a.y+wb*b.y+wc*c.y,normalX:len>1e-12?nx/len:0,normalY:len>1e-12?ny/len:1,normalZ:len>1e-12?nz/len:0,biome:biomeAt(x,z));
+    }
+    return null;
+  }
   double get minimumHeight=>mesh.vertices.map((v)=>v.y).reduce(math.min);
   double get maximumHeight=>mesh.vertices.map((v)=>v.y).reduce(math.max);
 }
