@@ -100,7 +100,7 @@ class JannatiTerrainCore {
     if(!containsPoint(x,z))return null;
     final candidates=_triangleLookup[_cellKey((x/lookupCellSize).floor(),(z/lookupCellSize).floor())];
     if(candidates==null)return null;
-    for(final index in candidates){final f=mesh.triangles[index],a=mesh.vertices[f.a],b=mesh.vertices[f.b],c=mesh.vertices[f.c],den=(b.z-c.z)*(a.x-c.x)+(c.x-b.x)*(z-c.z);
+    for(final index in candidates){final f=mesh.triangles[index],a=mesh.vertices[f.a],b=mesh.vertices[f.b],c=mesh.vertices[f.c],den=(b.z-c.z)*(a.x-c.x)+(c.x-b.x)*(a.z-c.z);
       if(den.abs()<1e-12)continue;
       final wa=((b.z-c.z)*(x-c.x)+(c.x-b.x)*(z-c.z))/den,wb=((c.z-a.z)*(x-c.x)+(a.x-c.x)*(z-c.z))/den,wc=1-wa-wb;
       if(wa< -1e-7||wb< -1e-7||wc< -1e-7)continue;
