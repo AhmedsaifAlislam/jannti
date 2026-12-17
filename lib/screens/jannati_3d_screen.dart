@@ -1413,6 +1413,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// الثلاثة للمصفوفة (٠–٢، ٤–٦، ٨–١٠) ويترك عمود الترجمة (١٢–١٤) كما هو،
   /// فتنكمش الشجرة حول جذعها ولا تتحرك من موضعها. أصول هذه المجسّمات عند
   /// القاعدة (min.y = 0 في كل ملف)، فلا تطفو ولا تُدفن بعد التصغير.
+  /// Lake-shore GLB contains a 0..3.51 local-Y relief field. Its original
+  /// instance transforms lifted the 95th-percentile shore vertices 1.8–2.3
+  /// units above the water and peaks 2.6–3.3 units above it. Compress only the
+  /// local vertical axis around the existing buried base; keep XZ footprint
+  /// and each lake's water plane unchanged.
+  static const double _kLakeShoreVerticalScale = 0.45;
+
   static const Map<int, double> _kNatureScale = {
     0: 0.72, // birch_a
     1: 0.72, // birch_b
@@ -1572,6 +1579,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           if (squeeze != 1.0) {
             for (final k in const [0, 1, 2, 4, 5, 6, 8, 9, 10]) {
               elements[k] = elements[k] * squeeze;
+            }
+          }
+          if (!groundOnly && i == 6) {
+            // Preserve the measured buried base while reducing protruding
+            // shore stones. Scale the local-Y basis, not the instance origin.
+            for (final k in const [4, 5, 6]) {
+              elements[k] *= _kLakeShoreVerticalScale;
             }
           }
           if (groundOnly && i == 10) {
