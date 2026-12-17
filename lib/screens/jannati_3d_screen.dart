@@ -18,6 +18,7 @@ import '../three/archipelago_layout.dart';
 import '../three/archipelago_style.dart';
 import '../three/celestial_river.dart';
 import '../three/celestial_river_route.dart';
+import '../three/river_ground_tessellator.dart';
 import '../three/day_palette.dart';
 import '../three/ground_texture.dart';
 import '../three/model_evolution.dart';
@@ -307,7 +308,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       'GLB started: $_natureLoadStarted',
       'GLB loaded: $_natureLoadSucceeded',
       'GLB failed: $_natureLoadFailed',
-      'Archipelago instances: ${_floatingIslets.length}/9',
+      'Archipelago instances: ${_floatingIslets.length}/${ArchipelagoStyle.totalIslandCount}',
       'Archipelago detail meshes: $_floatingIsletDetailMeshes',
       'Production render failed: $_productionRenderFailed',
       'Production init/render error:',
@@ -1931,6 +1932,111 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     }
   }
 
+  /// Refines terrain faces that could bridge the river's relief transition.
+  /// The source GLBs stay immutable; UVs are interpolated and normals are
+  /// recomputed after the shared world-space height profile is applied.
+  three.BufferGeometry _refineGroundGeometryForRiver(
+    three.BufferGeometry source,
+    List<double> world,
+  ) {
+    final position = source.getAttribute('position');
+    if (position == null || position.count < 3) return source;
+    final uv = source.getAttribute('uv');
+    final sourceIndex = source.index;
+    final count = sourceIndex == null ? position.count : sourceIndex.count;
+    final triangles = <GroundMeshTriangle>[];
+
+    GroundMeshVertex readVertex(int index) {
+      final x = position.getX(index);
+      final y = position.getY(index);
+      final z = position.getZ(index);
+      return GroundMeshVertex(
+        x: x,
+        y: y,
+        z: z,
+        u: uv?.getX(index) ?? 0.0,
+        v: uv?.getY(index) ?? 0.0,
+        worldX: world[0] * x + world[4] * y + world[8] * z + world[12],
+        worldZ: world[2] * x + world[6] * y + world[10] * z + world[14],
+      );
+    }
+
+    for (var offset = 0; offset + 2 < count; offset += 3) {
+      final ia = sourceIndex == null
+          ? offset
+          : sourceIndex.getX(offset)!.toInt();
+      final ib = sourceIndex == null
+          ? offset + 1
+          : sourceIndex.getX(offset + 1)!.toInt();
+      final ic = sourceIndex == null
+          ? offset + 2
+          : sourceIndex.getX(offset + 2)!.toInt();
+      triangles.add(
+        GroundMeshTriangle(readVertex(ia), readVertex(ib), readVertex(ic)),
+      );
+    }
+
+    final refined = RiverGroundTessellator.refine(
+      triangles: triangles,
+      corridorQuery: (x, z) {
+        final nearest = kCelestialRiverRoute.nearestSampleTo(x, z);
+        final radius = max(
+          _mainIslandTerrainProfile.riverChannelHalfWidth +
+              _mainIslandTerrainProfile.riverChannelFadeWidth,
+          kCelestialRiverRoute.halfWidthAt(nearest.sample.s) +
+              kCelestialRiverKerbFootEdge,
+        ).toDouble();
+        return (distance: nearest.distance, radius: radius);
+      },
+      maximumEdgeLength: 1.25,
+      maximumDepth: 4,
+    );
+    if (refined.refinedSourceTriangles == 0) return source;
+
+    final positions = <double>[];
+    final uvs = <double>[];
+    final indices = <int>[];
+    final vertexIndices = <String, int>{};
+    int indexFor(GroundMeshVertex vertex) {
+      final key = [
+        vertex.x.toStringAsPrecision(9),
+        vertex.y.toStringAsPrecision(9),
+        vertex.z.toStringAsPrecision(9),
+        vertex.u.toStringAsPrecision(9),
+        vertex.v.toStringAsPrecision(9),
+      ].join('|');
+      final existing = vertexIndices[key];
+      if (existing != null) return existing;
+      final index = positions.length ~/ 3;
+      vertexIndices[key] = index;
+      positions.addAll([vertex.x, vertex.y, vertex.z]);
+      if (uv != null) uvs.addAll([vertex.u, vertex.v]);
+      return index;
+    }
+
+    for (final triangle in refined.triangles) {
+      indices
+        ..add(indexFor(triangle.a))
+        ..add(indexFor(triangle.b))
+        ..add(indexFor(triangle.c));
+    }
+
+    final output = three.BufferGeometry();
+    output.setAttribute(
+      'position',
+      three.Float32BufferAttribute(Float32Array.from(positions), 3),
+    );
+    if (uv != null) {
+      output.setAttribute(
+        'uv',
+        three.Float32BufferAttribute(Float32Array.from(uvs), 2),
+      );
+    }
+    output.setIndex(indices);
+    output.computeVertexNormals();
+    return output;
+  }
+
   /// Applies one deterministic, coast-aware terrain profile to a private
   /// clone. Sampling in world space keeps adjacent placed GLBs coherent.
   void _sculptGroundInstance(
@@ -1942,12 +2048,25 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       if (child is! three.Mesh) return;
       final sourceGeometry = child.geometry;
       if (sourceGeometry == null) return;
-      final geometry = sourceGeometry.clone();
+      var geometry = sourceGeometry.clone();
       ownedGeometries?.add(geometry);
-      final sourcePosition = geometry.getAttribute('position');
-      if (sourcePosition == null || sourcePosition.count < 3) return;
       child.updateMatrixWorld(true);
       final world = child.matrixWorld.elements;
+      final material = child.material;
+      final isSideSurface =
+          material is! List && material?.name == 'nature_side';
+      if (meshIndex >= 8 && meshIndex <= 10 && !isSideSurface &&
+          material is! List) {
+        final refined = _refineGroundGeometryForRiver(geometry, world);
+        if (!identical(refined, geometry)) {
+          ownedGeometries?.remove(geometry);
+          geometry.dispose();
+          geometry = refined;
+          ownedGeometries?.add(geometry);
+        }
+      }
+      final sourcePosition = geometry.getAttribute('position');
+      if (sourcePosition == null || sourcePosition.count < 3) return;
       final worldYPerLocalY = world[5];
       if (!worldYPerLocalY.isFinite || worldYPerLocalY.abs() < 1e-6) return;
       final sculpted = <double>[];
@@ -2983,7 +3102,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
   /// حلقة أرخبيل تحيط بأفق الجزيرة من الجهات المختلفة.
   ///
-  /// تسع قطع ديكورية مستقلة، خارج قائمة النقر والحفظ وحدّ الغراس. مواضعها
+  /// ست قطع ديكورية مستقلة، خارج قائمة النقر والحفظ وحدّ الغراس. مواضعها
   /// موزعة حول الجزيرة بدل حشرها في الفراغ الأيسر القديم، وتتمايل ببطء شديد.
   void _buildNaturePackIslands(three.Group parent) {
     // B5/B7: calibrated size and depth. B10: shared, testable projection.

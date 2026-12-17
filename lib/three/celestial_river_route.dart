@@ -335,17 +335,31 @@ class CelestialRiverRoute {
     return math.min(head, tail);
   }
 
-  /// أقرب مسافة أفقية من ([x]، [z]) إلى خط المنتصف.
-  double distanceTo(double x, double z) {
-    var best = double.infinity;
+  /// أقرب عيّنة على خط المنتصف والمسافة الأفقية إليها.
+  ({CelestialRiverSample sample, double distance}) nearestSampleTo(
+    double x,
+    double z,
+  ) {
+    if (!x.isFinite || !z.isFinite) {
+      return (sample: samples.first, distance: double.infinity);
+    }
+    var bestSquared = double.infinity;
+    var nearest = samples.first;
     for (final sample in samples) {
       final dx = sample.x - x;
       final dz = sample.z - z;
-      final d = dx * dx + dz * dz;
-      if (d < best) best = d;
+      final squared = dx * dx + dz * dz;
+      if (squared < bestSquared) {
+        bestSquared = squared;
+        nearest = sample;
+      }
     }
-    return math.sqrt(best);
+    return (sample: nearest, distance: math.sqrt(bestSquared));
   }
+
+  /// أقرب مسافة أفقية من ([x]، [z]) إلى خط المنتصف.
+  double distanceTo(double x, double z) =>
+      nearestSampleTo(x, z).distance;
 }
 
 /// المسار المحسوب مرة واحدة عند أول استعمال.
