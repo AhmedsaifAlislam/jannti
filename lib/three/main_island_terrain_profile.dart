@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'celestial_river_route.dart';
+import 'nature_layout.dart';
 
 /// Deterministic, world-space height offsets for the main-island terrain.
 ///
@@ -18,6 +19,9 @@ class MainIslandTerrainProfile {
   final double riverChannelDepth;
   final double riverChannelHalfWidth;
   final double riverChannelFadeWidth;
+  final double lakeShoreTransitionWidth;
+  final double fordPreservationRadius;
+  final double fordFadeWidth;
   final double lookupCellSize;
   final bool useLookupGrid;
   late final _TerrainOffsetGrid? _lookupGrid;
@@ -30,9 +34,12 @@ class MainIslandTerrainProfile {
     this.fineAmplitude = 0.12,
     this.coastDrop = 0.52,
     this.coastWidth = 9.5,
-    this.riverChannelDepth = 2.50,
-    this.riverChannelHalfWidth = 1.80,
-    this.riverChannelFadeWidth = 2.70,
+    this.riverChannelDepth = 0.15,
+    this.riverChannelHalfWidth = 2.55,
+    this.riverChannelFadeWidth = 2.20,
+    this.lakeShoreTransitionWidth = 6.0,
+    this.fordPreservationRadius = 1.60,
+    this.fordFadeWidth = 0.90,
     this.lookupCellSize = 1.5,
     this.useLookupGrid = true,
   }) : outline = List<List<double>>.unmodifiable(
@@ -41,13 +48,16 @@ class MainIslandTerrainProfile {
     for (final value in [
       broadAmplitude, mediumAmplitude, fineAmplitude, coastDrop, coastWidth,
       riverChannelDepth, riverChannelHalfWidth, riverChannelFadeWidth,
+      lakeShoreTransitionWidth, fordPreservationRadius, fordFadeWidth,
     ]) {
       if (!value.isFinite || value < 0) {
         throw ArgumentError.value(value, 'profile parameter',
             'must be finite and non-negative');
       }
     }
-    if (riverChannelHalfWidth <= 0 || riverChannelFadeWidth <= 0) {
+    if (riverChannelHalfWidth <= 0 || riverChannelFadeWidth <= 0 ||
+        lakeShoreTransitionWidth <= 0 || fordPreservationRadius <= 0 ||
+        fordFadeWidth <= 0) {
       throw ArgumentError('river channel widths must be positive');
     }
     if (coastWidth <= 0) {
@@ -138,28 +148,74 @@ class MainIslandTerrainProfile {
     final fine = _valueNoise(x * 0.11 - 7.1, z * 0.11 + 31.9) *
         fineAmplitude;
     final interiorWeight = _smoothstep(-6.0, 18.0, signedDistance);
-    // Paths share the exact coast and broad landform with the meadow. Only
-    // medium/fine breakup is attenuated, preventing a raised strip or a
-    // visually flat ribbon where the path crosses rolling terrain.
-    final relief = (path
-            ? broad + medium * 0.45 + fine * 0.18
-            : broad + medium + fine) *
-        interiorWeight;
-    final coast = -coastDrop * math.exp(-signedDistance.abs() / coastWidth);
-    // Keep the river corridor below its fixed water plane. Without this
-    // coordinated cut, stronger rolling terrain can rise through the water
-    // ribbon and visually bury sections of the river.
-    final riverDistance = path
-        ? double.infinity
-        : kCelestialRiverRoute.distanceTo(x, z);
+    final rawRelief = path
+        ? broad + medium * 0.45 + fine * 0.18
+        : broad + medium + fine;
+
+    // Hydrology owns a protected transition band. The imported lake-shore
+    // meshes remain at their measured elevations, so rolling displacement is
+    // faded out before meadow vertices meet the outer shore footprint.
+    final lakeWeight = _lakeReliefWeight(x, z);
+
+    // The river is a real channel, not a 2.5-unit vertical trench. Suppress
+    // rolling relief across the water + bank footprint, then add only a small
+    // bed bias. Path geometry is treated the same way except at the four
+    // authored ford stones, which intentionally remain above the water.
+    final riverDistance = kCelestialRiverRoute.distanceTo(x, z);
     final riverFade = _smoothstep(
       riverChannelHalfWidth,
       riverChannelHalfWidth + riverChannelFadeWidth,
       riverDistance,
     );
-    final riverCut = -riverChannelDepth * (1.0 - riverFade);
+    final fordKeep = path ? _fordKeepWeight(x, z) : 0.0;
+    final riverReliefWeight = math.max(riverFade, fordKeep);
+    final relief = rawRelief * interiorWeight *
+        math.min(lakeWeight, riverReliefWeight);
+    final coast = -coastDrop * math.exp(-signedDistance.abs() / coastWidth);
+    final riverCut = -riverChannelDepth *
+        (1.0 - riverFade) * (1.0 - fordKeep);
     return coast + relief + riverCut;
   }
+
+
+  /// Fade landform displacement to zero at each measured outer lake-shore
+  /// footprint. The circular radii are layout masks; rendered shore height is
+  /// still supplied by the transformed GLB triangles in MainIslandGround.
+  double _lakeReliefWeight(double x, double z) {
+    var weight = 1.0;
+    for (final lake in kNatureLakes) {
+      final dx = x - lake[0];
+      final dz = z - lake[1];
+      final distanceOutsideShore =
+          math.sqrt(dx * dx + dz * dz) - lake[3];
+      if (distanceOutsideShore <= 0) return 0;
+      weight = math.min(
+        weight,
+        _smoothstep(0, lakeShoreTransitionWidth, distanceOutsideShore),
+      );
+    }
+    return weight;
+  }
+
+  /// Preserve only the four authored stepping-stone crossings. The rest of
+  /// the path mesh follows the same river cut as the meadow instead of
+  /// continuing as a hidden roof over the water ribbon.
+  double _fordKeepWeight(double x, double z) {
+    var keep = 0.0;
+    for (final ford in kCelestialFords) {
+      final dx = x - ford[1];
+      final dz = z - ford[2];
+      final distance = math.sqrt(dx * dx + dz * dz);
+      final candidate = 1.0 - _smoothstep(
+        fordPreservationRadius,
+        fordPreservationRadius + fordFadeWidth,
+        distance,
+      );
+      keep = math.max(keep, candidate);
+    }
+    return keep;
+  }
+
 
   _TerrainOffsetGrid _buildLookupGrid() {
     final minX = outline.map((point) => point[0]).reduce(math.min);

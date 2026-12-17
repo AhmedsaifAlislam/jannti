@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jannti/three/main_island_terrain_profile.dart';
 import 'package:jannti/three/celestial_river_route.dart';
+import 'package:jannti/three/nature_layout.dart';
 
 void main() {
   const square = <List<double>>[
@@ -75,33 +76,59 @@ void main() {
 
 
 
-    test('carves the river corridor below the water ribbon without cutting paths', () {
+    test('river channel suppresses terrain relief and preserves authored fords', () {
       const largeSquare = <List<double>>[
         [-100, -100], [100, -100], [100, 100], [-100, 100],
       ];
       final riverSample = kCelestialRiverRoute.samples.firstWhere(
-        (sample) => sample.x.abs() < 12 && sample.z.abs() < 30,
+        (sample) => sample.x.abs() < 25 && sample.z.abs() < 5,
       );
       final carved = MainIslandTerrainProfile(
         outline: largeSquare,
         useLookupGrid: false,
       );
-      final uncarved = MainIslandTerrainProfile(
+      final uncut = MainIslandTerrainProfile(
         outline: largeSquare,
         useLookupGrid: false,
         riverChannelDepth: 0,
       );
       expect(
-        uncarved.heightOffsetAt(riverSample.x, riverSample.z) -
+        uncut.heightOffsetAt(riverSample.x, riverSample.z) -
             carved.heightOffsetAt(riverSample.x, riverSample.z),
-        closeTo(2.50, 0.02),
+        closeTo(0.15, 0.02),
+      );
+      // The path is cut everywhere along the channel except at the four
+      // deliberately placed ford stones.
+      expect(
+        uncut.heightOffsetAt(riverSample.x, riverSample.z, path: true) -
+            carved.heightOffsetAt(riverSample.x, riverSample.z, path: true),
+        closeTo(0.15, 0.02),
+      );
+      final ford = kCelestialFords.first;
+      expect(
+        carved.heightOffsetAt(ford[1], ford[2], path: true),
+        closeTo(uncut.heightOffsetAt(ford[1], ford[2], path: true), 1e-8),
+      );
+    });
+
+    test('lake shore footprint suppresses rolling displacement at the seam', () {
+      const largeSquare = <List<double>>[
+        [-100, -100], [100, -100], [100, 100], [-100, 100],
+      ];
+      final lake = kNatureLakes.first;
+      final shoreEdgeX = lake[0] + lake[3];
+      final profile = MainIslandTerrainProfile(
+        outline: largeSquare,
+        useLookupGrid: false,
+        riverChannelDepth: 0,
       );
       expect(
-        carved.heightOffsetAt(riverSample.x, riverSample.z, path: true),
-        closeTo(
-          uncarved.heightOffsetAt(riverSample.x, riverSample.z, path: true),
-          1e-10,
-        ),
+        profile.heightOffsetAt(shoreEdgeX, lake[1]),
+        closeTo(profile.coastOffsetAt(shoreEdgeX, lake[1]), 1e-8),
+      );
+      expect(
+        profile.heightOffsetAt(shoreEdgeX, lake[1], path: true),
+        closeTo(profile.coastOffsetAt(shoreEdgeX, lake[1]), 1e-8),
       );
     });
 
