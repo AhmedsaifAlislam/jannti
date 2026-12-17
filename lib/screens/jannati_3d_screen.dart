@@ -1930,8 +1930,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           'base-minus-waterY=${minWaterDelta?.toStringAsFixed(2) ?? "n/a"}..'
           '${maxWaterDelta?.toStringAsFixed(2) ?? "n/a"}';
     }
-  }
-
     _logStartup('nature_build:' +
         (groundOnly ? 'ground:done ' : 'environment:done ') +
         buildWatch.elapsedMilliseconds.toString() + 'ms');
