@@ -1496,8 +1496,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     for (var i = 0; i < kNatureMeshPaths.length; i++) {
       final isGroundMesh = i >= 8 && i <= 10;
       if (groundOnly != isGroundMesh) continue;
-      // The repeated meadow GLBs are replaced by the connected terrain core.
-      if (groundOnly && i != 10) continue;
+      // Meadow and path reference GLBs are the visible ground source.
       final rows = rowsByMesh[i];
       if (rows == null || rows.isEmpty) continue;
       try {
@@ -2482,15 +2481,20 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _groundOwnedGeometries[parent] = ownedGeometries;
     await _buildNatureIsland(parent, groundOnly: true, deferGroundReconcile: true, ownedGroundGeometries: ownedGeometries);
     if (_disposed) return;
-    _groundSurfaceMeshes.removeWhere((source) => source.kind == MainIslandGroundKind.meadow);
-    final terrain = _buildProceduralMeadowMesh(ownedGeometries);
-    parent.add(terrain);
-    _groundSurfaceMeshes.add((mesh: terrain, kind: MainIslandGroundKind.meadow));
-    _buildMainIslandPathShoulders(parent, ownedGeometries);
+    final meadowSources = _groundSurfaceMeshes
+        .where((source) => source.kind == MainIslandGroundKind.meadow)
+        .length;
+    final pathSources = _groundSurfaceMeshes
+        .where((source) => source.kind == MainIslandGroundKind.path)
+        .length;
+    final referenceGroundMessage =
+        'REFERENCE GROUND ACTIVE | meadowMeshes=$meadowSources '
+        'pathMeshes=$pathSources source=GLB terrainCore=alignment-only';
+    debugPrint(referenceGroundMessage);
+    _recordPrototypeDiagnostic(referenceGroundMessage);
     _captureMainIslandGroundSurface();
     if (_disposed || _groundSurface == null) return;
     _buildMeadowFlora();
-    _buildGroundMicroRelief(parent, ownedGeometries: ownedGeometries);
   }
 
   void _buildGroundMicroRelief(

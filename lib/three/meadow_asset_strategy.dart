@@ -24,10 +24,9 @@ double referenceMeadowVerticalCompensation(int meshIndex) =>
       _ => 0.0,
     };
 
-/// Green-dominant multiplier for the reference GLB's baked pale/yellow grass.
-/// Material color multiplies the embedded base-color texture; a neutral muted
-/// tint leaves the source's yellow cast intact, so reduce red/blue more firmly.
-const int kMainMeadowTint = 0x78B85A;
+/// Neutral multiplier for the imported meadow texture. The GLB's authored
+/// base-color appearance is preserved instead of recoloring the whole surface.
+const int kMainMeadowTint = 0xFFFFFF;
 
 /// Earth-toned top of the distinct walking path mesh.
 const int kMainMeadowPathTint = 0x9A8E73;

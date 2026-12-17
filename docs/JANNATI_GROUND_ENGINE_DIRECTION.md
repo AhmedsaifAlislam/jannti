@@ -567,3 +567,10 @@
 - The original path GLB, centerline, width, UVs, and source material remain intact. The generated geometry is bounded to 0.62 world units and skips protected lake/mountain/river/plaza masks.
 - This is an engineering integration awaiting visual confirmation; CI success does not establish that every path junction or shoreline seam is visually clean.
 - The shoulder material is shared across generated ground rebuilds and disposed with the screen; generated geometry remains owned by the replaceable ground group.
+
+
+## 37. التحول إلى سطح المرج المرجعي المستورد
+
+ابتداءً من دفعة #221، أصبحت أصول GLB المرجعية عند الفهارس 8 و9 والطريق عند الفهرس 10 هي الهندسة المرئية الفعلية للأرضية. أُلغي تخطي مرج GLB في مرحلة تحميل الأرض، وأُزيل استبداله بطبقة `_buildProceduralMeadowMesh` من مسار البناء الإنتاجي. يبقى Terrain Core مستخدمًا داخل `_sculptGroundInstance` لمواءمة ارتفاعات القطع في فضاء العالم، وليس بوصفه طبقة سطح مرئية تغطي خامات GLB.
+
+أزيلت طبقة micro-relief الإجرائية من مسار بناء الأرض لأنها كانت تضيف رقعًا لونية منفصلة فوق السطح المستورد. أُبقيت مطابقة سطح الأرض والـsurface query والعشب instancing. أصبح لون مادة المرج محايدًا حتى تظهر خامة GLB المؤلفة بدل ضربها بتلوين أخضر عام. هذا تحول معماري إلى أصول جاهزة موجودة بالفعل في المشروع، وليس اعتمادًا بصريًا نهائيًا؛ يلزم فحص لقطة بعد النشر.
