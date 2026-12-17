@@ -579,7 +579,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   // scenes stay immutable; each style gets cloned materials and shared geometry.
   final Map<String, Future<dynamic>> _groundGltfCache = <String, Future<dynamic>>{};
   String _groundCoverageStatus = 'GROUND pending';
-  String _groundBoundsStatus = 'BOUNDS pending';
   final List<String> _groundSpatialDiagnostics = <String>[];
   final Map<int, String> _natureAnchorDiagnostics = <int, String>{};
   // Lowest transformed vertex bands, retained until the ground sampler is ready.
@@ -2169,12 +2168,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       if (point[1] < outlineMinZ) outlineMinZ = point[1];
       if (point[1] > outlineMaxZ) outlineMaxZ = point[1];
     }
-    _groundBoundsStatus =
-        'MEADOW/PATH X ${groundMinX?.toStringAsFixed(1) ?? "n/a"}..${groundMaxX?.toStringAsFixed(1) ?? "n/a"} '
-        'Z ${groundMinZ?.toStringAsFixed(1) ?? "n/a"}..${groundMaxZ?.toStringAsFixed(1) ?? "n/a"} '
-        'Y ${groundMinY?.toStringAsFixed(2) ?? "n/a"}..${groundMaxY?.toStringAsFixed(2) ?? "n/a"}'
-        ' · ISLAND SHELL X ${outlineMinX.toStringAsFixed(1)}..${outlineMaxX.toStringAsFixed(1)} '
-        'Z ${outlineMinZ.toStringAsFixed(1)}..${outlineMaxZ.toStringAsFixed(1)}';
     final uncoveredLocations = <List<double>>[];
     final shellEdgeLocations = <List<double>>[];
     final interiorLocations = <List<double>>[];

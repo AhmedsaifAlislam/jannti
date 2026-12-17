@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'celestial_river_route.dart';
+
 /// Deterministic, world-space height offsets for the main-island terrain.
 ///
 /// The profile is deliberately non-destructive: it only displaces the existing
@@ -13,6 +15,9 @@ class MainIslandTerrainProfile {
   final double fineAmplitude;
   final double coastDrop;
   final double coastWidth;
+  final double riverChannelDepth;
+  final double riverChannelHalfWidth;
+  final double riverChannelFadeWidth;
   final double lookupCellSize;
   final bool useLookupGrid;
   late final _TerrainOffsetGrid? _lookupGrid;
@@ -32,11 +37,15 @@ class MainIslandTerrainProfile {
        ) {
     for (final value in [
       broadAmplitude, mediumAmplitude, fineAmplitude, coastDrop, coastWidth,
+      riverChannelDepth, riverChannelHalfWidth, riverChannelFadeWidth,
     ]) {
       if (!value.isFinite || value < 0) {
         throw ArgumentError.value(value, 'profile parameter',
             'must be finite and non-negative');
       }
+    }
+    if (riverChannelHalfWidth <= 0 || riverChannelFadeWidth <= 0) {
+      throw ArgumentError('river channel widths must be positive');
     }
     if (coastWidth <= 0) {
       throw ArgumentError.value(coastWidth, 'coastWidth',
@@ -134,7 +143,19 @@ class MainIslandTerrainProfile {
             : broad + medium + fine) *
         interiorWeight;
     final coast = -coastDrop * math.exp(-signedDistance.abs() / coastWidth);
-    return coast + relief;
+    // Keep the river corridor below its fixed water plane. Without this
+    // coordinated cut, stronger rolling terrain can rise through the water
+    // ribbon and visually bury sections of the river.
+    final riverDistance = path
+        ? double.infinity
+        : kCelestialRiverRoute.distanceTo(x, z);
+    final riverFade = _smoothstep(
+      riverChannelHalfWidth,
+      riverChannelHalfWidth + riverChannelFadeWidth,
+      riverDistance,
+    );
+    final riverCut = -riverChannelDepth * (1.0 - riverFade);
+    return coast + relief + riverCut;
   }
 
   _TerrainOffsetGrid _buildLookupGrid() {

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jannti/three/main_island_terrain_profile.dart';
+import 'package:jannti/three/celestial_river_route.dart';
 
 void main() {
   const square = <List<double>>[
@@ -72,6 +73,37 @@ void main() {
       );
     });
 
+
+
+    test('carves the river corridor below the water ribbon without cutting paths', () {
+      const largeSquare = <List<double>>[
+        [-100, -100], [100, -100], [100, 100], [-100, 100],
+      ];
+      final riverSample = kCelestialRiverRoute.samples.firstWhere(
+        (sample) => sample.x.abs() < 12 && sample.z.abs() < 30,
+      );
+      final carved = MainIslandTerrainProfile(
+        outline: largeSquare,
+        useLookupGrid: false,
+      );
+      final uncarved = MainIslandTerrainProfile(
+        outline: largeSquare,
+        useLookupGrid: false,
+        riverChannelDepth: 0,
+      );
+      expect(
+        uncarved.heightOffsetAt(riverSample.x, riverSample.z) -
+            carved.heightOffsetAt(riverSample.x, riverSample.z),
+        closeTo(2.50, 0.02),
+      );
+      expect(
+        carved.heightOffsetAt(riverSample.x, riverSample.z, path: true),
+        closeTo(
+          uncarved.heightOffsetAt(riverSample.x, riverSample.z, path: true),
+          1e-10,
+        ),
+      );
+    });
 
     test('lookup grid stays within 0.015 units of exact terrain profile', () {
       final cached = MainIslandTerrainProfile(outline: square);
