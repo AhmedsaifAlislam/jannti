@@ -27,6 +27,7 @@ import '../three/model_sway.dart';
 import '../three/model_texture.dart';
 import '../three/main_island_style.dart';
 import '../three/main_island_ground.dart';
+import '../three/meadow_vegetation.dart';
 import '../three/jannati_terrain_core.dart';
 import '../three/main_island_terrain_profile.dart';
 import '../three/meadow_asset_strategy.dart';

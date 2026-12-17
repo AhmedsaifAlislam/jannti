@@ -53,6 +53,7 @@ jobs:
           test/main_island_ground_test.dart
           test/main_island_terrain_profile_test.dart
           test/jannati_terrain_core_test.dart
+          test/meadow_vegetation_test.dart
           test/river_ground_tessellator_test.dart
           test/procedural_paradise_test.dart
           test/celestial_river_test.dart
