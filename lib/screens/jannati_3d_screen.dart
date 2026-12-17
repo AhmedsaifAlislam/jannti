@@ -1947,8 +1947,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// recomputed after the shared world-space height profile is applied.
   three.BufferGeometry _refineGroundGeometryForRiver(
     three.BufferGeometry source,
-    Float32Array world,
-  ) {
+    Float32Array world, {
+    bool refineWholeSurface = false,
+  }) {
     final position = source.getAttribute('position');
     if (position == null || position.count < 3) return source;
     final uv = source.getAttribute('uv');
@@ -1989,6 +1990,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final refined = RiverGroundTessellator.refine(
       triangles: triangles,
       corridorQuery: (x, z) {
+        if (refineWholeSurface) {
+          return (distance: 0.0, radius: 100000.0);
+        }
         final nearest = kCelestialRiverRoute.nearestSampleTo(x, z);
         final radius = max(
           _mainIslandTerrainProfile.riverChannelHalfWidth +
@@ -1998,7 +2002,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         ).toDouble();
         return (distance: nearest.distance, radius: radius);
       },
-      maximumEdgeLength: 1.25,
+      maximumEdgeLength: refineWholeSurface ? 2.5 : 1.25,
       maximumDepth: 4,
     );
     if (refined.refinedSourceTriangles == 0) return source;
@@ -2067,7 +2071,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           material is! List && material?.name == 'nature_side';
       if (meshIndex >= 8 && meshIndex <= 10 && !isSideSurface &&
           material is! List) {
-        final refined = _refineGroundGeometryForRiver(geometry, world);
+        final refined = _refineGroundGeometryForRiver(
+          geometry,
+          world,
+          // The path must follow the same continuous terrain profile between
+          // its source vertices, not just at the original sparse GLB corners.
+          refineWholeSurface: meshIndex == 10,
+        );
         if (!identical(refined, geometry)) {
           ownedGeometries?.remove(geometry);
           geometry.dispose();
