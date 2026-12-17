@@ -2169,7 +2169,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       positions.addAll([v.x, v.y, v.z]);
       normals.addAll([v.normalX, v.normalY, v.normalZ]);
       // World-space UVs preserve one natural grass scale over the whole island.
-      uvs.addAll([v.x / 10.0, v.z / 10.0]);
+      uvs.addAll([v.x / 14.0, v.z / 14.0]);
 
       final coast =
           _mainIslandTerrainCore.biomeAt(v.x, v.z) == JannatiTerrainBiome.coast;
@@ -2177,9 +2177,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final medium = cos(v.x * 0.19 - v.z * 0.13) * 0.025;
       final fine = sin(v.x * 0.37 + v.z * 0.29) * 0.012;
       final variation = (0.965 + broad + medium + fine).clamp(0.88, 1.04);
+      // A restrained green tint counteracts the source texture's pale sage cast
+      // without pushing the meadow toward the over-bright lime of the old tiles.
       final base = coast
-          ? const [0.91, 0.88, 0.72]
-          : const [0.91, 0.99, 0.84];
+          ? const [0.86, 0.91, 0.73]
+          : const [0.84, 1.0, 0.77];
       colors.addAll(base.map(
         (channel) => (channel * variation).clamp(0.0, 1.0).toDouble(),
       ));

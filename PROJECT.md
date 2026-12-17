@@ -692,3 +692,8 @@ flutter build web
 - **الخطوة التالية المنفذة:** إنشاء عينات ارتفاع من هندسة الجبال وضفاف البحيرات والماء الفعلية، ومقارنتها بنقاط قواعد الأصول بعد التحويل الكامل؛ الهدف فصل العناصر الواقعة على المرج عن العناصر الواقعة فوق/داخل هندسة أخرى قبل أي تعديل ارتفاع.
 
 Ground follow-up #206: fix boundary-straddling terrain faces by masking only faces whose centroid and all three vertices are inside the protected-exclusion classifier; add post-decode ground texture status diagnostics. Awaiting CI and production diagnostics; no visual approval yet.
+
+
+### متابعة أرضية المرج — #207
+
+تعديل بصري محدود لخامة Terrain Core: UV tile من 10 إلى 14 وحدة عالمية، ومعاملات vertex tint أكثر خضرة وأقل اصفرارًا. لا تغيير في هندسة الأرضية أو الارتفاعات أو حدود الجزيرة أو توزيع العناصر. الحالة تنتظر CI ولقطة PROD؛ لا اعتماد بصري بعد.
