@@ -444,3 +444,13 @@
 ### الخطوة التالية
 
 بناء واختبار Terrain Core مستقل (boundary + height field + surface sample + mesh generation). لا تغيير footprint أو camera أو توزيع العناصر في هذه الخطوة. لا يُعلن أي تقدم بصري أو أداء قبل runtime واللقطة المقارنة.
+
+
+## 14. تنفيذ Terrain Core المستقل — 2026-12-17
+
+- أضيفت نواة pure-Dart مستقلة لا تعتمد على three.dart أو تحميل GLB.
+- تعتمد boundary polygon وتدعم المقاطع المقعرة عبر ear clipping.
+- تبني شبكة متصلة مع welding للرؤوس، height field حتمي، coast falloff وnormals.
+- استعلام السطح يعيد الارتفاع والـnormal وتصنيف biome من mesh الناتج نفسه.
+- الاختبارات تغطي concavity، sampling، normals، الاستمرارية، الحتمية وميزانية الهندسة.
+- الإنتاج ما زال يستخدم سطح GLB القديم؛ لم يتغير العرض أو مواضع العناصر في هذه الدفعة. لا يُعد هذا اعتمادًا بصريًا.
