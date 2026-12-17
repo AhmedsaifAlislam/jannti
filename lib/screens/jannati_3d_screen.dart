@@ -2276,6 +2276,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final edgeCounts = <String, int>{};
     final edgeData = <String, List<double>>{};
     final seenTriangles = <String>{};
+    var sourceMeshes = 0;
+    var sourceTriangles = 0;
+    var walkableTriangles = 0;
+    var rejectedShortOrLongEdges = 0;
+    var rejectedByMask = 0;
+    var rejectedByTerrain = 0;
 
     String vertexKey(double x, double z) =>
         '${(x * 1000).round()},${(z * 1000).round()}';
@@ -2299,6 +2305,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
     for (final source in _groundSurfaceMeshes) {
       if (source.kind != MainIslandGroundKind.path) continue;
+      sourceMeshes++;
       final mesh = source.mesh;
       final geometry = mesh.geometry;
       if (geometry == null) continue;
@@ -2319,6 +2326,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final index = geometry.index;
       final count = index == null ? position.count : index.count;
       for (var offset = 0; offset + 2 < count; offset += 3) {
+        sourceTriangles++;
         final ia = index == null ? offset : index.getX(offset)!.toInt();
         final ib = index == null ? offset + 1 : index.getX(offset + 1)!.toInt();
         final ic = index == null ? offset + 2 : index.getX(offset + 2)!.toInt();
@@ -2336,6 +2344,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         final keys = [vertexKey(a.x, a.z), vertexKey(b.x, b.z),
           vertexKey(c.x, c.z)]..sort();
         if (!seenTriangles.add(keys.join('|'))) continue;
+        walkableTriangles++;
         final centerX = (a.x + b.x + c.x) / 3;
         final centerZ = (a.z + b.z + c.z) / 3;
         addEdge(a, b, centerX, centerZ);
@@ -2368,7 +2377,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final cx = data[6], cz = data[7];
       final dx = bx - ax, dz = bz - az;
       final edgeLength = sqrt(dx * dx + dz * dz);
-      if (edgeLength < 0.22 || edgeLength > 4.25) continue;
+      if (edgeLength < 0.22 || edgeLength > 4.25) {
+        rejectedShortOrLongEdges++;
+        continue;
+      }
 
       final midX = (ax + bx) * 0.5, midZ = (az + bz) * 0.5;
       var outX = midX - cx, outZ = midZ - cz;
@@ -2384,23 +2396,32 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final outerBZ = bz + outZ * shoulderWidth;
       final sampleA = _mainIslandTerrainCore.sampleAt(outerAX, outerAZ);
       final sampleB = _mainIslandTerrainCore.sampleAt(outerBX, outerBZ);
-      if (sampleA == null || sampleB == null) continue;
       if (_isProceduralMeadowPoint(outerAX, outerAZ) ||
           _isProceduralMeadowPoint(outerBX, outerBZ)) {
+        rejectedByMask++;
+        continue;
+      }
+      // The path may run along the island perimeter where the terrain-core
+      // sampler intentionally returns null. Keep the shoulder continuous by
+      // falling back to the already-sculpted path edge height there.
+      final outerAY = sampleA?.height ?? ay;
+      final outerBY = sampleB?.height ?? by;
+      if (!outerAY.isFinite || !outerBY.isFinite) {
+        rejectedByTerrain++;
         continue;
       }
 
       final base = positions.length ~/ 3;
       final midAX = ax + outX * 0.27, midAZ = az + outZ * 0.27;
       final midBX = bx + outX * 0.27, midBZ = bz + outZ * 0.27;
-      final midAY = ay * 0.62 + sampleA.height * 0.38 - 0.012;
-      final midBY = by * 0.62 + sampleB.height * 0.38 - 0.012;
+      final midAY = ay * 0.62 + outerAY * 0.38 - 0.012;
+      final midBY = by * 0.62 + outerBY * 0.38 - 0.012;
       appendVertex(ax, ay + 0.006, az, 0);
       appendVertex(midAX, midAY, midAZ, 1);
-      appendVertex(outerAX, sampleA.height + 0.012, outerAZ, 2);
+      appendVertex(outerAX, outerAY + 0.012, outerAZ, 2);
       appendVertex(bx, by + 0.006, bz, 0);
       appendVertex(midBX, midBY, midBZ, 1);
-      appendVertex(outerBX, sampleB.height + 0.012, outerBZ, 2);
+      appendVertex(outerBX, outerBY + 0.012, outerBZ, 2);
       indices.addAll([
         base, base + 1, base + 3,
         base + 1, base + 4, base + 3,
@@ -2410,7 +2431,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       boundarySegments++;
     }
 
-    if (indices.isEmpty) return;
+    if (indices.isEmpty) {
+      debugPrint(
+        'PATH SHOULDER EMPTY | meshes=$sourceMeshes triangles=$sourceTriangles '
+        'walkable=$walkableTriangles boundary=${edgeCounts.values.where((count) => count == 1).length} '
+        'edgeRejected=$rejectedShortOrLongEdges maskRejected=$rejectedByMask '
+        'terrainRejected=$rejectedByTerrain',
+      );
+      return;
+    }
     final geometry = three.BufferGeometry();
     ownedGeometries.add(geometry);
     geometry.setAttribute(
@@ -2440,7 +2469,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     ));
     debugPrint(
       'PATH SHOULDER | boundarySegments=$boundarySegments '
-      'triangles=${indices.length ~/ 3} width=0.62',
+      'triangles=${indices.length ~/ 3} width=0.62 '
+      'meshes=$sourceMeshes sourceTriangles=$sourceTriangles '
+      'walkable=$walkableTriangles edgeRejected=$rejectedShortOrLongEdges '
+      'maskRejected=$rejectedByMask terrainRejected=$rejectedByTerrain',
     );
   }
 
