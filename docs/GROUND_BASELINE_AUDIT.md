@@ -518,3 +518,10 @@
 ## Path shoulder engineering pass
 
 A generated shoulder ribbon now follows only the external boundary of the imported path's walkable triangles. It is sampled against the shared terrain core and registered as path surface. CI/build verification is required; visual approval remains pending.
+
+
+## 18. ملاحظات لقطة PROD #218 وخطوة الغطاء النباتي/الممر
+
+لقطة المستخدم لـPROD #218 تُظهر أن شفرات العشب غير مقروءة بصريًا من الكاميرا الافتتاحية، وأن الانتقال على جانبي المسار يبدو بنيًا متقطعًا بدل حافة عشبية مدمجة. فحص المصدر يوضح أن الشفرة كانت بارتفاع هندسي محلي 0.48 ومقياس placement بين 0.30 و0.68، أي ارتفاعًا عالميًا تقريبيًا 0.14–0.33 وحدة قبل الميل؛ كما كان الهدف 1,500 tuft × 3 blades. هذه أبعاد صغيرة نسبيًا على مقياس الجزيرة.
+
+الدفعة التالية رفعت الارتفاع الهندسي إلى 0.72 ومقياس placement إلى 0.95–1.50، ووسعت التخطيط إلى 1,900 tuft × 4 blades (7,600 instances). كما وسعت شريط انتقال الممر من 0.62 إلى 0.82 وحدة، وسجلت PATH SHOULDER داخل لوحة التشخيص في حالتي النجاح والفراغ، مع طول الحد والمساحة الأفقية التقديرية. هذا تعديل هندسي قابل للقياس؛ لا يثبت بعد تحسنًا بصريًا أو أداءً مقبولًا قبل لقطة PROD وقياس الأجهزة.

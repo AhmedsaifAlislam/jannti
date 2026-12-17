@@ -2357,15 +2357,17 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final colors = <double>[];
     final indices = <int>[];
     var boundarySegments = 0;
+    var shoulderArea = 0.0;
+    var acceptedBoundaryLength = 0.0;
 
     void appendVertex(double x, double y, double z, int band) {
       positions.addAll([x, y, z]);
       if (band == 0) {
-        colors.addAll([0.43, 0.37, 0.28]);
+        colors.addAll([0.48, 0.43, 0.31]);
       } else if (band == 1) {
-        colors.addAll([0.48, 0.45, 0.33]);
+        colors.addAll([0.43, 0.51, 0.32]);
       } else {
-        colors.addAll([0.36, 0.46, 0.25]);
+        colors.addAll([0.34, 0.48, 0.27]);
       }
     }
 
@@ -2389,7 +2391,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       outX /= outLength;
       outZ /= outLength;
 
-      const shoulderWidth = 0.62;
+      const shoulderWidth = 0.82;
       final outerAX = ax + outX * shoulderWidth;
       final outerAZ = az + outZ * shoulderWidth;
       final outerBX = bx + outX * shoulderWidth;
@@ -2412,8 +2414,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       }
 
       final base = positions.length ~/ 3;
-      final midAX = ax + outX * 0.27, midAZ = az + outZ * 0.27;
-      final midBX = bx + outX * 0.27, midBZ = bz + outZ * 0.27;
+      final midAX = ax + outX * 0.36, midAZ = az + outZ * 0.36;
+      final midBX = bx + outX * 0.36, midBZ = bz + outZ * 0.36;
       final midAY = ay * 0.62 + outerAY * 0.38 - 0.012;
       final midBY = by * 0.62 + outerBY * 0.38 - 0.012;
       appendVertex(ax, ay + 0.006, az, 0);
@@ -2429,15 +2431,18 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         base + 2, base + 5, base + 4,
       ]);
       boundarySegments++;
+      acceptedBoundaryLength += edgeLength;
+      shoulderArea += edgeLength * shoulderWidth;
     }
 
     if (indices.isEmpty) {
-      debugPrint(
-        'PATH SHOULDER EMPTY | meshes=$sourceMeshes triangles=$sourceTriangles '
-        'walkable=$walkableTriangles boundary=${edgeCounts.values.where((count) => count == 1).length} '
-        'edgeRejected=$rejectedShortOrLongEdges maskRejected=$rejectedByMask '
-        'terrainRejected=$rejectedByTerrain',
-      );
+      final message = 'PATH SHOULDER EMPTY | meshes=$sourceMeshes '
+          'triangles=$sourceTriangles walkable=$walkableTriangles '
+          'boundary=${edgeCounts.values.where((count) => count == 1).length} '
+          'edgeRejected=$rejectedShortOrLongEdges maskRejected=$rejectedByMask '
+          'terrainRejected=$rejectedByTerrain';
+      debugPrint(message);
+      _recordPrototypeDiagnostic(message);
       return;
     }
     final geometry = three.BufferGeometry();
@@ -2467,13 +2472,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       mesh: shoulder,
       kind: MainIslandGroundKind.path,
     ));
-    debugPrint(
-      'PATH SHOULDER | boundarySegments=$boundarySegments '
-      'triangles=${indices.length ~/ 3} width=0.62 '
-      'meshes=$sourceMeshes sourceTriangles=$sourceTriangles '
-      'walkable=$walkableTriangles edgeRejected=$rejectedShortOrLongEdges '
-      'maskRejected=$rejectedByMask terrainRejected=$rejectedByTerrain',
-    );
+    final message = 'PATH SHOULDER | boundarySegments=$boundarySegments '
+        'triangles=${indices.length ~/ 3} width=0.82 '
+        'area=${shoulderArea.toStringAsFixed(1)}m2 '
+        'boundaryLength=${acceptedBoundaryLength.toStringAsFixed(1)} '
+        'meshes=$sourceMeshes sourceTriangles=$sourceTriangles '
+        'walkable=$walkableTriangles edgeRejected=$rejectedShortOrLongEdges '
+        'maskRejected=$rejectedByMask terrainRejected=$rejectedByTerrain';
+    debugPrint(message);
+    _recordPrototypeDiagnostic(message);
   }
 
   /// Replaces the repeated meadow tiles with one connected, masked terrain.
@@ -3620,9 +3627,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// Reference-derived meadow vegetation: curved three-segment blades,
   /// deterministic placement, protected-surface masks and GPU instancing.
   three.BufferGeometry _buildCurvedMeadowBladeGeometry() {
-    const widths = <double>[0.046, 0.039, 0.023, 0.0015];
-    const heights = <double>[0.0, 0.16, 0.32, 0.48];
-    const bends = <double>[0.0, 0.008, 0.034, 0.078];
+    const widths = <double>[0.058, 0.049, 0.029, 0.0018];
+    const heights = <double>[0.0, 0.24, 0.48, 0.72];
+    const bends = <double>[0.0, 0.015, 0.05, 0.12];
     final positions = <double>[];
     final indices = <int>[];
     for (var row = 0; row < 4; row++) {
@@ -3648,10 +3655,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   void _buildMeadowFlora() {
     final plan = generateMeadowGrassPlan(
       seed: 0x50454C49,
-      // Increase the sparse 900-tuft pass while retaining a single instanced
-      // draw call and staying far below the reference project's 120k blades.
-      targetTufts: 1500,
-      bladesPerTuft: 3,
+      // Increase visible coverage while keeping one instanced grass draw call.
+      // 1,900 tufts × 4 blades = 7,600 instances (well below Pelican's 120k+).
+      targetTufts: 1900,
+      bladesPerTuft: 4,
       minX: _kPlantMinX,
       maxX: _kPlantMaxX,
       minZ: _kPlantMinZ,
