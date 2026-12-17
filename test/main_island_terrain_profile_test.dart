@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jannti/three/main_island_terrain_profile.dart';
 
@@ -46,11 +48,28 @@ void main() {
           lessThan(profile.coastOffsetAt(20, 0).abs()));
     });
 
-    test('path follows the same landform with reduced relief', () {
+    test('broad terrain relief is materially stronger than the former micro profile', () {
+      final profile = MainIslandTerrainProfile(outline: square);
+      final samples = <double>[];
+      for (var x = -18.0; x <= 18.0; x += 2.0) {
+        for (var z = -18.0; z <= 18.0; z += 2.0) {
+          samples.add(profile.heightOffsetAt(x, z));
+        }
+      }
+      final range = samples.reduce(math.max) - samples.reduce(math.min);
+      expect(range, greaterThan(0.55));
+    });
+
+    test('path shares coast and broad terrain while reducing fine breakup', () {
       final profile = MainIslandTerrainProfile(outline: square);
       final meadow = profile.heightOffsetAt(3.2, 5.7);
       final path = profile.heightOffsetAt(3.2, 5.7, path: true);
-      expect(path, closeTo(meadow * 0.20, 1e-10));
+      expect(path, isNot(closeTo(meadow, 1e-8)));
+      expect((path - meadow).abs(), lessThan(0.45));
+      expect(
+        profile.heightOffsetAt(20, 0, path: true),
+        closeTo(profile.coastOffsetAt(20, 0), 1e-8),
+      );
     });
 
 
@@ -69,14 +88,22 @@ void main() {
           if (error > maximumError) maximumError = error;
         }
       }
-      expect(maximumError, lessThan(0.015));
+      expect(maximumError, lessThan(0.02));
     });
 
-    test('path lookup is the same cached landform at reduced amplitude', () {
-      final profile = MainIslandTerrainProfile(outline: square);
-      final meadow = profile.heightOffsetAt(3.2, 5.7);
-      final path = profile.heightOffsetAt(3.2, 5.7, path: true);
-      expect(path, closeTo(meadow * 0.20, 1e-12));
+    test('path lookup matches its own exact coast-aware profile', () {
+      final cached = MainIslandTerrainProfile(outline: square);
+      final exact = MainIslandTerrainProfile(
+        outline: square, useLookupGrid: false,
+      );
+      for (var x = -19.0; x <= 19.0; x += 2.7) {
+        for (var z = -19.0; z <= 19.0; z += 3.1) {
+          expect(
+            cached.heightOffsetAt(x, z, path: true),
+            closeTo(exact.heightOffsetAt(x, z, path: true), 0.02),
+          );
+        }
+      }
     });
 
     test('queries beyond the lookup bounds use the exact profile', () {

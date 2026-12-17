@@ -20,12 +20,12 @@ class MainIslandTerrainProfile {
   MainIslandTerrainProfile({
     required List<List<double>> outline,
     this.seed = 0x4A414E,
-    this.broadAmplitude = 0.22,
-    this.mediumAmplitude = 0.09,
-    this.fineAmplitude = 0.025,
-    this.coastDrop = 0.18,
-    this.coastWidth = 8.0,
-    this.lookupCellSize = 2.0,
+    this.broadAmplitude = 1.05,
+    this.mediumAmplitude = 0.42,
+    this.fineAmplitude = 0.10,
+    this.coastDrop = 0.38,
+    this.coastWidth = 8.5,
+    this.lookupCellSize = 1.5,
     this.useLookupGrid = true,
   }) : outline = List<List<double>>.unmodifiable(
          outline.map((point) => List<double>.unmodifiable(point)),
@@ -111,12 +111,12 @@ class MainIslandTerrainProfile {
     bool path = false,
   }) {
     if (!x.isFinite || !z.isFinite) return 0;
-    final offset = _lookupGrid?.sample(x, z) ?? _heightOffsetExact(x, z);
-    return offset * (path ? 0.20 : 1.0);
+    return _lookupGrid?.sample(x, z, path: path) ??
+        _heightOffsetExact(x, z, path: path);
   }
 
   /// Exact reference implementation retained for out-of-grid queries and tests.
-  double _heightOffsetExact(double x, double z) {
+  double _heightOffsetExact(double x, double z, {bool path = false}) {
     final signedDistance = signedDistanceAt(x, z);
     if (!signedDistance.isFinite) return 0;
 
@@ -126,7 +126,13 @@ class MainIslandTerrainProfile {
     final fine = _valueNoise(x * 0.11 - 7.1, z * 0.11 + 31.9) *
         fineAmplitude;
     final interiorWeight = _smoothstep(-6.0, 18.0, signedDistance);
-    final relief = (broad + medium + fine) * interiorWeight;
+    // Paths share the exact coast and broad landform with the meadow. Only
+    // medium/fine breakup is attenuated, preventing a raised strip or a
+    // visually flat ribbon where the path crosses rolling terrain.
+    final relief = (path
+            ? broad + medium * 0.45 + fine * 0.18
+            : broad + medium + fine) *
+        interiorWeight;
     final coast = -coastDrop * math.exp(-signedDistance.abs() / coastWidth);
     return coast + relief;
   }
@@ -139,11 +145,14 @@ class MainIslandTerrainProfile {
     final columns = ((maxX - minX) / lookupCellSize).ceil() + 1;
     final rows = ((maxZ - minZ) / lookupCellSize).ceil() + 1;
     final values = List<double>.filled(columns * rows, 0);
+    final pathValues = List<double>.filled(columns * rows, 0);
     for (var row = 0; row < rows; row++) {
       final z = minZ + row * lookupCellSize;
       for (var column = 0; column < columns; column++) {
         final x = minX + column * lookupCellSize;
-        values[row * columns + column] = _heightOffsetExact(x, z);
+        final index = row * columns + column;
+        values[index] = _heightOffsetExact(x, z);
+        pathValues[index] = _heightOffsetExact(x, z, path: true);
       }
     }
     return _TerrainOffsetGrid(
@@ -155,6 +164,7 @@ class MainIslandTerrainProfile {
       columns: columns,
       rows: rows,
       values: values,
+      pathValues: pathValues,
     );
   }
 
@@ -200,6 +210,7 @@ class _TerrainOffsetGrid {
   final double minX, maxX, minZ, maxZ, cellSize;
   final int columns, rows;
   final List<double> values;
+  final List<double> pathValues;
 
   const _TerrainOffsetGrid({
     required this.minX,
@@ -210,9 +221,10 @@ class _TerrainOffsetGrid {
     required this.columns,
     required this.rows,
     required this.values,
+    required this.pathValues,
   });
 
-  double? sample(double x, double z) {
+  double? sample(double x, double z, {bool path = false}) {
     if (x < minX || x > maxX || z < minZ || z > maxZ ||
         columns < 2 || rows < 2) {
       return null;
@@ -223,14 +235,15 @@ class _TerrainOffsetGrid {
     final iz = gridZ.floor().clamp(0, rows - 2);
     final tx = (gridX - ix).clamp(0.0, 1.0).toDouble();
     final tz = (gridZ - iz).clamp(0.0, 1.0).toDouble();
+    final source = path ? pathValues : values;
     final a = _lerp(
-      values[iz * columns + ix],
-      values[iz * columns + ix + 1],
+      source[iz * columns + ix],
+      source[iz * columns + ix + 1],
       tx,
     );
     final b = _lerp(
-      values[(iz + 1) * columns + ix],
-      values[(iz + 1) * columns + ix + 1],
+      source[(iz + 1) * columns + ix],
+      source[(iz + 1) * columns + ix + 1],
       tx,
     );
     return _lerp(a, b, tz);
