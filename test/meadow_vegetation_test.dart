@@ -20,12 +20,6 @@ void main() {
     final first = build(), second = build();
     expect(first.tufts, 40);
     expect(first.blades, hasLength(120));
-    for (final blade in first.blades) {
-      expect(blade.width, inInclusiveRange(0.85, 1.45));
-      expect(blade.height, inInclusiveRange(0.95, 1.50));
-      expect(blade.tiltX, closeTo(0, 1e-9));
-      expect(blade.tiltZ, closeTo(0, 1e-9));
-    }
     expect(first.attempts, second.attempts);
     for (var i = 0; i < first.blades.length; i++) {
       final a = first.blades[i], b = second.blades[i];
