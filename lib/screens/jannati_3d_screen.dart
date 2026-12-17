@@ -2144,7 +2144,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final variation = 0.94 + 0.035 * sin(v.x * 0.11 + v.z * 0.073) +
           0.025 * cos(v.x * 0.057 - v.z * 0.13);
       final base = coast ? const [0.48, 0.49, 0.34] : const [0.34, 0.52, 0.27];
-      colors.addAll(base.map((channel) => (channel * variation).clamp(0.0, 1.0)));
+      colors.addAll(base.map((channel) => (channel * variation).clamp(0.0, 1.0).toDouble()));
       return index;
     }
     for (final face in source.triangles) {
