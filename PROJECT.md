@@ -702,3 +702,8 @@ Ground follow-up #206: fix boundary-straddling terrain faces by masking only fac
 ### #209 — Reference vegetation integration
 
 Stopped grass-texture/UV tuning and restored the #207 ground material implementation. Added a deterministic, ground-sampled curved grass blade plan and replaced the legacy cone-based 280 tuft meshes with 900 three-blade tufts rendered through one InstancedMesh, plus one instanced flower mesh. Inspired by Pelican Campus Quest curved blades, exclusion masks and instancing; intentionally far below its 132k+ blade budget. Added unit tests for deterministic distribution and mask/surface filtering. Pending CI and production visual/performance validation.
+
+
+### #211 — GeminIsland coastal profile
+
+Added directional coast-warp and cliff-factor geometry to JannatiTerrainCore, adapted from GeminIsland. It modifies the coast height field and runtime surface sampling rather than the grass material. Added coastal-profile tests. Also bounded preview storage initialization so SharedPreferences cannot hold the production scene behind the startup splash indefinitely.

@@ -33,4 +33,35 @@ void main(){
     expect(t.sampleAt(150,150),isNull);
   });
  });
+
+  test('GeminIsland coastal warp is directional and bounded', () {
+    final core = JannatiTerrainCore(
+      boundary: const [[-20.0,-15.0],[20.0,-15.0],[20.0,15.0],[-20.0,15.0]],
+      baseHeight: 0, broadRelief: 0, mediumRelief: 0, fineRelief: 0,
+      coastDrop: 0.52, coastWidth: 9.5, maxEdgeLength: 4.5,
+    );
+    final eastWarp = core.coastWarpAt(20, 0);
+    final northWarp = core.coastWarpAt(0, 20);
+    expect(eastWarp, isNot(northWarp));
+    for (final point in const [[18.0,0.0],[0.0,13.0],[-18.0,0.0],[0.0,-13.0]]) {
+      final offset = core.coastOffsetAt(point[0], point[1]);
+      expect(offset, lessThanOrEqualTo(0));
+      expect(offset, greaterThanOrEqualTo(-0.52));
+    }
+  });
+
+  test('coastal geometry and runtime samples share the same warped profile', () {
+    final core = JannatiTerrainCore(
+      boundary: const [[-20.0,-15.0],[20.0,-15.0],[20.0,15.0],[-20.0,15.0]],
+      baseHeight: 0, broadRelief: 0, mediumRelief: 0, fineRelief: 0,
+      coastDrop: 0.52, coastWidth: 9.5, maxEdgeLength: 4.5,
+    );
+    final vertex = core.mesh.vertices.firstWhere(
+      (v) => (v.x - 18.0).abs() < 1e-8 && v.z.abs() < 1e-8,
+    );
+    expect(vertex.y, closeTo(core.heightAt(vertex.x, vertex.z), 1e-9));
+    final sample = core.sampleAt(vertex.x + 0.01, vertex.z + 0.01);
+    expect(sample, isNotNull);
+    expect(sample!.biome, anyOf(JannatiTerrainBiome.coast, JannatiTerrainBiome.meadow));
+  });
 }

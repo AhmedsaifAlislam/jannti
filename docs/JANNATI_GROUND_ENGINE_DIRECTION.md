@@ -548,3 +548,8 @@
 - ميزانية محلية صغيرة عمدًا مقارنةً بـ132k blades في Pelican، لتناسب مشهدًا محمولًا/ويب.
 
 يُنشأ الغطاء بعد اكتمال Terrain Core ونشر surface sampler، لتفادي زرع العناصر قبل جاهزية سطحها. لا تغيير في خامة الأرضية أو UV أو ألوانها أو ارتفاعات/حدود الأرض. تُراجع كلفة draw calls وعدد instances في تشخيص PROD قبل زيادة الكثافة.
+
+
+## 34. GeminIsland coastal geometry profile — #211
+
+تم نقل مبدأي coast warp متعدد الترددات وdirectional cliff factor من `geminisland/client/voxel/meadow_engine.js` إلى Terrain Core. يغيّر ذلك عرض حزام الساحل وانحداره هندسيًا بدل إضافة طبقة لون. يُطبق داخل `heightAt` نفسها، لذلك mesh generation و`sampleAt` يقرآن مصدر الحقيقة ذاته. لا تغيير في outline أو أماكن العناصر أو الخامات. أضيف اختبار للاتجاهية وحدود الإزاحة واتساق هندسة السطح مع الاستعلام.

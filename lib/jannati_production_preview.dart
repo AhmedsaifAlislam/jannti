@@ -27,7 +27,15 @@ class _JannatiProductionScenePreviewAppState
   @override
   void initState() {
     super.initState();
-    _storageReady = StorageService().init();
+    _storageReady = StorageService().init().timeout(
+      const Duration(seconds: 5),
+      onTimeout: () {
+        debugPrint(
+          '⚠️ preview storage initialization timed out; '
+          'continuing with the production scene',
+        );
+      },
+    );
   }
 
   @override
