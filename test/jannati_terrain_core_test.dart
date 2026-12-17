@@ -13,11 +13,11 @@ void main(){
   test('rejects degenerate boundaries and invalid settings',(){expect(()=>JannatiTerrainCore(boundary:const [[0.0,0.0],[1,1]]),throwsArgumentError);expect(()=>JannatiTerrainCore(boundary:square,maxEdgeLength:0),throwsArgumentError);});
   test('keeps mesh density within bounded budget',(){final t=JannatiTerrainCore(boundary:square,maxEdgeLength:5);expect(t.mesh.vertexCount,lessThan(1000));expect(t.mesh.triangleCount,lessThan(2000));});
   test('builds and spatially samples the real 128-point island outline',(){
-    final t=JannatiTerrainCore(boundary:kNatureOutline,maxEdgeLength:18,lookupCellSize:8);
+    final t=JannatiTerrainCore(boundary:kNatureOutline,maxEdgeLength:7,lookupCellSize:8);
     expect(t.boundary.length,128);
     expect(t.mesh.vertexCount,greaterThan(1000));
-    expect(t.mesh.vertexCount,lessThan(30000));
-    expect(t.mesh.triangleCount,lessThan(50000));
+    expect(t.mesh.vertexCount,lessThan(100000));
+    expect(t.mesh.triangleCount,lessThan(200000));
     for(final p in const [[0.0,0.0],[35.0,20.0],[-35.0,20.0],[20.0,-35.0]]){
       expect(t.containsPoint(p[0],p[1]),isTrue);
       expect(t.sampleAt(p[0],p[1]),isNotNull);

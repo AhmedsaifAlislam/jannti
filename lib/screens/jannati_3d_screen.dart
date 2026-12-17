@@ -27,6 +27,7 @@ import '../three/model_sway.dart';
 import '../three/model_texture.dart';
 import '../three/main_island_style.dart';
 import '../three/main_island_ground.dart';
+import '../three/jannati_terrain_core.dart';
 import '../three/main_island_terrain_profile.dart';
 import '../three/meadow_asset_strategy.dart';
 import '../three/nature_layout.dart';
@@ -576,6 +577,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   MainIslandGroundSurface? _groundSurface;
   late final MainIslandTerrainProfile _mainIslandTerrainProfile =
       MainIslandTerrainProfile(outline: kNatureOutline);
+  late final JannatiTerrainCore _mainIslandTerrainCore = JannatiTerrainCore(
+    boundary: kNatureOutline, baseHeight: -0.04, broadRelief: 0.82,
+    mediumRelief: 0.20, coastDrop: 0.52, coastWidth: 9.5,
+    maxEdgeLength: 7.0, lookupCellSize: 8.0,
+  );
   // Parsed GLBs are retained across preview-style changes. The cached source
   // scenes stay immutable; each style gets cloned materials and shared geometry.
   final Map<String, Future<dynamic>> _groundGltfCache = <String, Future<dynamic>>{};
@@ -1485,6 +1491,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     for (var i = 0; i < kNatureMeshPaths.length; i++) {
       final isGroundMesh = i >= 8 && i <= 10;
       if (groundOnly != isGroundMesh) continue;
+      // The repeated meadow GLBs are replaced by the connected terrain core.
+      if (groundOnly && i != 10) continue;
       final rows = rowsByMesh[i];
       if (rows == null || rows.isEmpty) continue;
       try {
@@ -1773,10 +1781,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       // base diagnostics when the last side becomes available.
       _auditNatureInstanceAnchors();
     }
-    if (groundOnly) {
-      _captureMainIslandGroundSurface(
-        reconcileObjects: !deferGroundReconcile,
-      );
+    if (groundOnly && !deferGroundReconcile) {
+      _captureMainIslandGroundSurface();
     }
     debugPrint(
       '🏝 nature ${groundOnly ? 'ground' : 'environment'} ready | '
@@ -2077,13 +2083,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         final z = sourcePosition.getZ(vertex);
         final worldX = world[0] * x + world[4] * y + world[8] * z + world[12];
         final worldZ = world[2] * x + world[6] * y + world[10] * z + world[14];
-        final offset = _mainIslandTerrainProfile.heightOffsetAt(
-          worldX,
-          worldZ,
-          path: isPath,
-        );
+        final worldY = world[1] * x + world[5] * y + world[9] * z + world[13];
+        final coreSample = isPath && !_isProceduralMeadowPoint(worldX, worldZ)
+            ? null
+            : _mainIslandTerrainCore.sampleAt(worldX, worldZ);
+        final targetWorldY = coreSample != null
+            ? coreSample.height + 0.045
+            : worldY + _mainIslandTerrainProfile.heightOffsetAt(worldX, worldZ, path: isPath);
         sculpted.add(x);
-        sculpted.add(y + offset / worldYPerLocalY);
+        sculpted.add(y + (targetWorldY - worldY) / worldYPerLocalY);
         sculpted.add(z);
       }
       geometry.setAttribute(
@@ -2095,15 +2103,81 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     });
   }
 
-  /// Builds the one production meadow source and its single batched detail layer.
+  /// Keeps generated meadow triangles clear of authored water and structures.
+  bool _isProceduralMeadowPoint(double x, double z) {
+    for (final lake in kNatureLakes) {
+      if (sqrt(pow(x - lake[0], 2) + pow(z - lake[1], 2)) <= lake[3] + 2.5) return true;
+    }
+    for (final mountain in kNatureMountains) {
+      if (sqrt(pow(x - mountain[0], 2) + pow(z - mountain[1], 2)) <= mountain[2] + 2.5) return true;
+    }
+    final px = (x - _kPlateauX) / (_kPlateauRadiusX + 2.0);
+    final pz = (z - _kPlateauZ) / (_kPlateauRadiusZ + 2.0);
+    if (px * px + pz * pz <= 1.0) return true;
+    double segmentDistance(double ax, double az, double bx, double bz) {
+      final dx = bx - ax, dz = bz - az, lengthSquared = dx * dx + dz * dz;
+      final t = lengthSquared <= 1e-12 ? 0.0 :
+          (((x - ax) * dx + (z - az) * dz) / lengthSquared).clamp(0.0, 1.0).toDouble();
+      final ox = x - (ax + t * dx), oz = z - (az + t * dz);
+      return sqrt(ox * ox + oz * oz);
+    }
+    for (var i = 0; i < kCelestialRiverControlPoints.length - 1; i++) {
+      final a = kCelestialRiverControlPoints[i], b = kCelestialRiverControlPoints[i + 1];
+      if (segmentDistance(a[0], a[1], b[0], b[1]) <
+          kCelestialRiverHeadHalfWidth + kCelestialRiverKerbFootEdge + 2.5) return true;
+    }
+    return false;
+  }
+
+  three.Mesh _buildProceduralMeadowMesh(Set<three.BufferGeometry> ownedGeometries) {
+    final source = _mainIslandTerrainCore.mesh;
+    final positions = <double>[], normals = <double>[], colors = <double>[], indices = <int>[];
+    final vertexMap = <int, int>{};
+    int appendVertex(int sourceIndex) {
+      final existing = vertexMap[sourceIndex];
+      if (existing != null) return existing;
+      final v = source.vertices[sourceIndex], index = positions.length ~/ 3;
+      vertexMap[sourceIndex] = index;
+      positions.addAll([v.x, v.y, v.z]);
+      normals.addAll([v.normalX, v.normalY, v.normalZ]);
+      final coast = _mainIslandTerrainCore.biomeAt(v.x, v.z) == JannatiTerrainBiome.coast;
+      final variation = 0.94 + 0.035 * sin(v.x * 0.11 + v.z * 0.073) +
+          0.025 * cos(v.x * 0.057 - v.z * 0.13);
+      final base = coast ? const [0.48, 0.49, 0.34] : const [0.34, 0.52, 0.27];
+      colors.addAll(base.map((channel) => (channel * variation).clamp(0.0, 1.0)));
+      return index;
+    }
+    for (final face in source.triangles) {
+      final a = source.vertices[face.a], b = source.vertices[face.b], c = source.vertices[face.c];
+      final cx = (a.x + b.x + c.x) / 3, cz = (a.z + b.z + c.z) / 3;
+      if (_isProceduralMeadowPoint(cx, cz) || _isProceduralMeadowPoint(a.x, a.z) ||
+          _isProceduralMeadowPoint(b.x, b.z) || _isProceduralMeadowPoint(c.x, c.z)) continue;
+      indices..add(appendVertex(face.a))..add(appendVertex(face.b))..add(appendVertex(face.c));
+    }
+    final geometry = three.BufferGeometry();
+    ownedGeometries.add(geometry);
+    geometry.setAttribute('position', three.Float32BufferAttribute(Float32Array.from(positions), 3));
+    geometry.setAttribute('normal', three.Float32BufferAttribute(Float32Array.from(normals), 3));
+    geometry.setAttribute('color', three.Float32BufferAttribute(Float32Array.from(colors), 3));
+    geometry.setIndex(indices);
+    final material = three.MeshPhongMaterial({'vertexColors': true, 'side': three.DoubleSide, 'shininess': 3, 'flatShading': false});
+    final mesh = three.Mesh(geometry, material)..name = 'jannati_procedural_terrain_core';
+    debugPrint('TERRAIN CORE ACTIVE | source=${source.vertexCount}/${source.triangleCount} rendered=${positions.length ~/ 3}/${indices.length ~/ 3}');
+    _recordPrototypeDiagnostic('TERRAIN CORE ACTIVE | vertices=${positions.length ~/ 3} triangles=${indices.length ~/ 3}');
+    return mesh;
+  }
+
+  /// Replaces the repeated meadow tiles with one connected, masked terrain.
   Future<void> _buildMainIslandGround(three.Group parent) async {
     final ownedGeometries = <three.BufferGeometry>{};
     _groundOwnedGeometries[parent] = ownedGeometries;
-    await _buildNatureIsland(
-      parent,
-      groundOnly: true,
-      ownedGroundGeometries: ownedGeometries,
-    );
+    await _buildNatureIsland(parent, groundOnly: true, deferGroundReconcile: true, ownedGroundGeometries: ownedGeometries);
+    if (_disposed) return;
+    _groundSurfaceMeshes.removeWhere((source) => source.kind == MainIslandGroundKind.meadow);
+    final terrain = _buildProceduralMeadowMesh(ownedGeometries);
+    parent.add(terrain);
+    _groundSurfaceMeshes.add((mesh: terrain, kind: MainIslandGroundKind.meadow));
+    _captureMainIslandGroundSurface();
     if (_disposed || _groundSurface == null) return;
     _buildGroundMicroRelief(parent, ownedGeometries: ownedGeometries);
   }
