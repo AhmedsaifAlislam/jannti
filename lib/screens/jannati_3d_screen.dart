@@ -2162,6 +2162,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   bool _isProceduralMeadowPoint(double x, double z) =>
       _proceduralMeadowExclusionAt(x, z) != null;
 
+  // ignore: unused_element
   three.Mesh _buildProceduralMeadowMesh(Set<three.BufferGeometry> ownedGeometries) {
     final source = _mainIslandTerrainCore.mesh;
     final positions = <double>[];
@@ -2267,6 +2268,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// Builds a narrow, continuous shoulder from the true outer boundary of
   /// the imported path surface. Shared interior triangle edges are cancelled,
   /// so the shoulder follows the complete path rather than each GLB triangle.
+  // ignore: unused_element
   void _buildMainIslandPathShoulders(
     three.Group parent,
     Set<three.BufferGeometry> ownedGeometries,
@@ -2497,6 +2499,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _buildMeadowFlora();
   }
 
+  // ignore: unused_element
   void _buildGroundMicroRelief(
     three.Group parent, {
     required Set<three.BufferGeometry> ownedGeometries,
