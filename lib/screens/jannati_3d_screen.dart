@@ -1785,6 +1785,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       '🏝 nature ${groundOnly ? 'ground' : 'environment'} ready | '
       'groundOnly=$groundOnly copies=${kNatureInstances.length}',
     );
+    _logStartup('nature_build:' +
+        (groundOnly ? 'ground:done ' : 'environment:done ') +
+        buildWatch.elapsedMilliseconds.toString() + 'ms');
   }
 
 
@@ -1930,9 +1933,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           'base-minus-waterY=${minWaterDelta?.toStringAsFixed(2) ?? "n/a"}..'
           '${maxWaterDelta?.toStringAsFixed(2) ?? "n/a"}';
     }
-    _logStartup('nature_build:' +
-        (groundOnly ? 'ground:done ' : 'environment:done ') +
-        buildWatch.elapsedMilliseconds.toString() + 'ms');
   }
 
   /// Applies one deterministic, coast-aware terrain profile to a private
