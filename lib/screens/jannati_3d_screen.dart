@@ -2151,6 +2151,58 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   bool _isProceduralMeadowPoint(double x, double z) =>
       _proceduralMeadowExclusionAt(x, z) != null;
 
+  /// Signed proximity to the nearest protected surface boundary.
+  /// Positive distance is measured outward from the exclusion footprint.
+  ({String kind, double distance})? _nearestMeadowTransition(double x, double z) {
+    String? nearestKind;
+    var nearestDistance = double.infinity;
+    void consider(String kind, double distance) {
+      if (distance >= 0 && distance < nearestDistance) {
+        nearestKind = kind;
+        nearestDistance = distance;
+      }
+    }
+
+    for (final lake in kNatureLakes) {
+      final radius = lake[3] + 2.5;
+      final distance = sqrt(pow(x - lake[0], 2) + pow(z - lake[1], 2)) - radius;
+      consider('lake', distance);
+    }
+    for (final mountain in kNatureMountains) {
+      final radius = mountain[2] + 2.5;
+      final distance =
+          sqrt(pow(x - mountain[0], 2) + pow(z - mountain[1], 2)) - radius;
+      consider('mountain', distance);
+    }
+    final px = (x - _kPlateauX) / (_kPlateauRadiusX + 2.0);
+    final pz = (z - _kPlateauZ) / (_kPlateauRadiusZ + 2.0);
+    final plateauDistance =
+        (sqrt(px * px + pz * pz) - 1.0) *
+        min(_kPlateauRadiusX + 2.0, _kPlateauRadiusZ + 2.0);
+    consider('plateau', plateauDistance);
+
+    double segmentDistance(double ax, double az, double bx, double bz) {
+      final dx = bx - ax, dz = bz - az;
+      final lengthSquared = dx * dx + dz * dz;
+      final t = lengthSquared <= 1e-12
+          ? 0.0
+          : (((x - ax) * dx + (z - az) * dz) / lengthSquared)
+              .clamp(0.0, 1.0).toDouble();
+      final ox = x - (ax + t * dx), oz = z - (az + t * dz);
+      return sqrt(ox * ox + oz * oz);
+    }
+    final riverRadius =
+        kCelestialRiverHeadHalfWidth + kCelestialRiverKerbFootEdge + 2.5;
+    for (var i = 0; i < kCelestialRiverControlPoints.length - 1; i++) {
+      final a = kCelestialRiverControlPoints[i];
+      final b = kCelestialRiverControlPoints[i + 1];
+      consider('river', segmentDistance(a[0], a[1], b[0], b[1]) - riverRadius);
+    }
+
+    final kind = nearestKind;
+    return kind == null ? null : (kind: kind, distance: nearestDistance);
+  }
+
   three.Mesh _buildProceduralMeadowMesh(Set<three.BufferGeometry> ownedGeometries) {
     final source = _mainIslandTerrainCore.mesh;
     final positions = <double>[];
@@ -2168,8 +2220,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       vertexMap[sourceIndex] = index;
       positions.addAll([v.x, v.y, v.z]);
       normals.addAll([v.normalX, v.normalY, v.normalZ]);
-      // World-space UVs preserve one natural grass scale over the whole island.
-      uvs.addAll([v.x / 14.0, v.z / 14.0]);
+      // Mild domain warp breaks the obvious straight, repeating grain while
+      // keeping a stable world-space texture scale across the island.
+      final warpU = sin(v.z * 0.037 + v.x * 0.019) * 0.72 +
+          cos(v.x * 0.021 - v.z * 0.031) * 0.38;
+      final warpV = cos(v.x * 0.033 + v.z * 0.017) * 0.68 +
+          sin(v.z * 0.024 - v.x * 0.029) * 0.34;
+      uvs.addAll([(v.x + warpU) / 17.0, (v.z + warpV) / 17.0]);
 
       final coast =
           _mainIslandTerrainCore.biomeAt(v.x, v.z) == JannatiTerrainBiome.coast;
@@ -2182,9 +2239,23 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final base = coast
           ? const [0.86, 0.91, 0.73]
           : const [0.84, 1.0, 0.77];
-      colors.addAll(base.map(
-        (channel) => (channel * variation).clamp(0.0, 1.0).toDouble(),
-      ));
+      final transition = _nearestMeadowTransition(v.x, v.z);
+      final target = switch (transition?.kind) {
+        'lake' => const [0.78, 0.85, 0.66],
+        'mountain' => const [0.76, 0.79, 0.61],
+        'plateau' => const [0.77, 0.78, 0.59],
+        'river' => const [0.75, 0.83, 0.65],
+        _ => base,
+      };
+      final edgeWeight = transition == null
+          ? 0.0
+          : (1.0 - (transition.distance / 5.5).clamp(0.0, 1.0));
+      final smoothEdge = edgeWeight * edgeWeight * (3.0 - 2.0 * edgeWeight);
+      colors.addAll(List<double>.generate(3, (channel) {
+        final blended = base[channel] * (1.0 - smoothEdge) +
+            target[channel] * smoothEdge;
+        return (blended * variation).clamp(0.0, 1.0).toDouble();
+      }));
       return index;
     }
 
