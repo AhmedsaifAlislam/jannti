@@ -1570,10 +1570,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         final groundMaterialCopies = <Object, dynamic>{};
         dynamic sharedGroundMaterial(dynamic source) {
           if (source == null) return null;
-          return groundMaterialCopies.putIfAbsent(
-            source as Object,
-            () => source.clone(),
-          );
+          final material = source;
+          final key = material as Object;
+          final cached = groundMaterialCopies[key];
+          if (cached != null) return cached;
+          final clone = material.clone();
+          groundMaterialCopies[key] = clone;
+          return clone;
         }
 
         // Environment assets retain their established shared-material path.
