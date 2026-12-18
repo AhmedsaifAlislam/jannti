@@ -30,8 +30,8 @@ void main() {
   });
 
   group('Single production reference meadow assets', () {
-    test('uses one green palette for meadow variants and a distinct earth path', () {
-      expect(kMainMeadowTint, 0x78B85A);
+    test('preserves authored meadow materials and a distinct earth path', () {
+      expect(kMainMeadowTint, 0xFFFFFF);
       expect(kMainMeadowPathTint, 0x9A8E73);
       expect(kMainMeadowPathSideTint, 0x6F624D);
       expect(kMainMeadowPathFootprintScale, 0.90);
