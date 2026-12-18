@@ -1574,7 +1574,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           final key = material as Object;
           final cached = groundMaterialCopies[key];
           if (cached != null) return cached;
-          final clone = material.clone();
+          final clone = (material as dynamic).clone();
           groundMaterialCopies[key] = clone;
           return clone;
         }
