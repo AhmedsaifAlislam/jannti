@@ -8,12 +8,15 @@ void main() {
     [-10, -10], [10, -10], [10, 10], [-10, 10],
   ];
 
-  MainIslandGroundSurface makeSurface() => MainIslandGroundSurface(
-    outline: outline,
-    triangles: const [
+  const baseTriangles = <MainIslandGroundTriangle>[
+      
       MainIslandGroundTriangle(-6, -2, -6, 6, -2, -6, 6, -2, 6),
       MainIslandGroundTriangle(-6, -2, -6, 6, -2, 6, -6, -2, 6),
-    ],
+  ];
+
+  MainIslandGroundSurface makeSurface() => MainIslandGroundSurface(
+    outline: outline,
+    triangles: baseTriangles,
   );
 
   JannatiTerrainCore makeTerrain() => JannatiTerrainCore(
@@ -38,7 +41,7 @@ void main() {
     expect(closure, isNotEmpty);
     final completed = MainIslandGroundSurface(
       outline: outline,
-      triangles: [...source.walkableTriangles, ...closure],
+      triangles: [...baseTriangles, ...closure],
     );
     final coverage = completed.auditCoverage(
       step: 2.5,
