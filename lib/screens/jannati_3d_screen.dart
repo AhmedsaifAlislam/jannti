@@ -2283,7 +2283,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// Builds a narrow, continuous shoulder from the true outer boundary of
   /// the imported path surface. Shared interior triangle edges are cancelled,
   /// so the shoulder follows the complete path rather than each GLB triangle.
-  // ignore: unused_element
   void _buildMainIslandPathShoulders(
     three.Group parent,
     Set<three.BufferGeometry> ownedGeometries,
@@ -2498,6 +2497,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _groundOwnedGeometries[parent] = ownedGeometries;
     await _buildNatureIsland(parent, groundOnly: true, deferGroundReconcile: true, ownedGroundGeometries: ownedGeometries);
     if (_disposed) return;
+    // The path shoulder generator was implemented but disconnected from the
+    // production build. Register it before surface capture so rendering,
+    // height sampling and walkability share the same transition geometry.
+    _buildMainIslandPathShoulders(parent, ownedGeometries);
     final meadowSources = _groundSurfaceMeshes
         .where((source) => source.kind == MainIslandGroundKind.meadow)
         .length;
