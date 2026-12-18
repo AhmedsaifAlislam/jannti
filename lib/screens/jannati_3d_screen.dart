@@ -1497,6 +1497,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     for (var i = 0; i < kNatureMeshPaths.length; i++) {
       final isGroundMesh = i >= 8 && i <= 10;
       if (groundOnly != isGroundMesh) continue;
+      // Meadow indices 8/9 are legacy repeated floor tiles. The visible
+      // meadow is now one Terrain Core mesh; only the authored path (10)
+      // remains as a distinct walkable overlay.
+      if (groundOnly && (i == 8 || i == 9)) continue;
       // Meadow and path reference GLBs are the visible ground source.
       final rows = rowsByMesh[i];
       if (rows == null || rows.isEmpty) continue;
@@ -2569,34 +2573,41 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     return triangles.length;
   }
 
-  /// Replaces the repeated meadow tiles with one connected, masked terrain.
+  /// Builds the visible meadow from one connected Terrain Core mesh.
+  /// Legacy meadow GLB tiles are not loaded; the authored path remains a
+  /// separate overlay so its distinct material and walkability are preserved.
   Future<void> _buildMainIslandGround(three.Group parent) async {
     final ownedGeometries = <three.BufferGeometry>{};
     _groundOwnedGeometries[parent] = ownedGeometries;
-    await _buildNatureIsland(parent, groundOnly: true, deferGroundReconcile: true, ownedGroundGeometries: ownedGeometries);
+    await _buildNatureIsland(
+      parent,
+      groundOnly: true,
+      deferGroundReconcile: true,
+      ownedGroundGeometries: ownedGeometries,
+    );
     if (_disposed) return;
-    // The path shoulder generator was implemented but disconnected from the
-    // production build. Register it before surface capture so rendering,
-    // height sampling and walkability share the same transition geometry.
+
+    final meadow = _buildProceduralMeadowMesh(ownedGeometries);
+    parent.add(meadow);
+    _groundSurfaceMeshes.add((
+      mesh: meadow,
+      kind: MainIslandGroundKind.meadow,
+    ));
+
     _buildMainIslandPathShoulders(parent, ownedGeometries);
-    final meadowSources = _groundSurfaceMeshes
-        .where((source) => source.kind == MainIslandGroundKind.meadow)
-        .length;
     final pathSources = _groundSurfaceMeshes
         .where((source) => source.kind == MainIslandGroundKind.path)
         .length;
-    final referenceGroundMessage =
-        'REFERENCE GROUND ACTIVE | meadowMeshes=$meadowSources '
-        'pathMeshes=$pathSources source=GLB terrainCore=alignment-only';
-    debugPrint(referenceGroundMessage);
-    _recordPrototypeDiagnostic(referenceGroundMessage);
+    final message =
+        'CONTINUOUS TERRAIN ACTIVE | meadowSource=single-terrain-core-mesh '
+        'legacyMeadowGLB=disabled pathOverlayMeshes=$pathSources '
+        'vertices=${_mainIslandTerrainCore.mesh.vertexCount} '
+        'triangles=${_mainIslandTerrainCore.mesh.triangleCount} '
+        'maxEdge=4.5';
+    debugPrint(message);
+    _recordPrototypeDiagnostic(message);
+
     _captureMainIslandGroundSurface();
-    if (_disposed || _groundSurface == null) return;
-    final shellClosureTriangles =
-        _buildMainIslandShellClosure(parent, ownedGeometries);
-    if (shellClosureTriangles > 0) {
-      _captureMainIslandGroundSurface();
-    }
     if (_disposed || _groundSurface == null) return;
     _buildMeadowFlora();
   }
