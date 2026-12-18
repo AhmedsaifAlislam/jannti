@@ -80,7 +80,7 @@ void main(){
       maxEdgeLength: 4.0,
     );
     final heights = shaped.mesh.vertices.map((v) => v.y);
-    expect(heights.reduce((a, b) => a < b ? a : b), isFinite);
+    expect(heights.reduce((a, b) => a < b ? a : b).isFinite, isTrue);
     expect(heights.reduce((a, b) => a > b ? a : b) -
         heights.reduce((a, b) => a < b ? a : b), greaterThan(0.65));
     expect(shaped.mesh.triangleCount, lessThan(50000));
