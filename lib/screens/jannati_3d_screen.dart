@@ -1473,7 +1473,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     try {
       final gltf = await pending;
       _recordPrototypeDiagnostic(
-        'GROUND GLB READY $path | scene=\${gltf?['scene'] is three.Object3D}',
+        'GROUND GLB READY $path | scene=parsed',
       );
       return gltf;
     } catch (error) {
