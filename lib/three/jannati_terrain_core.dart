@@ -23,11 +23,14 @@ class JannatiTerrainCore {
   final double baseHeight,broadRelief,mediumRelief,fineRelief,coastDrop,coastWidth,coastTerraceStep,maxEdgeLength,lookupCellSize;
   late final List<JannatiTerrainTriangle> _sourceTriangles; late final JannatiTerrainMesh mesh;
   late final Map<String,List<int>> _triangleLookup;
+  late final int constructionMilliseconds;
   JannatiTerrainCore({required List<List<double>> boundary,this.seed=0x4A414E,this.baseHeight=-2.15,this.broadRelief=0.72,this.mediumRelief=0.20,this.fineRelief=0.06,this.coastDrop=0.42,this.coastWidth=8.0,this.coastTerraceStep=0.14,this.maxEdgeLength=5.0,this.lookupCellSize=8.0})
     : boundary=List<List<double>>.unmodifiable(boundary.map((p)=>List<double>.unmodifiable(p))) {
+    final watch=Stopwatch()..start();
     for(final v in [baseHeight,broadRelief,mediumRelief,fineRelief,coastDrop,coastWidth,coastTerraceStep,maxEdgeLength,lookupCellSize]) { if(!v.isFinite) throw ArgumentError.value(v,'terrain parameter'); }
     if(broadRelief<0||mediumRelief<0||fineRelief<0||coastDrop<0||coastWidth<=0||coastTerraceStep<=0||maxEdgeLength<=0||lookupCellSize<=0) throw ArgumentError('invalid terrain parameters');
     _validateBoundary(); _sourceTriangles=_triangulateBoundary(); mesh=_buildMesh(); _triangleLookup=_buildTriangleLookup();
+    constructionMilliseconds=watch.elapsedMilliseconds;
   }
   void _validateBoundary() {
     if(boundary.length<3) throw ArgumentError('boundary needs at least three points');
@@ -74,8 +77,7 @@ class JannatiTerrainCore {
     final theta=math.atan2(z,x);
     return (0.48+0.58*math.sin(3*theta-0.4)+0.34*math.cos(5*theta+1.1)).clamp(0.0,1.0).toDouble();
   }
-  double coastOffsetAt(double x,double z){
-    final d=signedDistanceAt(x,z);
+  double _coastOffsetAtDistance(double x,double z,double d){
     if(d<=0)return -coastDrop;
     final localWidth=(coastWidth+coastWarpAt(x,z)).clamp(coastWidth*0.45,coastWidth*1.8).toDouble();
     final beach=-coastDrop*(1-_smooth(d/localWidth));
@@ -83,7 +85,8 @@ class JannatiTerrainCore {
     final terrace=((beach/coastTerraceStep).round()*coastTerraceStep).clamp(-coastDrop,0.0).toDouble();
     return beach*(1-cliff)+terrace*cliff;
   }
-  double heightAt(double x,double z){final d=signedDistanceAt(x,z);if(d<0)return baseHeight;final fineX=x+_noise(x-31.7,z+11.9,28.0)*1.8;final fineZ=z+_noise(x+7.3,z-43.1,28.0)*1.8;final broad=_noise(x,z,34)*broadRelief;final medium=_noise(x+17.3,z-9.1,13)*mediumRelief;final fine=_noise(fineX-23.7,fineZ+31.1,6.2)*fineRelief;return baseHeight+broad+medium+fine+coastOffsetAt(x,z);}
+  double coastOffsetAt(double x,double z)=>_coastOffsetAtDistance(x,z,signedDistanceAt(x,z));
+  double heightAt(double x,double z){final d=signedDistanceAt(x,z);if(d<0)return baseHeight;final fineX=x+_noise(x-31.7,z+11.9,28.0)*1.8;final fineZ=z+_noise(x+7.3,z-43.1,28.0)*1.8;final broad=_noise(x,z,34)*broadRelief;final medium=_noise(x+17.3,z-9.1,13)*mediumRelief;final fine=_noise(fineX-23.7,fineZ+31.1,6.2)*fineRelief;return baseHeight+broad+medium+fine+_coastOffsetAtDistance(x,z,d);}
   JannatiTerrainBiome biomeAt(double x,double z){final d=signedDistanceAt(x,z);final localWidth=(coastWidth+coastWarpAt(x,z)).clamp(coastWidth*0.45,coastWidth*1.8).toDouble();return d<=0||d<localWidth*0.55?JannatiTerrainBiome.coast:JannatiTerrainBiome.meadow;}
   JannatiTerrainMesh _buildMesh(){
     var longest=0.0;for(final t in _sourceTriangles){final a=boundary[t.a],b=boundary[t.b],c=boundary[t.c];double edge(List<double>p,List<double>q)=>math.sqrt(math.pow(p[0]-q[0],2)+math.pow(p[1]-q[1],2));longest=math.max(longest,math.max(edge(a,b),math.max(edge(b,c),edge(c,a))));}
@@ -113,9 +116,24 @@ class JannatiTerrainCore {
     }
     return Map.unmodifiable(cells.map((key,value)=>MapEntry(key,List<int>.unmodifiable(value))));
   }
+  /// Fast height-only query against the exact generated mesh. The spatial
+  /// triangle index is already a containment test, so no polygon edge scan or
+  /// biome classification is needed for alignment-only callers.
+  double? heightOnMeshAt(double x,double z){
+    if(!x.isFinite||!z.isFinite)return null;
+    final candidates=_triangleLookup[_cellKey((x/lookupCellSize).floor(),(z/lookupCellSize).floor())];
+    if(candidates==null)return null;
+    for(final index in candidates){final f=mesh.triangles[index],a=mesh.vertices[f.a],b=mesh.vertices[f.b],c=mesh.vertices[f.c],den=(b.z-c.z)*(a.x-c.x)+(c.x-b.x)*(a.z-c.z);
+      if(den.abs()<1e-12)continue;
+      final wa=((b.z-c.z)*(x-c.x)+(c.x-b.x)*(z-c.z))/den,wb=((c.z-a.z)*(x-c.x)+(a.x-c.x)*(z-c.z))/den,wc=1-wa-wb;
+      if(wa< -1e-7||wb< -1e-7||wc< -1e-7)continue;
+      return wa*a.y+wb*b.y+wc*c.y;
+    }
+    return null;
+  }
   /// Spatially indexed barycentric sampling of the exact generated triangles.
   JannatiTerrainSample? sampleAt(double x,double z){
-    if(!containsPoint(x,z))return null;
+    if(!x.isFinite||!z.isFinite)return null;
     final candidates=_triangleLookup[_cellKey((x/lookupCellSize).floor(),(z/lookupCellSize).floor())];
     if(candidates==null)return null;
     for(final index in candidates){final f=mesh.triangles[index],a=mesh.vertices[f.a],b=mesh.vertices[f.b],c=mesh.vertices[f.c],den=(b.z-c.z)*(a.x-c.x)+(c.x-b.x)*(a.z-c.z);

@@ -5,7 +5,7 @@ void main(){
  const square=<List<double>>[[-10,-10],[10,-10],[10,10],[-10,10]];
  const concave=<List<double>>[[-10,-10],[10,-10],[10,0],[0,0],[0,10],[-10,10]];
  group('JannatiTerrainCore',(){
-  test('triangulates concave boundary without filling notch',(){final t=JannatiTerrainCore(boundary:concave,maxEdgeLength:4);expect(t.containsPoint(-5,5),isTrue);expect(t.containsPoint(5,5),isFalse);expect(t.sampleAt(-5,5),isNotNull);expect(t.sampleAt(5,5),isNull);});
+  test('triangulates concave boundary without filling notch',(){final t=JannatiTerrainCore(boundary:concave,maxEdgeLength:4);expect(t.containsPoint(-5,5),isTrue);expect(t.containsPoint(5,5),isFalse);expect(t.sampleAt(-5,5),isNotNull);expect(t.sampleAt(5,5),isNull);expect(t.heightOnMeshAt(-5,5),isNotNull);expect(t.heightOnMeshAt(5,5),isNull);});
   test('builds welded mesh with upward unit normals',(){final t=JannatiTerrainCore(boundary:square,maxEdgeLength:3);expect(t.mesh.vertexCount,greaterThan(t.boundary.length));expect(t.mesh.triangleCount,greaterThan(t.boundary.length));for(final v in t.mesh.vertices){expect(v.normalX*v.normalX+v.normalY*v.normalY+v.normalZ*v.normalZ,closeTo(1,1e-5));expect(v.normalY,greaterThan(0));}expect(t.mesh.vertices.map((v)=>v.x.toString()+':'+v.z.toString()).toSet().length,t.mesh.vertexCount);});
   test('surface query samples generated mesh',(){final t=JannatiTerrainCore(boundary:square,maxEdgeLength:2),s=t.sampleAt(1.25,-2.75)!;expect(s.height.isFinite,isTrue);expect(s.normalY,greaterThan(0));expect(s.biome,JannatiTerrainBiome.meadow);final v=t.mesh.vertices.firstWhere((v)=>v.x == -10&&v.z == -10);expect(v.y,closeTo(t.heightAt(-10,-10),1e-8));});
   test('height field deterministic and continuous',(){final a=JannatiTerrainCore(boundary:square),b=JannatiTerrainCore(boundary:square);expect(a.heightAt(2.4,3.1),b.heightAt(2.4,3.1));expect((a.heightAt(2.499,3.1)-a.heightAt(2.501,3.1)).abs(),lessThan(0.01));});
@@ -63,6 +63,8 @@ void main(){
     final sample = core.sampleAt(vertex.x, vertex.z);
     expect(sample, isNotNull);
     expect(sample!.biome, anyOf(JannatiTerrainBiome.coast, JannatiTerrainBiome.meadow));
+    expect(core.heightOnMeshAt(vertex.x, vertex.z), closeTo(sample.height, 1e-9));
+    expect(core.heightOnMeshAt(150, 150), isNull);
   });
 
   test('phase-two production shaping creates broad relief and a defined coastal shelf', () {

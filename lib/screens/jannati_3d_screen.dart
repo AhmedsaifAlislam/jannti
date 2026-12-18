@@ -1770,6 +1770,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
             });
           }
           parent.add(copy);
+          // Yield between placed path instances so browser input and paint can
+          // run during the multi-instance sculpt pass.
+          if (groundOnly && i == 10) {
+            await Future<void>.delayed(Duration.zero);
+          }
         }
         final footprintDiagnostic =
             'NATURE FOOTPRINT | index=$i instances=${rows.length} meshes=$footprintMeshes '
@@ -2142,11 +2147,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         final worldX = world[0] * x + world[4] * y + world[8] * z + world[12];
         final worldZ = world[2] * x + world[6] * y + world[10] * z + world[14];
         final worldY = world[1] * x + world[5] * y + world[9] * z + world[13];
-        final coreSample = isPath && !_isProceduralMeadowPoint(worldX, worldZ)
+        final coreHeight = isPath && !_isProceduralMeadowPoint(worldX, worldZ)
             ? null
-            : _mainIslandTerrainCore.sampleAt(worldX, worldZ);
-        final targetWorldY = coreSample != null
-            ? coreSample.height + 0.045
+            : _mainIslandTerrainCore.heightOnMeshAt(worldX, worldZ);
+        final targetWorldY = coreHeight != null
+            ? coreHeight + 0.045
             : worldY + _mainIslandTerrainProfile.heightOffsetAt(worldX, worldZ, path: isPath);
         sculpted.add(x);
         sculpted.add(y + (targetWorldY - worldY) / worldYPerLocalY);
@@ -2321,7 +2326,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         'triangles=${indices.length ~/ 3} masked=$maskedFaces '
         'maxEdge=${_mainIslandTerrainCore.maxEdgeLength.toStringAsFixed(1)} '
         'texture=${texture == null ? "pending" : "grass_base"} '
-        'surfaceColor=elevation+slope-biome';
+        'surfaceColor=elevation+slope-biome '
+        'coreBuildMs=${_mainIslandTerrainCore.constructionMilliseconds}';
     debugPrint(message);
     _recordPrototypeDiagnostic(message);
     return mesh;
@@ -2456,8 +2462,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final outerAZ = az + outZ * shoulderWidth;
       final outerBX = bx + outX * shoulderWidth;
       final outerBZ = bz + outZ * shoulderWidth;
-      final sampleA = _mainIslandTerrainCore.sampleAt(outerAX, outerAZ);
-      final sampleB = _mainIslandTerrainCore.sampleAt(outerBX, outerBZ);
+      final sampleA = _mainIslandTerrainCore.heightOnMeshAt(outerAX, outerAZ);
+      final sampleB = _mainIslandTerrainCore.heightOnMeshAt(outerBX, outerBZ);
       if (_isProceduralMeadowPoint(outerAX, outerAZ) ||
           _isProceduralMeadowPoint(outerBX, outerBZ)) {
         rejectedByMask++;
@@ -2466,8 +2472,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       // The path may run along the island perimeter where the terrain-core
       // sampler intentionally returns null. Keep the shoulder continuous by
       // falling back to the already-sculpted path edge height there.
-      final outerAY = sampleA?.height ?? ay;
-      final outerBY = sampleB?.height ?? by;
+      final outerAY = sampleA ?? ay;
+      final outerBY = sampleB ?? by;
       if (!outerAY.isFinite || !outerBY.isFinite) {
         rejectedByTerrain++;
         continue;
