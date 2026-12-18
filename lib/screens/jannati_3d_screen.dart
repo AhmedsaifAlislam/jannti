@@ -1462,13 +1462,22 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final cached = _groundGltfCache[path];
     if (cached != null) return await cached;
 
-    final pending = three_jsm.GLTFLoader()
-        .loadAsync(_prototypeModelAssetPath(path))
-        .timeout(const Duration(seconds: 30));
+    _recordPrototypeDiagnostic('GROUND GLB START $path | loader=rootBundle');
+    // Use the same AssetBundle + GLTFLoader.parse path that is already proven
+    // by the floating-island pack. Direct GLTFLoader.loadAsync uses the
+    // browser FileLoader/XHR path; on GitHub Pages it has previously remained
+    // pending, which prevents the main-island ground build from ever reaching
+    // Terrain Core activation.
+    final pending = _loadNaturePackGlb(path);
     _groundGltfCache[path] = pending;
     try {
-      return await pending;
-    } catch (_) {
+      final gltf = await pending;
+      _recordPrototypeDiagnostic(
+        'GROUND GLB READY $path | scene=\${gltf?['scene'] is three.Object3D}',
+      );
+      return gltf;
+    } catch (error) {
+      _recordPrototypeDiagnostic('GROUND GLB ERROR $path | $error');
       if (identical(_groundGltfCache[path], pending)) {
         _groundGltfCache.remove(path);
       }
