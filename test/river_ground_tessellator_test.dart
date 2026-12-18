@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jannti/three/river_ground_tessellator.dart';
 
@@ -64,6 +66,31 @@ void main() {
       expect(result.refinedSourceTriangles, 1);
       expect(result.triangles.length, lessThanOrEqualTo(64));
       expect(result.triangles, isNotEmpty);
+    });
+
+    test('refines the complete terrain surface to a bounded edge length', () {
+      final triangle = GroundMeshTriangle(
+        vertex(0, 0, 0, 0),
+        vertex(12, 0, 1, 0),
+        vertex(0, 12, 0, 1),
+      );
+      final result = RiverGroundTessellator.refine(
+        triangles: [triangle],
+        corridorQuery: (_, _) => (distance: 0, radius: 100000),
+        maximumEdgeLength: 4.5,
+        maximumDepth: 4,
+      );
+
+      expect(result.refinedSourceTriangles, 1);
+      expect(result.triangles.length, greaterThan(1));
+      for (final face in result.triangles) {
+        double edge(GroundMeshVertex a, GroundMeshVertex b) =>
+            math.sqrt(math.pow(a.worldX - b.worldX, 2) +
+                math.pow(a.worldZ - b.worldZ, 2));
+        expect(edge(face.a, face.b), lessThanOrEqualTo(4.5 + 1e-9));
+        expect(edge(face.b, face.c), lessThanOrEqualTo(4.5 + 1e-9));
+        expect(edge(face.c, face.a), lessThanOrEqualTo(4.5 + 1e-9));
+      }
     });
 
     test('rejects invalid subdivision limits', () {

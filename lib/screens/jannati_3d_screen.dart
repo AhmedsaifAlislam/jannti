@@ -1964,6 +1964,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     three.BufferGeometry source,
     Float32Array world, {
     bool refineWholeSurface = false,
+    double maximumEdgeLength = 1.25,
   }) {
     final position = source.getAttribute('position');
     if (position == null || position.count < 3) return source;
@@ -2017,7 +2018,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         ).toDouble();
         return (distance: nearest.distance, radius: radius);
       },
-      maximumEdgeLength: refineWholeSurface ? 2.5 : 1.25,
+      maximumEdgeLength: maximumEdgeLength,
       maximumDepth: 4,
     );
     if (refined.refinedSourceTriangles == 0) return source;
@@ -2086,18 +2087,35 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           material is! List && material?.name == 'nature_side';
       if (meshIndex >= 8 && meshIndex <= 10 && !isSideSurface &&
           material is! List) {
-        final refined = _refineGroundGeometryForRiver(
+        // Meadow GLBs used to keep their sparse authored topology except near
+        // the river. Refine the complete meadow to the terrain core's 4.5-unit
+        // sampling scale, then apply the finer river corridor pass separately.
+        // The path keeps its tighter 2.5-unit whole-surface resolution.
+        final isMeadow = meshIndex == 8 || meshIndex == 9;
+        final firstPass = _refineGroundGeometryForRiver(
           geometry,
           world,
-          // The path must follow the same continuous terrain profile between
-          // its source vertices, not just at the original sparse GLB corners.
-          refineWholeSurface: meshIndex == 10,
+          refineWholeSurface: isMeadow || meshIndex == 10,
+          maximumEdgeLength: isMeadow ? 4.5 : 2.5,
         );
-        if (!identical(refined, geometry)) {
+        if (!identical(firstPass, geometry)) {
           ownedGeometries?.remove(geometry);
           geometry.dispose();
-          geometry = refined;
+          geometry = firstPass;
           ownedGeometries?.add(geometry);
+        }
+        if (isMeadow) {
+          final riverPass = _refineGroundGeometryForRiver(
+            geometry,
+            world,
+            maximumEdgeLength: 1.25,
+          );
+          if (!identical(riverPass, geometry)) {
+            ownedGeometries?.remove(geometry);
+            geometry.dispose();
+            geometry = riverPass;
+            ownedGeometries?.add(geometry);
+          }
         }
       }
       final sourcePosition = geometry.getAttribute('position');
