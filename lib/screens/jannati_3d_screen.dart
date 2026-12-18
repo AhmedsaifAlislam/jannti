@@ -2103,15 +2103,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           material is! List && material?.name == 'nature_side';
       if (meshIndex >= 8 && meshIndex <= 10 && !isSideSurface &&
           material is! List) {
-        // Meadow GLBs used to keep their sparse authored topology except near
-        // the river. Refine the complete meadow to the terrain core's 4.5-unit
-        // sampling scale, then apply the finer river corridor pass separately.
-        // The path keeps its tighter 2.5-unit whole-surface resolution.
+        // The connected Terrain Core is the meadow surface; the imported path
+        // is only a walkable overlay. Tessellating every path tile to 2.5 units
+        // multiplied the 101 path meshes into ~278k triangles before shoulder
+        // extraction and ground-sampler construction. Preserve authored path
+        // topology away from the river and refine only the actual river corridor.
+        // Legacy meadow indices 8/9 are not loaded by the production ground path.
         final isMeadow = meshIndex == 8 || meshIndex == 9;
         final firstPass = _refineGroundGeometryForRiver(
           geometry,
           world,
-          refineWholeSurface: isMeadow || meshIndex == 10,
           maximumEdgeLength: isMeadow ? 4.5 : 2.5,
         );
         if (!identical(firstPass, geometry)) {
