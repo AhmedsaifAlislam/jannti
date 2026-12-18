@@ -64,4 +64,38 @@ void main(){
     expect(sample, isNotNull);
     expect(sample!.biome, anyOf(JannatiTerrainBiome.coast, JannatiTerrainBiome.meadow));
   });
+
+  test('phase-two production shaping creates broad relief and a defined coastal shelf', () {
+    const boundary = <List<double>>[
+      [-60, -50], [60, -50], [60, 50], [-60, 50],
+    ];
+    final shaped = JannatiTerrainCore(
+      boundary: boundary,
+      baseHeight: -0.04,
+      broadRelief: 1.15,
+      mediumRelief: 0.32,
+      fineRelief: 0.04,
+      coastDrop: 0.68,
+      coastWidth: 10.5,
+      maxEdgeLength: 4.0,
+    );
+    final heights = shaped.mesh.vertices.map((v) => v.y);
+    expect(heights.reduce((a, b) => a < b ? a : b), isFinite);
+    expect(heights.reduce((a, b) => a > b ? a : b) -
+        heights.reduce((a, b) => a < b ? a : b), greaterThan(0.65));
+    expect(shaped.mesh.triangleCount, lessThan(50000));
+
+    final coastOnly = JannatiTerrainCore(
+      boundary: boundary,
+      baseHeight: 0,
+      broadRelief: 0,
+      mediumRelief: 0,
+      fineRelief: 0,
+      coastDrop: 0.68,
+      coastWidth: 10.5,
+    );
+    expect(coastOnly.heightAt(58, 0), lessThan(coastOnly.heightAt(40, 0)));
+    expect(coastOnly.sampleAt(58, 0), isNotNull);
+  });
+
 }

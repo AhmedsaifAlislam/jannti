@@ -27,7 +27,6 @@ import '../three/model_sway.dart';
 import '../three/model_texture.dart';
 import '../three/main_island_style.dart';
 import '../three/main_island_ground.dart';
-import '../three/main_island_shell_closure.dart';
 import '../three/meadow_vegetation.dart';
 import '../three/jannati_terrain_core.dart';
 import '../three/main_island_terrain_profile.dart';
@@ -583,10 +582,17 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   late final MainIslandTerrainProfile _mainIslandTerrainProfile =
       MainIslandTerrainProfile(outline: kNatureOutline);
   late final JannatiTerrainCore _mainIslandTerrainCore = JannatiTerrainCore(
-    boundary: kNatureOutline, baseHeight: -0.04, broadRelief: 0.82,
-    mediumRelief: 0.20, fineRelief: 0.065,
-    coastDrop: 0.52, coastWidth: 9.5,
-    maxEdgeLength: 4.5, lookupCellSize: 8.0,
+    boundary: kNatureOutline,
+    baseHeight: -0.04,
+    // Phase 2: stronger island-scale landforms, restrained mid/fine noise,
+    // and a broader sculpted coastal shelf without periodic sine waves.
+    broadRelief: 1.15,
+    mediumRelief: 0.32,
+    fineRelief: 0.04,
+    coastDrop: 0.68,
+    coastWidth: 10.5,
+    maxEdgeLength: 4.0,
+    lookupCellSize: 8.0,
   );
   // Parsed GLBs are retained across preview-style changes. The cached source
   // scenes stay immutable; each style gets cloned materials and shared geometry.
@@ -2200,7 +2206,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   bool _isProceduralMeadowPoint(double x, double z) =>
       _proceduralMeadowExclusionAt(x, z) != null;
 
-  // ignore: unused_element
   three.Mesh _buildProceduralMeadowMesh(Set<three.BufferGeometry> ownedGeometries) {
     final source = _mainIslandTerrainCore.mesh;
     final positions = <double>[];
@@ -2514,65 +2519,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     );
   }
 
-  /// Closes only uncovered cells in the outer island band. The imported
-  /// meadow remains the visual source; this small transition mesh uses the
-  /// same terrain height field and the same protected-area classifier.
-  int _buildMainIslandShellClosure(
-    three.Group parent,
-    Set<three.BufferGeometry> ownedGeometries,
-  ) {
-    final surface = _groundSurface;
-    if (surface == null) return 0;
-    final triangles = MainIslandShellClosure.build(
-      outline: kNatureOutline,
-      surface: surface,
-      terrain: _mainIslandTerrainCore,
-      isExcluded: _proceduralMeadowExclusionAt,
-      sampleStep: 2.5,
-      patchRadius: 1.8,
-      boundaryBand: 7.5,
-      surfaceLift: 0.045,
-    );
-    if (triangles.isEmpty) return 0;
-    final positions = <double>[], uvs = <double>[];
-    final indices = <int>[];
-    void append(double x, double y, double z) {
-      indices.add(positions.length ~/ 3);
-      positions.addAll([x, y, z]);
-      uvs.addAll([x / 14.0, z / 14.0]);
-    }
-    for (final triangle in triangles) {
-      append(triangle.ax, triangle.ay, triangle.az);
-      append(triangle.bx, triangle.by, triangle.bz);
-      append(triangle.cx, triangle.cy, triangle.cz);
-    }
-    final geometry = three.BufferGeometry();
-    ownedGeometries.add(geometry);
-    geometry.setAttribute('position',
-      three.Float32BufferAttribute(Float32Array.from(positions), 3));
-    geometry.setAttribute('uv',
-      three.Float32BufferAttribute(Float32Array.from(uvs), 2));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-
-    // Share the configured meadow material; no extra texture or palette.
-    final sourceMaterial = _groundSurfaceMeshes.firstWhere(
-      (source) => source.kind == MainIslandGroundKind.meadow,
-    ).mesh.material;
-    final material = sourceMaterial is List
-        ? sourceMaterial.first
-        : sourceMaterial;
-    final mesh = three.Mesh(geometry, material)
-      ..name = 'jannati_meadow_shell_closure';
-    parent.add(mesh);
-    _groundSurfaceMeshes.add((mesh: mesh, kind: MainIslandGroundKind.meadow));
-    _recordPrototypeDiagnostic(
-      'MEADOW SHELL CLOSURE | triangles=${triangles.length} '
-      'audit-aligned fan radius=1.8 band=7.5 source=terrain-core+reference-meadow',
-    );
-    return triangles.length;
-  }
-
   /// Builds the visible meadow from one connected Terrain Core mesh.
   /// Legacy meadow GLB tiles are not loaded; the authored path remains a
   /// separate overlay so its distinct material and walkability are preserved.
@@ -2603,7 +2549,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         'legacyMeadowGLB=disabled pathOverlayMeshes=$pathSources '
         'vertices=${_mainIslandTerrainCore.mesh.vertexCount} '
         'triangles=${_mainIslandTerrainCore.mesh.triangleCount} '
-        'maxEdge=4.5';
+        'maxEdge=4.0 relief=broad:1.15 medium:0.32 fine:0.04 coast:0.68/10.5';
     debugPrint(message);
     _recordPrototypeDiagnostic(message);
 
