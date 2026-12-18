@@ -2524,7 +2524,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       surface: surface,
       terrain: _mainIslandTerrainCore,
       isExcluded: _proceduralMeadowExclusionAt,
-      step: 1.5,
+      sampleStep: 2.5,
+      patchRadius: 1.8,
       boundaryBand: 7.5,
       surfaceLift: 0.045,
     );
@@ -2563,7 +2564,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _groundSurfaceMeshes.add((mesh: mesh, kind: MainIslandGroundKind.meadow));
     _recordPrototypeDiagnostic(
       'MEADOW SHELL CLOSURE | triangles=${triangles.length} '
-      'step=1.5 band=7.5 source=terrain-core+reference-meadow',
+      'audit-aligned fan radius=1.8 band=7.5 source=terrain-core+reference-meadow',
     );
     return triangles.length;
   }

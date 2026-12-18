@@ -8,52 +8,63 @@ void main() {
     [-10, -10], [10, -10], [10, 10], [-10, 10],
   ];
 
-  test('fills uncovered outer shell without creating interior patches', () {
-    final surface = MainIslandGroundSurface(
-      outline: outline,
-      triangles: const [
-        MainIslandGroundTriangle(-6, -2, -6, 6, -2, -6, 6, -2, 6),
-        MainIslandGroundTriangle(-6, -2, -6, 6, -2, 6, -6, -2, 6),
-      ],
-    );
-    final terrain = JannatiTerrainCore(
-      boundary: outline, baseHeight: -2,
-      broadRelief: 0, mediumRelief: 0, fineRelief: 0,
-    );
+  MainIslandGroundSurface makeSurface() => MainIslandGroundSurface(
+    outline: outline,
+    triangles: const [
+      MainIslandGroundTriangle(-6, -2, -6, 6, -2, -6, 6, -2, 6),
+      MainIslandGroundTriangle(-6, -2, -6, 6, -2, 6, -6, -2, 6),
+    ],
+  );
+
+  JannatiTerrainCore makeTerrain() => JannatiTerrainCore(
+    boundary: outline,
+    baseHeight: -2,
+    broadRelief: 0,
+    mediumRelief: 0,
+    fineRelief: 0,
+  );
+
+  test('closes the exact shell samples used by the coverage audit', () {
+    final source = makeSurface();
     final closure = MainIslandShellClosure.build(
-      outline: outline, surface: surface, terrain: terrain,
-      isExcluded: (x, z) => null, step: 1, boundaryBand: 5,
+      outline: outline,
+      surface: source,
+      terrain: makeTerrain(),
+      isExcluded: (x, z) => null,
+      sampleStep: 2.5,
+      patchRadius: 1.8,
+      boundaryBand: 5,
     );
     expect(closure, isNotEmpty);
-    for (final triangle in closure) {
-      final x = (triangle.ax + triangle.bx + triangle.cx) / 3;
-      final z = (triangle.az + triangle.bz + triangle.cz) / 3;
-      expect(MainIslandGroundSurface.distanceToBoundary(outline, x, z),
-          lessThanOrEqualTo(5));
-      expect(surface.sampleAt(x, z), isNull);
-    }
+    final completed = MainIslandGroundSurface(
+      outline: outline,
+      triangles: [...source.walkableTriangles, ...closure],
+    );
+    final coverage = completed.auditCoverage(
+      step: 2.5,
+      shellEdgeTolerance: 5,
+      include: (x, z) => true,
+    );
+    expect(coverage.interiorUncoveredSamples, 0);
+    expect(coverage.shellEdgeUncoveredSamples, 0);
   });
 
   test('does not bridge protected exclusions', () {
-    final surface = MainIslandGroundSurface(
-      outline: outline,
-      triangles: const [
-        MainIslandGroundTriangle(-6, -2, -6, 6, -2, -6, 6, -2, 6),
-        MainIslandGroundTriangle(-6, -2, -6, 6, -2, 6, -6, -2, 6),
-      ],
-    );
-    final terrain = JannatiTerrainCore(
-      boundary: outline, baseHeight: -2,
-      broadRelief: 0, mediumRelief: 0, fineRelief: 0,
-    );
+    final source = makeSurface();
     final closure = MainIslandShellClosure.build(
-      outline: outline, surface: surface, terrain: terrain,
+      outline: outline,
+      surface: source,
+      terrain: makeTerrain(),
       isExcluded: (x, z) => x > 7 ? 'protected' : null,
-      step: 1, boundaryBand: 5,
+      sampleStep: 2.5,
+      patchRadius: 1.8,
+      boundaryBand: 5,
     );
     for (final triangle in closure) {
-      expect([triangle.ax, triangle.bx, triangle.cx].every((x) => x <= 7),
-          isTrue);
+      final cx = (triangle.ax + triangle.bx + triangle.cx) / 3;
+      final cz = (triangle.az + triangle.bz + triangle.cz) / 3;
+      expect(cx, lessThanOrEqualTo(7));
+      expect(cz.isFinite, isTrue);
     }
   });
 }

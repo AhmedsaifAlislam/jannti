@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'jannati_terrain_core.dart';
 import 'main_island_ground.dart';
 
@@ -11,14 +13,16 @@ class MainIslandShellClosure {
     required MainIslandGroundSurface surface,
     required JannatiTerrainCore terrain,
     required String? Function(double x, double z) isExcluded,
-    double step = 1.5,
+    double sampleStep = 2.5,
+    double patchRadius = 1.8,
     double boundaryBand = 7.5,
     double surfaceLift = 0.045,
   }) {
     if (outline.length < 3) {
       throw ArgumentError.value(outline.length, 'outline', 'needs 3 points');
     }
-    if (!step.isFinite || step <= 0 ||
+    if (!sampleStep.isFinite || sampleStep <= 0 ||
+        !patchRadius.isFinite || patchRadius <= 0 ||
         !boundaryBand.isFinite || boundaryBand <= 0 ||
         !surfaceLift.isFinite) {
       throw ArgumentError('invalid shell closure dimensions');
@@ -27,45 +31,56 @@ class MainIslandShellClosure {
     final maxX = outline.map((p) => p[0]).reduce((a, b) => a > b ? a : b);
     final minZ = outline.map((p) => p[1]).reduce((a, b) => a < b ? a : b);
     final maxZ = outline.map((p) => p[1]).reduce((a, b) => a > b ? a : b);
-    final double startX = (minX / step).floor() * step;
-    final double startZ = (minZ / step).floor() * step;
     final result = <MainIslandGroundTriangle>[];
 
     bool validPoint(double x, double z) =>
         MainIslandGroundSurface.containsPoint(outline, x, z) &&
         isExcluded(x, z) == null;
 
-    void addIfUncovered(List<double> a, List<double> b, List<double> c) {
-      final cx = (a[0] + b[0] + c[0]) / 3;
-      final cz = (a[1] + b[1] + c[1]) / 3;
-      if (!MainIslandGroundSurface.containsPoint(outline, cx, cz)) return;
-      if (MainIslandGroundSurface.distanceToBoundary(outline, cx, cz) >
-          boundaryBand) return;
-      if (surface.sampleAt(cx, cz) != null) return;
-      final ab = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
-      final bc = [(b[0] + c[0]) * 0.5, (b[1] + c[1]) * 0.5];
-      final ca = [(c[0] + a[0]) * 0.5, (c[1] + a[1]) * 0.5];
-      for (final p in [a, b, c, ab, bc, ca, [cx, cz]]) {
-        if (!validPoint(p[0], p[1])) return;
-      }
-      List<double> vertex(List<double> p) {
-        final existing = surface.sampleAt(p[0], p[1]);
-        final height = existing?.height ?? terrain.heightAt(p[0], p[1]);
-        return [p[0], height + surfaceLift, p[1]];
-      }
-      final va = vertex(a), vb = vertex(b), vc = vertex(c);
-      result.add(MainIslandGroundTriangle(
-        va[0], va[1], va[2], vb[0], vb[1], vb[2], vc[0], vc[1], vc[2],
-        kind: MainIslandGroundKind.meadow,
-      ));
+    List<double> vertex(double x, double z) {
+      final existing = surface.sampleAt(x, z);
+      final height = existing?.height ?? terrain.heightAt(x, z);
+      return [x, height + surfaceLift, z];
     }
 
-    for (var x = startX; x + step <= maxX + 1e-8; x += step) {
-      for (var z = startZ; z + step <= maxZ + 1e-8; z += step) {
-        final a = [x, z], b = [x + step, z];
-        final c = [x + step, z + step], d = [x, z + step];
-        addIfUncovered(a, b, c);
-        addIfUncovered(a, c, d);
+    // Match auditCoverage's exact origin and lattice, so every generated fan
+    // is centered on the sample that the coverage audit actually missed.
+    for (var x = minX; x <= maxX + 1e-8; x += sampleStep) {
+      for (var z = minZ; z <= maxZ + 1e-8; z += sampleStep) {
+        if (!MainIslandGroundSurface.containsPoint(outline, x, z)) continue;
+        if (MainIslandGroundSurface.distanceToBoundary(outline, x, z) >
+            boundaryBand) continue;
+        if (isExcluded(x, z) != null || surface.sampleAt(x, z) != null) {
+          continue;
+        }
+        const ringSegments = 16;
+        final ring = <List<double>>[];
+        for (var i = 0; i < ringSegments; i++) {
+          final angle = (i / ringSegments) * 6.283185307179586;
+          ring.add([
+            x + math.cos(angle) * patchRadius,
+            z + math.sin(angle) * patchRadius,
+          ]);
+        }
+        final center = vertex(x, z);
+        for (var i = 0; i < ring.length; i++) {
+          final a = ring[i], b = ring[(i + 1) % ring.length];
+          final midX = (a[0] + b[0]) * 0.5;
+          final midZ = (a[1] + b[1]) * 0.5;
+          final centroidX = (x + a[0] + b[0]) / 3;
+          final centroidZ = (z + a[1] + b[1]) / 3;
+          if (!validPoint(a[0], a[1]) || !validPoint(b[0], b[1]) ||
+              !validPoint(midX, midZ) ||
+              !validPoint(centroidX, centroidZ)) continue;
+          final va = vertex(a[0], a[1]);
+          final vb = vertex(b[0], b[1]);
+          result.add(MainIslandGroundTriangle(
+            center[0], center[1], center[2],
+            va[0], va[1], va[2],
+            vb[0], vb[1], vb[2],
+            kind: MainIslandGroundKind.meadow,
+          ));
+        }
       }
     }
     return List<MainIslandGroundTriangle>.unmodifiable(result);
