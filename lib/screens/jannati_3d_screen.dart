@@ -1563,9 +1563,20 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           });
         }
 
+        // Ground placements share one private material clone per source
+        // material. Cloning a material for every placed tile multiplied GPU
+        // material state without changing its appearance; keep the GLTF
+        // template isolated while reusing the same styled material instances.
+        final groundMaterialCopies = <Object, dynamic>{};
+        dynamic sharedGroundMaterial(dynamic source) {
+          if (source == null) return null;
+          return groundMaterialCopies.putIfAbsent(
+            source as Object,
+            () => source.clone(),
+          );
+        }
+
         // Environment assets retain their established shared-material path.
-        // Ground instances get private materials after cloning, so a preset
-        // never mutates the cached GLTF template or another active instance.
         if (!groundOnly) configureMaterials(scene);
         makeTexturesUploadable(scene);
         makeModelCloneable(scene);
@@ -1617,14 +1628,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           final copy = scene.clone(true);
           final baseVertexSamples = <List<double>>[];
           if (groundOnly) {
-            // Object3D.clone shares material references. Isolate them per
-            // placed ground mesh before applying this style's palette.
+            // Object3D.clone shares template materials. Reuse one private,
+            // palette-configured clone per source material across all ground
+            // placements instead of allocating a duplicate for every tile.
             copy.traverse((child) {
               if (child is! three.Mesh) return;
               final material = child.material;
               child.material = material is List
-                  ? material.map((item) => item?.clone()).toList()
-                  : material?.clone();
+                  ? material.map(sharedGroundMaterial).toList()
+                  : sharedGroundMaterial(material);
             });
             configureMaterials(copy);
           }
