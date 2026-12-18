@@ -51,6 +51,7 @@ jobs:
           flutter test --reporter expanded
           test/main_island_style_test.dart
           test/main_island_ground_test.dart
+          test/main_island_shell_closure_test.dart
           test/main_island_terrain_profile_test.dart
           test/jannati_terrain_core_test.dart
           test/meadow_vegetation_test.dart
