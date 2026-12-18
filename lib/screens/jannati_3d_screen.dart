@@ -2228,18 +2228,35 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
       final coast =
           _mainIslandTerrainCore.biomeAt(v.x, v.z) == JannatiTerrainBiome.coast;
-      final broad = sin(v.x * 0.071 + v.z * 0.043) * 0.035;
-      final medium = cos(v.x * 0.19 - v.z * 0.13) * 0.025;
-      final fine = sin(v.x * 0.37 + v.z * 0.29) * 0.012;
-      final variation = (0.965 + broad + medium + fine).clamp(0.88, 1.04);
-      // A restrained green tint counteracts the source texture's pale sage cast
-      // without pushing the meadow toward the over-bright lime of the old tiles.
-      final base = coast
-          ? const [0.86, 0.91, 0.73]
-          : const [0.84, 1.0, 0.77];
-      colors.addAll(base.map(
-        (channel) => (channel * variation).clamp(0.0, 1.0).toDouble(),
-      ));
+      final heightRange = (_mainIslandTerrainCore.maximumHeight -
+              _mainIslandTerrainCore.minimumHeight)
+          .clamp(0.001, double.infinity);
+      final elevation = ((v.y - _mainIslandTerrainCore.minimumHeight) /
+              heightRange)
+          .clamp(0.0, 1.0);
+      final slope = (1.0 - v.normalY.abs()).clamp(0.0, 1.0);
+      // Low-frequency, deterministic modulation avoids a flat vertex tint.
+      // Elevation and slope provide a restrained biome read without adding
+      // another texture sample, shader, or draw call.
+      final broad = sin(v.x * 0.071 + v.z * 0.043) * 0.025;
+      final medium = cos(v.x * 0.19 - v.z * 0.13) * 0.016;
+      final variation = (0.982 + broad + medium).clamp(0.93, 1.02);
+      final lowland = coast
+          ? const [0.88, 0.91, 0.79]
+          : const [0.86, 0.97, 0.79];
+      final upland = coast
+          ? const [0.82, 0.86, 0.72]
+          : const [0.80, 0.91, 0.73];
+      final slopeTint = coast
+          ? const [0.96, 0.96, 0.91]
+          : const [0.94, 0.95, 0.90];
+      colors.addAll(List<double>.generate(3, (channel) {
+        final land = lowland[channel] +
+            (upland[channel] - lowland[channel]) * elevation;
+        final blended = land * (1.0 - slope * 0.22) +
+            slopeTint[channel] * slope * 0.22;
+        return (blended * variation).clamp(0.0, 1.0).toDouble();
+      }));
       return index;
     }
 
@@ -2302,7 +2319,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final message =
         'TERRAIN CORE ACTIVE | vertices=${positions.length ~/ 3} '
         'triangles=${indices.length ~/ 3} masked=$maskedFaces '
-        'maxEdge=4.5 texture=${texture == null ? "pending" : "grass_base"}';
+        'maxEdge=${_mainIslandTerrainCore.maxEdgeLength.toStringAsFixed(1)} '
+        'texture=${texture == null ? "pending" : "grass_base"} '
+        'surfaceColor=elevation+slope-biome';
     debugPrint(message);
     _recordPrototypeDiagnostic(message);
     return mesh;
@@ -2549,7 +2568,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         'legacyMeadowGLB=disabled pathOverlayMeshes=$pathSources '
         'vertices=${_mainIslandTerrainCore.mesh.vertexCount} '
         'triangles=${_mainIslandTerrainCore.mesh.triangleCount} '
-        'maxEdge=4.0 relief=broad:1.15 medium:0.32 fine:0.04 coast:0.68/10.5';
+        'maxEdge=${_mainIslandTerrainCore.maxEdgeLength.toStringAsFixed(1)} '
+        'surface=grass_base+elevation-slope-biome-color '
+        'relief=broad:1.15 medium:0.32 fine:0.04 coast:0.68/10.5';
     debugPrint(message);
     _recordPrototypeDiagnostic(message);
 
