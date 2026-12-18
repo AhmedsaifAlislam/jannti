@@ -27,6 +27,7 @@ import '../three/model_sway.dart';
 import '../three/model_texture.dart';
 import '../three/main_island_style.dart';
 import '../three/main_island_ground.dart';
+import '../three/main_island_shell_closure.dart';
 import '../three/meadow_vegetation.dart';
 import '../three/jannati_terrain_core.dart';
 import '../three/main_island_terrain_profile.dart';
@@ -2509,6 +2510,64 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     );
   }
 
+  /// Closes only uncovered cells in the outer island band. The imported
+  /// meadow remains the visual source; this small transition mesh uses the
+  /// same terrain height field and the same protected-area classifier.
+  int _buildMainIslandShellClosure(
+    three.Group parent,
+    Set<three.BufferGeometry> ownedGeometries,
+  ) {
+    final surface = _groundSurface;
+    if (surface == null) return 0;
+    final triangles = MainIslandShellClosure.build(
+      outline: kNatureOutline,
+      surface: surface,
+      terrain: _mainIslandTerrainCore,
+      isExcluded: _proceduralMeadowExclusionAt,
+      step: 1.5,
+      boundaryBand: 7.5,
+      surfaceLift: 0.045,
+    );
+    if (triangles.isEmpty) return 0;
+    final positions = <double>[], uvs = <double>[];
+    final indices = <int>[];
+    void append(double x, double y, double z) {
+      indices.add(positions.length ~/ 3);
+      positions.addAll([x, y, z]);
+      uvs.addAll([x / 14.0, z / 14.0]);
+    }
+    for (final triangle in triangles) {
+      append(triangle.ax, triangle.ay, triangle.az);
+      append(triangle.bx, triangle.by, triangle.bz);
+      append(triangle.cx, triangle.cy, triangle.cz);
+    }
+    final geometry = three.BufferGeometry();
+    ownedGeometries.add(geometry);
+    geometry.setAttribute('position',
+      three.Float32BufferAttribute(Float32Array.from(positions), 3));
+    geometry.setAttribute('uv',
+      three.Float32BufferAttribute(Float32Array.from(uvs), 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+
+    // Share the configured meadow material; no extra texture or palette.
+    final sourceMaterial = _groundSurfaceMeshes.firstWhere(
+      (source) => source.kind == MainIslandGroundKind.meadow,
+    ).mesh.material;
+    final material = sourceMaterial is List
+        ? sourceMaterial.first
+        : sourceMaterial;
+    final mesh = three.Mesh(geometry, material)
+      ..name = 'jannati_meadow_shell_closure';
+    parent.add(mesh);
+    _groundSurfaceMeshes.add((mesh: mesh, kind: MainIslandGroundKind.meadow));
+    _recordPrototypeDiagnostic(
+      'MEADOW SHELL CLOSURE | triangles=${triangles.length} '
+      'step=1.5 band=7.5 source=terrain-core+reference-meadow',
+    );
+    return triangles.length;
+  }
+
   /// Replaces the repeated meadow tiles with one connected, masked terrain.
   Future<void> _buildMainIslandGround(three.Group parent) async {
     final ownedGeometries = <three.BufferGeometry>{};
@@ -2531,6 +2590,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     debugPrint(referenceGroundMessage);
     _recordPrototypeDiagnostic(referenceGroundMessage);
     _captureMainIslandGroundSurface();
+    if (_disposed || _groundSurface == null) return;
+    final shellClosureTriangles =
+        _buildMainIslandShellClosure(parent, ownedGeometries);
+    if (shellClosureTriangles > 0) {
+      _captureMainIslandGroundSurface();
+    }
     if (_disposed || _groundSurface == null) return;
     _buildMeadowFlora();
   }
