@@ -29,6 +29,7 @@ import '../three/main_island_style.dart';
 import '../three/main_island_ground.dart';
 import '../three/meadow_vegetation.dart';
 import '../three/jannati_terrain_core.dart';
+import '../three/jannati_terrain_shell.dart';
 import '../three/main_island_terrain_profile.dart';
 import '../three/meadow_asset_strategy.dart';
 import '../three/nature_layout.dart';
@@ -2691,6 +2692,39 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       mesh: meadow,
       kind: MainIslandGroundKind.meadow,
     ));
+
+    // The visible top and the island's underside now share the same Terrain
+    // Core boundary and height source. This replaces the missing/disconnected
+    // legacy edge with one continuous, tapered production shell.
+    _groundCoverageStatus = 'GROUND: terrain shell';
+    final shellData = JannatiTerrainShell.build(
+      _mainIslandTerrainCore,
+      depth: 15.0,
+    );
+    final shellGeometry = three.BufferGeometry()
+      ..setAttribute(
+        'position',
+        three.Float32BufferAttribute(Float32Array.from(shellData.positions), 3),
+      )
+      ..setAttribute(
+        'color',
+        three.Float32BufferAttribute(Float32Array.from(shellData.colors), 3),
+      )
+      ..setIndex(shellData.indices)
+      ..computeVertexNormals()
+      ..computeBoundingBox()
+      ..computeBoundingSphere();
+    ownedGeometries.add(shellGeometry);
+    final shellMaterial = three.MeshPhongMaterial({
+      'name': 'JANNATI_Terrain_Core_Island_Shell',
+      'vertexColors': true,
+      'side': three.DoubleSide,
+      'shininess': 4,
+      'specular': 0x17130e,
+    });
+    final shell = three.Mesh(shellGeometry, shellMaterial)
+      ..name = 'jannati_terrain_core_island_shell';
+    parent.add(shell);
 
     _groundCoverageStatus = 'GROUND: path transition';
     await _buildMainIslandPathShoulders(parent, ownedGeometries);
