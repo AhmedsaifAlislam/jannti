@@ -30,6 +30,14 @@ void main() {
     expect(centre.bedHeight, lessThan(centre.waterHeight));
     expect(centre.channelWeight, closeTo(1, 1e-6));
     expect(centre.waterWeight, greaterThan(0.99));
+    final lateral = p.offset(0.8);
+    final direct = hydrology.sampleRiverAtRoute(
+      lateral[0],
+      lateral[1],
+      routeSample: p,
+    )!;
+    final nearest = hydrology.sampleRiver(lateral[0], lateral[1])!;
+    expect(direct.bedHeight, closeTo(nearest.bedHeight, 0.03));
     final outside = p.offset(kCelestialRiverRoute.halfWidthAt(p.s) + 4);
     final bank = hydrology.sampleRiver(outside[0], outside[1])!;
     expect(bank.channelWeight, closeTo(0, 1e-6));

@@ -129,10 +129,14 @@ class CelestialRiver {
       final left = sample.offset(hw);
       final right = sample.offset(-hw);
       final leftHeight =
-          hydrology?.sampleRiver(left[0], left[1])?.waterHeight ??
+          hydrology
+                  ?.sampleRiverAtRoute(left[0], left[1], routeSample: sample)
+                  ?.waterHeight ??
           kCelestialRiverWaterY;
       final rightHeight =
-          hydrology?.sampleRiver(right[0], right[1])?.waterHeight ??
+          hydrology
+                  ?.sampleRiverAtRoute(right[0], right[1], routeSample: sample)
+                  ?.waterHeight ??
           kCelestialRiverWaterY;
       rows.add(<double>[
         left[0],

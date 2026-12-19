@@ -23,16 +23,60 @@ class JannatiHydrologyProfile {
   static double _smooth(double value){final t=value.clamp(0.0,1.0).toDouble();return t*t*(3-2*t);}
   static double _smoothRange(double start,double end,double value){if(value<=start)return 0;if(value>=end)return 1;return _smooth((value-start)/(end-start));}
 
-  /// Channel cut and water ribbon share the exact Terrain Core sample.
-  JannatiHydrologySample? sampleRiver(double x,double z){
-    final ground=terrain.sampleAt(x,z);if(ground==null)return null;
-    final nearest=riverRoute.nearestSampleTo(x,z),halfWidth=riverRoute.halfWidthAt(nearest.sample.s);
-    final channelWeight=1-_smoothRange(halfWidth,halfWidth+riverFadeWidth,nearest.distance);
-    final bed=ground.height-riverDepth*channelWeight;
-    final waterWeight=1-_smoothRange(halfWidth*0.82,halfWidth,nearest.distance);
-    final water=bed+riverWaterOffset;
-    final bank=bed+(ground.height-bed)*_smoothRange(halfWidth,halfWidth+riverFadeWidth,nearest.distance);
-    return JannatiHydrologySample(groundHeight:ground.height,bedHeight:bed,waterHeight:water,bankHeight:bank,waterWeight:waterWeight,channelWeight:channelWeight);
+  /// Arbitrary-position query; resolves the nearest point on the authored route.
+  JannatiHydrologySample? sampleRiver(double x, double z) {
+    final nearest = riverRoute.nearestSampleTo(x, z);
+    return _sampleRiverAtDistance(
+      x,
+      z,
+      nearest.sample,
+      nearest.distance,
+    );
+  }
+
+  /// Cross-section query for geometry already iterating a known route sample.
+  /// Avoids a full route scan for every lateral vertex.
+  JannatiHydrologySample? sampleRiverAtRoute(
+    double x,
+    double z, {
+    required CelestialRiverSample routeSample,
+  }) {
+    final dx = x - routeSample.x;
+    final dz = z - routeSample.z;
+    return _sampleRiverAtDistance(
+      x,
+      z,
+      routeSample,
+      math.sqrt(dx * dx + dz * dz),
+    );
+  }
+
+  JannatiHydrologySample? _sampleRiverAtDistance(
+    double x,
+    double z,
+    CelestialRiverSample routeSample,
+    double distance,
+  ) {
+    final ground = terrain.sampleAt(x, z);
+    if (ground == null) return null;
+    final halfWidth = riverRoute.halfWidthAt(routeSample.s);
+    final channelWeight =
+        1 - _smoothRange(halfWidth, halfWidth + riverFadeWidth, distance);
+    final bed = ground.height - riverDepth * channelWeight;
+    final waterWeight =
+        1 - _smoothRange(halfWidth * 0.82, halfWidth, distance);
+    final water = bed + riverWaterOffset;
+    final bank = bed +
+        (ground.height - bed) *
+            _smoothRange(halfWidth, halfWidth + riverFadeWidth, distance);
+    return JannatiHydrologySample(
+      groundHeight: ground.height,
+      bedHeight: bed,
+      waterHeight: water,
+      bankHeight: bank,
+      waterWeight: waterWeight,
+      channelWeight: channelWeight,
+    );
   }
 
   /// Lake bed and shoreline return are radial profiles over authored footprints.

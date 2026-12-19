@@ -104,7 +104,7 @@ class JannatiHydrologyGeometry {
     for (var i = 1; i <= probes; i++) {
       final distance = maximumReach * i / probes;
       final point = routeSample.offset(direction * distance);
-      final sample = hydrology.sampleRiver(point[0], point[1]);
+      final sample = hydrology.terrain.sampleAt(point[0], point[1]);
       if (sample == null) break;
       reach = distance;
     }
@@ -130,7 +130,11 @@ class JannatiHydrologyGeometry {
 
     for (var row = 0; row < route.samples.length; row++) {
       final routeSample = route.samples[row];
-      final centre = hydrology.sampleRiver(routeSample.x, routeSample.z);
+      final centre = hydrology.sampleRiverAtRoute(
+        routeSample.x,
+        routeSample.z,
+        routeSample: routeSample,
+      );
       if (centre == null) {
         skippedRows++;
         previousRouteIndex = -2;
@@ -161,7 +165,11 @@ class JannatiHydrologyGeometry {
         final t = column / (lateralSteps - 1);
         final lateral = -rightReach + (leftReach + rightReach) * t;
         final point = routeSample.offset(lateral);
-        final sample = hydrology.sampleRiver(point[0], point[1]);
+        final sample = hydrology.sampleRiverAtRoute(
+          point[0],
+          point[1],
+          routeSample: routeSample,
+        );
         if (sample == null) {
           rowValid = false;
           break;
