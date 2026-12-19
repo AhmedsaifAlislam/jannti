@@ -2734,10 +2734,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final shell = three.Mesh(shellGeometry, shellMaterial)
       ..name = 'jannati_terrain_core_island_shell';
     parent.add(shell);
-    debugPrint(
+    _recordPrototypeDiagnostic(
       'ISLAND ROCK SHELL | rings=${shellData.ringCount} '
       'boundary=${shellData.boundaryCount} '
       'bottomCapTriangles=${shellData.bottomCapTriangleCount} '
+      'capExpected=${shellData.boundaryCount - 2} '
+      'capComplete=${shellData.bottomCapTriangleCount == shellData.boundaryCount - 2} '
       'depth=15.0 closed=true material=layered-procedural-rock',
     );
 
@@ -3121,12 +3123,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// كل بناء يزيد العدّاد قبل أن يبدأ وينقص عند اكتماله — نجاحًا أو فشلًا —
   /// فلا يُكشف المشهد قبل آخر شبكة. `catchError` يمنع خطأ أصل واحد من إسقاط
   /// العدّاد، والمهلة الزمنية في [initPage] شبكة أمان أخيرة.
-  void _trackAsset(Future<void> work) {
+  void _trackAsset(Future<void> work, {String label = 'scene-asset'}) {
     _assetsTotal++;
     unawaited(
       work
           .catchError((Object e) {
-            debugPrint('⚠️ scene asset failed: $e');
+            _recordPrototypeDiagnostic(
+              'SCENE ASSET ERROR | asset=$label type=${e.runtimeType} error=$e',
+            );
+            debugPrint('⚠️ scene asset failed ($label): $e');
           })
           .whenComplete(() {
             if (_disposed) return;
@@ -3248,7 +3253,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
     // 6. النهر السماوي: من قدم شلال M15 غربًا بين البحيرتين ثم إلى شلال
     // حافة الجزيرة. يُسجَّل في حاجب الإقلاع لأن خامته تُفكّ ترميزها.
-    _trackAsset(_buildCelestialRiver());
+    _trackAsset(_buildCelestialRiver(), label: 'celestial-river');
 
     // 7. خامات الجرف والكومة: تُحمَّل بعد بناء المواد فلا يتأخر أول إطار.
     _trackAsset(_loadGroundTextures());
@@ -4575,13 +4580,17 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// يبني النهر السماوي ويسجّله في الحاجب. الشبكات في `celestial_river.dart`
   /// والأرقام كلها في `celestial_river_route.dart`، فلا موضع مكتوب هنا.
   Future<void> _buildCelestialRiver() async {
+    _recordPrototypeDiagnostic('HYDROLOGY BUILD START | terrainCore=ready');
     final hydrology = JannatiHydrologyProfile(terrain: _mainIslandTerrainCore);
     final hydrologySurfaces = JannatiHydrologyGeometry.buildLakeBasins(hydrology);
     _scene.add(hydrologySurfaces);
-    _recordPrototypeDiagnostic('${hydrology.auditSummary()} | hydrologySurfaceMeshes=${hydrologySurfaces.children.length}');
+    _recordPrototypeDiagnostic(
+      '${hydrology.auditSummary()} | hydrologySurfaceMeshes=${hydrologySurfaces.children.length}',
+    );
     final river = await CelestialRiver.build(hydrology: hydrology);
     if (_disposed) return;
     _celestialRiver = river;
+    _recordPrototypeDiagnostic('RIVER SHADER READY | animated-liquid-material=created');
     final lakeLiquidMaterial = river.createLakeSurfaceMaterial(opacity: 0.86);
     for (final mesh in _natureLakeWaterMeshes) {
       mesh.material = lakeLiquidMaterial;
