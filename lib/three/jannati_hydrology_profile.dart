@@ -41,8 +41,13 @@ class JannatiHydrologyProfile {
     var bestIndex=-1;var bestDistance=double.infinity;
     for(var i=0;i<lakes.length;i++){if(lakeIndex!=null&&i!=lakeIndex)continue;final lake=lakes[i];final distance=math.sqrt(math.pow(x-lake[0],2)+math.pow(z-lake[1],2));if(distance<bestDistance){bestDistance=distance;bestIndex=i;}}
     if(bestIndex<0)return null;
-    final lake=lakes[bestIndex],basinWeight=1-_smoothRange(lake[2]*0.72,lake[2],bestDistance),shoreWeight=1-_smoothRange(lake[2],lake[3],bestDistance);
-    final bed=ground.height-lakeDepth*basinWeight,water=lakeWaterHeight,bank=bed+(ground.height-bed)*(1-shoreWeight);
+    final lake=lakes[bestIndex];
+    final shoreStart=math.max(lake[2],lake[3]-shoreTransitionWidth);
+    final basinWeight=1-_smoothRange(lake[2]*0.72,lake[3],bestDistance);
+    final shoreBlend=_smoothRange(shoreStart,lake[3],bestDistance);
+    final bed=ground.height-lakeDepth*basinWeight;
+    final water=lakeWaterHeight;
+    final bank=bed+(ground.height-bed)*shoreBlend;
     return JannatiHydrologySample(groundHeight:ground.height,bedHeight:bed,waterHeight:water,bankHeight:bank,waterWeight:shoreWeight,channelWeight:basinWeight);
   }
 

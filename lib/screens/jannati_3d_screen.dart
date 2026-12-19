@@ -30,6 +30,7 @@ import '../three/main_island_ground.dart';
 import '../three/meadow_vegetation.dart';
 import '../three/jannati_terrain_core.dart';
 import '../three/jannati_hydrology_profile.dart';
+import '../three/jannati_hydrology_geometry.dart';
 import '../three/jannati_terrain_shell.dart';
 import '../three/main_island_terrain_profile.dart';
 import '../three/meadow_asset_strategy.dart';
@@ -4562,7 +4563,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// والأرقام كلها في `celestial_river_route.dart`، فلا موضع مكتوب هنا.
   Future<void> _buildCelestialRiver() async {
     final hydrology = JannatiHydrologyProfile(terrain: _mainIslandTerrainCore);
-    _recordPrototypeDiagnostic(hydrology.auditSummary());
+    final lakeBasins = JannatiHydrologyGeometry.buildLakeBasins(hydrology);
+    _scene.add(lakeBasins);
+    _recordPrototypeDiagnostic('${hydrology.auditSummary()} | lakeBasinMeshes=${lakeBasins.children.length}');
     final river = await CelestialRiver.build(hydrology: hydrology);
     if (_disposed) return;
     _celestialRiver = river;
