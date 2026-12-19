@@ -1029,3 +1029,57 @@ Pocket World يبني كوكبًا/كرة Terrarium صغيرة، وليس جزي
 - `textures.ts`: خامات Canvas وخرائط bump الإجرائية.
 
 **القرار:** Pocket World مرجع مفيد لتصميم تجربة النحت وتوحيد تحديث الأرض والعناصر وتصنيف البيئات، لكنه ليس مرجعًا مباشرًا لهندسة أرض JANNATI. نستفيد من مبدأ البيانات الموحدة والفرشاة والـbiomes، ونتجنب قصوره في الاستعلامات الخطية وإعادة البناء الشامل وغياب تحرير المسارات بالسحب. لم يتغير كود التشغيل.
+
+## 62. المرجع الخامس — Clockwork Sanctum: تطابق السطح التحليلي مع هندسة الـMesh والخامات المخبوزة (تحليل فقط)
+
+**الملفات التي فُحصت:**
+- `Jannati-Reference/clockwork-sanctum/public/js/world.js`
+- `clockwork-sanctum/public/js/textures.js`
+- `clockwork-sanctum/public/js/config.js`
+- `clockwork-sanctum/public/js/main.js`
+
+### أهم مبدأ هندسي: دالة ارتفاع واحدة للرسم والاستعلام
+- `channelProfileY(u)` هي الدالة التحليلية المعيارية لمقطع القناة: قاع ثابت عند `CHANNEL_BED_Y=-0.22`، ثم انتقال مائل بين `|u|=0.52` و`0.62` حتى سطح الأرض Y=0.
+- `channelCornerProfileY` يركب مقطعي القناة عند زاوية 90 درجة.
+- الدوال نفسها تُستخدم أثناء بناء رؤوس هندسة القناة، وتُستخدم مرة أخرى داخل `World.getHeightAt(wx,wz)` لاستعلام الارتفاع.
+- الكود يصرّح بأن انحراف التطابق 0.0000m، كما أن توثيق `getHeightAt` يحدد حد parity مقداره 0.0001m.
+- `getSurfaceAt` يعيد الارتفاع ونوع السطح وموقع الخلية؛ لكنه في هذا المرجع الشبكي يعيد normal رأسيًا ثابتًا، فلا نأخذ منه نموذج normals لتضاريس JANNATI المنحنية.
+
+**الدلالة لجنتي:** لا يجوز أن تكون هندسة المرجع/الطريق محسوبة بمعادلة، بينما المشي أو الغرس أو collision يستعمل معادلة أخرى. يجب أن تكون ملفات Mesh وSurface Query وplacement كلها مشتقة من نفس دالة الارتفاع والـnormal والتصنيف.
+
+### بناء القنوات والحواف
+- قناة Clockwork ليست شريطًا مسطحًا فوق البلاطات؛ لها foundation سفلي، قاع غائر، جوانب/بردورات مائلة ومشطوفة، وطبقات mortar جانبية.
+- هندسة المقطع تتكون من مقاطع عرضية متتابعة مع قيم ارتفاع معلومة، ثم تُخبز في BufferGeometry.
+- زوايا القناة لها Geometry مستقلة لمعالجة الانعطاف 90° ومنع البردورة من سد فم القناة.
+- الفكرة المفيدة ليست شكل البلاطات، بل بناء path/river profile من مقطع عرضي واحد يُعاد استخدامه في mesh والـsurface query، مع معالجة الوصلات والمنحنيات.
+
+### Normal welding ودمج الهندسة
+- `weldSmoothNormals(geom, creaseAngleDeg)` يجمع الرؤوس المتطابقة مكانيًا ضمن دقة 1e-4، ثم يدمج normals المتجاورة فقط إذا تجاوز تشابهها عتبة زاوية الـcrease. هذا يحافظ على الحواف الصلبة ويمنع الفواصل السوداء/المضلعة عند الأسطح التي يفترض أن تكون ناعمة.
+- `bakePart` يطبق scale/rotation/translation، ويحسب normals أو ينعّمها، وينشئ UVs (polar أو box fallback)، ويخبز vertex colors/shading إلى هندسة ثابتة.
+- `mergeBufferGeometries(parts)` يدمج position/normal/UV/color في BufferGeometry واحدة، ثم يتخلص من الهندسات المصدر. هذا يتطلب ownership صريحًا حتى لا تُتلف هندسة ما زالت مشتركة.
+- التعليق في المرجع يصف الدمج بأنه zero-leak، لكن يجب التعامل معه كاستراتيجية إدارة ملكية لا كضمان تلقائي؛ يلزم اختبار إعادة التحميل والتخلص من جميع الموارد.
+
+### الخامات الإجرائية
+- `textures.js` يستخدم LUT حتمية 256×256، وtileable value noise مع quintic smoothstep، وfbm، وWorley cellular fields.
+- خامة Moss: خريطة لون 512×512 وBump 256×256، بطبقات broad wash وWorley domes وvelvet grain؛ هدفها مظهر moss ناعم ممتلئ بدل نمط نقطي/حبوب مكررة.
+- خامة Cliff Stone: خريطة 512×512 وBump 256×256، بوجوه حجرية مشطوفة وشقوق/حواف معدنية دقيقة وتدرجات حجرية.
+- خامات Sandstone وBronze وOak وغيرها تُنشأ مرة داخل `Textures.init()` وتُحفظ في singleton `maps`، مع قياس `initMs`. التعليق يحدد هدف boot generation أقل من 300ms، لكنه هدف معلن لا نتيجة أداء مثبتة في هذا التحليل.
+- `buildCachedAssets()` ينشئ موادًا مشتركة وخريطة geometry مشتركة للأرض والقنوات والبردورات والجرف وغيرها.
+
+### Instancing وميزانية الرسم
+- المرجع يستخدم InstancedMeshes لأنواع بلاطات اللوحة الـ64، ويذكر أن رسمها يتم في تسع draw calls أو أقل.
+- Geometry لكل نوع تُبنى وتُخزن مرة، ثم تُعاد الاستفادة منها عبر instances؛ كما توجد pools للعناصر التفاعلية.
+- هذا مناسب لعالم board محدود ذي أنواع هندسة متكررة، لكنه لا يعني تحويل أرض جنتي إلى 64 بلاطة أو تكرار وحدات مربعة.
+
+### مقارنة مع JANNATI
+- JANNATI يملك بالفعل `JannatiTerrainCore` كمصدر ارتفاع وnormal وbiome، و`MainIslandGroundSurface` كفهرس للسطح الفعلي بعد تحويل هندسة المرجع/الممرات.
+- المطلوب تقويته هو ضمان parity بين Terrain Core mesh وGround Surface Query وpath/shoulder meshes وأي عنصر يستند للأرض؛ لا نكرر دوال ارتفاع منفصلة داخل كل نظام.
+- في مسارات JANNATI، يجب أن يشتق جسم الطريق والكتف والبردورة من profile عرضي مشترك، وأن تتصل الوصلات والمنحنيات بنفس المصدر.
+- خامة المرج الحالية procedural 256×256، بينما Clockwork يقدم أمثلة خامات moss/stone متعددة الطبقات بدقة 512/256. يمكن استخدام وصفات الضوضاء وWorley كمرجع فني وتقني، مع إعادة توليد خامات ملائمة لألوان JANNATI وعدم نقل لوحة Clockwork الصفراء/الحجرية كما هي.
+- لا يوجد في هذا التحليل ما يبرر نقل هندسة اللوحة المربعة أو نظام الـboard إلى JANNATI.
+
+### دوال وملفات للرجوع
+- `world.js`: `channelProfileY`, `channelCornerProfileY`, `buildChannelTileGeometry`, `getHeightAt`, `getSurfaceAt`, `weldSmoothNormals`, `bakePart`, `mergeBufferGeometries`, `buildCachedAssets`, `makeInstanced`.
+- `textures.js`: `ensureLUT`, `tileNoise`, `fbmTile`, `worleyTile`, `buildMossTextures`, `buildCliffStoneTextures`, `Textures.init`.
+
+**القرار:** Clockwork هو أقوى مرجع حتى الآن لمبدأ التطابق العددي بين الهندسة المرئية واستعلام الارتفاع، ولتجميع هندسة الطريق/القناة والخامات الإجرائية وnormal welding. نعيد تنفيذ هذه المبادئ داخل محرك JANNATI الواحد، ولا ننقل تصميم البلاطات أو مقاساتها. لم يتغير كود التشغيل.
