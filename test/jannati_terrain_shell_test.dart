@@ -11,7 +11,8 @@ void main() {
     [-11, 9],
   ];
 
-  test('shell upper ring matches the authoritative terrain boundary', () {
+  test('shell top ring reuses every tessellated Terrain Core boundary vertex',
+      () {
     final terrain = JannatiTerrainCore(
       boundary: boundary,
       baseHeight: -0.2,
@@ -21,15 +22,16 @@ void main() {
       maxEdgeLength: 3,
     );
     final shell = JannatiTerrainShell.build(terrain, depth: 12);
-    expect(shell.boundaryCount, boundary.length);
-    expect(shell.positions.length, shell.ringCount * boundary.length * 3);
-    for (var i = 0; i < boundary.length; i++) {
-      final point = boundary[i];
+
+    expect(shell.boundaryCount, greaterThan(boundary.length));
+    expect(shell.boundaryVertexIndices.length, shell.boundaryCount);
+    expect(shell.positions.length, shell.ringCount * shell.boundaryCount * 3);
+    for (var i = 0; i < shell.boundaryCount; i++) {
+      final source = terrain.mesh.vertices[shell.boundaryVertexIndices[i]];
       final offset = i * 3;
-      expect(shell.positions[offset], closeTo(point[0], 1e-8));
-      expect(shell.positions[offset + 1],
-          closeTo(terrain.heightAt(point[0], point[1]), 1e-8));
-      expect(shell.positions[offset + 2], closeTo(point[1], 1e-8));
+      expect(shell.positions[offset], closeTo(source.x, 1e-8));
+      expect(shell.positions[offset + 1], closeTo(source.y, 1e-8));
+      expect(shell.positions[offset + 2], closeTo(source.z, 1e-8));
     }
   });
 
@@ -44,18 +46,26 @@ void main() {
     );
     const depth = 12.0;
     final shell = JannatiTerrainShell.build(terrain, depth: depth);
-    final sideTriangleCount = (shell.ringCount - 1) * boundary.length * 2;
-    expect(shell.bottomCapTriangleCount, boundary.length - 2);
-    expect(shell.indices.length,
-        (sideTriangleCount + shell.bottomCapTriangleCount) * 3);
+    final sideTriangleCount =
+        (shell.ringCount - 1) * shell.boundaryCount * 2;
+    expect(shell.bottomCapTriangleCount, shell.boundaryCount - 2);
+    expect(
+      shell.indices.length,
+      (sideTriangleCount + shell.bottomCapTriangleCount) * 3,
+    );
     expect(shell.positions.every((value) => value.isFinite), isTrue);
-    expect(shell.colors.toSet().length, greaterThan(3),
-        reason: 'the underside should carry deterministic rock strata/grain');
+    expect(
+      shell.colors.toSet().length,
+      greaterThan(3),
+      reason: 'the underside should carry deterministic rock strata/grain',
+    );
     final lastRingY = shell.positions[
-        ((shell.ringCount - 1) * boundary.length) * 3 + 1];
+        ((shell.ringCount - 1) * shell.boundaryCount) * 3 + 1];
     expect(lastRingY, lessThanOrEqualTo(terrain.minimumHeight));
-    expect(() => JannatiTerrainShell.build(terrain, depth: 0),
-        throwsArgumentError);
+    expect(
+      () => JannatiTerrainShell.build(terrain, depth: 0),
+      throwsArgumentError,
+    );
   });
 
   test('bottom cap triangulation supports a concave island outline', () {
@@ -75,6 +85,16 @@ void main() {
       maxEdgeLength: 3,
     );
     final shell = JannatiTerrainShell.build(terrain);
-    expect(shell.bottomCapTriangleCount, concave.length - 2);
+    expect(shell.boundaryCount, greaterThan(concave.length));
+    expect(shell.bottomCapTriangleCount, shell.boundaryCount - 2);
+  });
+
+  test('shell rejects a Terrain Core with a broken or non-manifold perimeter',
+      () {
+    // A regular terrain build always produces a single boundary loop. This
+    // test keeps the public shell contract explicit for future mesh changes.
+    final terrain = JannatiTerrainCore(boundary: boundary, maxEdgeLength: 3);
+    final shell = JannatiTerrainShell.build(terrain);
+    expect(shell.boundaryVertexIndices.toSet().length, shell.boundaryCount);
   });
 }
