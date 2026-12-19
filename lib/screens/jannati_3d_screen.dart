@@ -4563,7 +4563,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   Future<void> _buildCelestialRiver() async {
     final hydrology = JannatiHydrologyProfile(terrain: _mainIslandTerrainCore);
     _recordPrototypeDiagnostic(hydrology.auditSummary());
-    final river = await CelestialRiver.build();
+    final river = await CelestialRiver.build(hydrology: hydrology);
     if (_disposed) return;
     _celestialRiver = river;
     _scene.add(river.group);

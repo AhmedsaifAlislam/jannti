@@ -5,6 +5,7 @@ import 'package:flutter_gl_flutterflow/flutter_gl.dart' show Float32Array;
 import 'package:three_dart_flutterflow/three_dart.dart' as three;
 
 import 'celestial_river_route.dart';
+import 'jannati_hydrology_profile.dart';
 import 'ground_texture.dart';
 import 'nature_layout.dart';
 
@@ -66,7 +67,7 @@ class CelestialRiver {
   final math.Random _rng = math.Random(20261119);
 
   /// يبني كل شبكات النهر. الخامة تُحمَّل هنا، وفشلها لا يمنع بناء الماء.
-  static Future<CelestialRiver> build() async {
+  static Future<CelestialRiver> build({JannatiHydrologyProfile? hydrology}) async {
     final water = await loadGroundTexture(kRiverWaterTexture);
     if (water == null) {
       debugPrint('⚠️ $_kFallbackNote');
@@ -75,7 +76,7 @@ class CelestialRiver {
     final river = CelestialRiver._();
     final inlets = river._planInlets();
     river
-      .._buildWater(water)
+      .._buildWater(water, hydrology)
       .._buildWetEdges()
       .._buildKerbs(inlets)
       .._buildMainFall(water)
@@ -109,7 +110,7 @@ class CelestialRiver {
   // ١. الماء والضفتان
   // ===========================================================================
 
-  void _buildWater(three.Texture? map) {
+  void _buildWater(three.Texture? map, JannatiHydrologyProfile? hydrology) {
     final rows = <List<double>>[];
     final uvs = <List<double>>[];
     for (final sample in _route.samples) {
@@ -117,13 +118,24 @@ class CelestialRiver {
       final v = sample.s / _kWaterVTile;
       // العمود ٠ = +الناظم، العمود ١ = −الناظم. هذا الترتيب هو ما يعطي
       // `[a,b,c, b,d,c]` ناظمًا لأعلى (انظر القاعدة ١ في رأس الملف).
+      // Water elevation is sampled from the same hydrology profile that
+      // defines the channel cut. Keep the legacy datum only as a safe fallback
+      // for callers that construct the river without the production terrain.
+      final left = sample.offset(hw);
+      final right = sample.offset(-hw);
+      final leftHeight =
+          hydrology?.sampleRiver(left[0], left[1])?.waterHeight ??
+          kCelestialRiverWaterY;
+      final rightHeight =
+          hydrology?.sampleRiver(right[0], right[1])?.waterHeight ??
+          kCelestialRiverWaterY;
       rows.add(<double>[
-        sample.x + sample.nx * hw,
-        kCelestialRiverWaterY,
-        sample.z + sample.nz * hw,
-        sample.x - sample.nx * hw,
-        kCelestialRiverWaterY,
-        sample.z - sample.nz * hw,
+        left[0],
+        leftHeight,
+        left[1],
+        right[0],
+        rightHeight,
+        right[1],
       ]);
       uvs.add(<double>[0.0, v, 1.18, v]);
     }
