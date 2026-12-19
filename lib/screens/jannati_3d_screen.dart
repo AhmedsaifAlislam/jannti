@@ -210,7 +210,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   Size? _screenSize;
   late three.Scene _scene;
   late three.Camera _camera;
-  double get _dpr => kIsWeb ? View.of(context).devicePixelRatio.clamp(1.0, 1.75).toDouble() : 1.0;
+  double get _dpr => kIsWeb ? View.of(context).devicePixelRatio.clamp(1.0, 1.35).toDouble() : 1.0;
   bool _disposed = false;
   bool _loaded = false;
   final Stopwatch _startupClock = Stopwatch()..start();
@@ -591,7 +591,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     fineRelief: 0.04,
     coastDrop: 0.68,
     coastWidth: 10.5,
-    maxEdgeLength: 4.0,
+    // Camera-scale terrain LOD: procedural material and vertex palette carry
+    // fine surface detail, so the full island needs no sub-4u triangles.
+    maxEdgeLength: 6.5,
     lookupCellSize: 8.0,
   );
   // Parsed GLBs are retained across preview-style changes. The cached source
@@ -2320,6 +2322,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final indices = <int>[];
     final vertexMap = <int, int>{};
 
+    final heightRange = (_mainIslandTerrainCore.maximumHeight -
+            _mainIslandTerrainCore.minimumHeight)
+        .clamp(0.001, double.infinity);
+
     int appendVertex(int sourceIndex) {
       final existing = vertexMap[sourceIndex];
       if (existing != null) return existing;
@@ -2333,9 +2339,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
       final coast =
           _mainIslandTerrainCore.biomeAt(v.x, v.z) == JannatiTerrainBiome.coast;
-      final heightRange = (_mainIslandTerrainCore.maximumHeight -
-              _mainIslandTerrainCore.minimumHeight)
-          .clamp(0.001, double.infinity);
       final elevation = ((v.y - _mainIslandTerrainCore.minimumHeight) /
               heightRange)
           .clamp(0.0, 1.0);
@@ -2439,7 +2442,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         'maxEdge=${_mainIslandTerrainCore.maxEdgeLength.toStringAsFixed(1)} '
         'texture=procedural-meadow-256 '
         'surfaceColor=elevation+slope-biome '
-        'coreBuildMs=${_mainIslandTerrainCore.constructionMilliseconds}';
+        'coreBuildMs=${_mainIslandTerrainCore.constructionMilliseconds} '
+        'renderDpr=${_dpr.toStringAsFixed(2)}';
     debugPrint(message);
     _recordPrototypeDiagnostic(message);
     return mesh;

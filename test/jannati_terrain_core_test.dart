@@ -79,7 +79,7 @@ void main(){
       fineRelief: 0.04,
       coastDrop: 0.68,
       coastWidth: 10.5,
-      maxEdgeLength: 4.0,
+      maxEdgeLength: 6.5,
     );
     final heights = shaped.mesh.vertices.map((v) => v.y);
     expect(heights.reduce((a, b) => a < b ? a : b).isFinite, isTrue);
