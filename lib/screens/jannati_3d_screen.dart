@@ -2235,6 +2235,42 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     }
   }
 
+  /// Returns the intentional surface exclusion at a world-space point.
+  /// The fast boolean classifier handles hot paths; this detailed variant is
+  /// reserved for explaining excluded samples in diagnostics.
+  String? _proceduralMeadowExclusionAt(double x, double z) {
+    for (final lake in kNatureLakes) {
+      final dx = x - lake[0], dz = z - lake[1];
+      final radius = lake[3] + 2.5;
+      if (dx * dx + dz * dz <= radius * radius) return 'lake';
+    }
+    for (final mountain in kNatureMountains) {
+      final dx = x - mountain[0], dz = z - mountain[1];
+      final radius = mountain[2] + 2.5;
+      if (dx * dx + dz * dz <= radius * radius) return 'mountain';
+    }
+    final px = (x - _kPlateauX) / (_kPlateauRadiusX + 2.0);
+    final pz = (z - _kPlateauZ) / (_kPlateauRadiusZ + 2.0);
+    if (px * px + pz * pz <= 1.0) return 'plateau';
+    final clearance = kCelestialRiverHeadHalfWidth +
+        kCelestialRiverKerbFootEdge + 2.5;
+    final clearanceSquared = clearance * clearance;
+    for (var i = 0; i < kCelestialRiverControlPoints.length - 1; i++) {
+      final a = kCelestialRiverControlPoints[i];
+      final b = kCelestialRiverControlPoints[i + 1];
+      final dx = b[0] - a[0], dz = b[1] - a[1];
+      final lengthSquared = dx * dx + dz * dz;
+      final t = lengthSquared <= 1e-12
+          ? 0.0
+          : (((x - a[0]) * dx + (z - a[1]) * dz) / lengthSquared)
+              .clamp(0.0, 1.0).toDouble();
+      final ox = x - (a[0] + t * dx);
+      final oz = z - (a[1] + t * dz);
+      if (ox * ox + oz * oz < clearanceSquared) return 'river';
+    }
+    return null;
+  }
+
   bool _isProceduralMeadowPointFast(double x, double z) {
     for (final lake in kNatureLakes) {
       final dx = x - lake[0], dz = z - lake[1];
@@ -2877,7 +2913,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       step: 2.5,
       // The same classifier used to cut the rendered mesh defines the
       // expected walkable domain. The plateau is intentionally excluded too.
-      include: (x, z) => _proceduralMeadowExclusionAt(x, z) == null,
+      include: (x, z) => !_isProceduralMeadowPointFast(x, z),
       shellEdgeTolerance: 5.0,
       onExcluded: (x, z) {
         final reason = _proceduralMeadowExclusionAt(x, z) ?? 'unknown';
