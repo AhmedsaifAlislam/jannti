@@ -2277,7 +2277,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     return null;
   }
 
-  bool _isProceduralMeadowPoint(double x, double z) =>
       _proceduralMeadowExclusionAt(x, z) != null;
 
   bool _isProceduralMeadowPointFast(double x, double z) {
