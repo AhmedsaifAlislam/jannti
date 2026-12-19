@@ -1,6 +1,7 @@
 import 'package:flutter_gl_flutterflow/flutter_gl.dart' show Float32Array;
 import 'package:three_dart_flutterflow/three_dart.dart' as three;
 
+import 'celestial_river_route.dart';
 import 'jannati_hydrology_profile.dart';
 
 /// Builds terrain-following basin substrate beneath the authored liquid assets.
@@ -94,7 +95,7 @@ class JannatiHydrologyGeometry {
   /// and waterfall remain continuous and are still built by CelestialRiver.
   static double _validLateralReach(
     JannatiHydrologyProfile hydrology,
-    dynamic routeSample,
+    CelestialRiverSample routeSample,
     double direction,
     double maximumReach,
   ) {
