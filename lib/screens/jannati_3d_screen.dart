@@ -619,6 +619,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   MainIslandGroundSurface? _natureMountainSurface;
   MainIslandGroundSurface? _natureLakeShoreSurface;
   MainIslandGroundSurface? _natureLakeWaterSurface;
+  final List<three.Mesh> _natureLakeWaterMeshes = <three.Mesh>[];
   final List<({three.Object3D object, double offset})> _groundCoverObjects =
       <({three.Object3D object, double offset})>[];
   // Own only geometries cloned/generated for a replaceable ground group.
@@ -1511,6 +1512,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       _natureMountainSurface = null;
       _natureLakeShoreSurface = null;
       _natureLakeWaterSurface = null;
+      _natureLakeWaterMeshes.clear();
     }
     final mountainTriangles = <MainIslandGroundTriangle>[];
     final lakeShoreTriangles = <MainIslandGroundTriangle>[];
@@ -1791,6 +1793,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
                       : MainIslandGroundKind.meadow,
                 ));
               }
+            });
+          }
+          if (!groundOnly && i == 7) {
+            copy.traverse((node) {
+              if (node is three.Mesh) _natureLakeWaterMeshes.add(node);
             });
           }
           parent.add(copy);
@@ -4575,6 +4582,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final river = await CelestialRiver.build(hydrology: hydrology);
     if (_disposed) return;
     _celestialRiver = river;
+    final lakeLiquidMaterial = river.createLakeSurfaceMaterial(opacity: 0.86);
+    for (final mesh in _natureLakeWaterMeshes) {
+      mesh.material = lakeLiquidMaterial;
+    }
+    _recordPrototypeDiagnostic(
+      'LIQUID SURFACE | river=animated-shader '
+      'lakeMeshes=${_natureLakeWaterMeshes.length} '
+      'lake=shared-animated-shader opacity=0.86',
+    );
     _scene.add(river.group);
   }
 

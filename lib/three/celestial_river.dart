@@ -696,6 +696,11 @@ class CelestialRiver {
   /// GPU liquid surface: layered travelling waves, fine ripples and a
   /// grazing-angle sheen. The same material is shared by river, pools and
   /// inlet water; only its UV field differs between those surfaces.
+  /// Creates the same animated liquid response for authored lake surfaces.
+  /// It shares this river's uniforms, so one scene-time update animates both.
+  three.ShaderMaterial createLakeSurfaceMaterial({double opacity = 0.86}) =>
+      _waterMaterial(null, opacity: opacity);
+
   three.ShaderMaterial _waterMaterial(
     three.Texture? map, {
     double opacity = 0.9,
