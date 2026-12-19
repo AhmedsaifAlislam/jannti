@@ -65,6 +65,11 @@ class CelestialRiver {
   final List<_UvScroll> _scrolls = <_UvScroll>[];
   final List<_FoamBit> _foam = <_FoamBit>[];
   final math.Random _rng = math.Random(20261119);
+  final Map<String, dynamic> _liquidUniforms = <String, dynamic>{
+    'uTime': <String, dynamic>{'value': 0.0},
+    'uOpacity': <String, dynamic>{'value': 0.9},
+  };
+  three.ShaderMaterial? _liquidMaterial;
 
   /// يبني كل شبكات النهر. الخامة تُحمَّل هنا، وفشلها لا يمنع بناء الماء.
   static Future<CelestialRiver> build({JannatiHydrologyProfile? hydrology}) async {
@@ -103,6 +108,7 @@ class CelestialRiver {
       }
       scroll.attribute.needsUpdate = true;
     }
+    _liquidUniforms['uTime']['value'] = seconds;
     _updateFoam(seconds);
   }
 
@@ -688,20 +694,75 @@ class CelestialRiver {
   // ٥. المواد والأدوات
   // ===========================================================================
 
-  three.MeshPhongMaterial _waterMaterial(
+  /// GPU liquid surface: layered travelling waves, fine ripples and a
+  /// grazing-angle sheen. The same material is shared by river, pools and
+  /// inlet water; only its UV field differs between those surfaces.
+  three.ShaderMaterial _waterMaterial(
     three.Texture? map, {
     double opacity = 0.9,
   }) {
-    final material = three.MeshPhongMaterial({
-      "color": 0xFFFFFF,
-      "emissive": 0x0C3542,
-      "specular": 0xB9F1FF,
-      "shininess": 150,
-      "transparent": true,
-      "opacity": opacity,
-      "side": three.DoubleSide,
+    _liquidUniforms['uOpacity']['value'] = opacity;
+    final material = three.ShaderMaterial({
+      'uniforms': _liquidUniforms,
+      'vertexShader': '''
+        varying vec2 vLiquidUv;
+        varying vec3 vLiquidNormal;
+        varying vec3 vLiquidView;
+        void main() {
+          vLiquidUv = uv;
+          vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+          vLiquidView = -viewPosition.xyz;
+          vLiquidNormal = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * viewPosition;
+        }
+      ''',
+      'fragmentShader': '''
+        uniform float uTime;
+        uniform float uOpacity;
+        varying vec2 vLiquidUv;
+        varying vec3 vLiquidNormal;
+        varying vec3 vLiquidView;
+
+        void main() {
+          vec2 uv = vLiquidUv;
+          float t = uTime;
+
+          float longWave = sin(uv.y * 31.0 - t * 1.35 + sin(uv.x * 8.0) * 0.8);
+          float crossWave = sin(uv.x * 47.0 + t * 0.82 + uv.y * 11.0);
+          float fineWave = sin((uv.x * 91.0 + uv.y * 67.0) - t * 2.1);
+          float waveField = longWave * 0.48 + crossWave * 0.34 + fineWave * 0.18;
+
+          float rippleA = sin(length(fract(uv * vec2(5.0, 13.0) + t * 0.025) - 0.5) * 42.0 - t * 2.8);
+          float rippleB = sin(length(fract(uv * vec2(8.0, 19.0) - t * 0.018) - 0.5) * 55.0 + t * 2.2);
+          float ripples = smoothstep(0.58, 0.96, abs(rippleA * 0.58 + rippleB * 0.42));
+
+          vec3 deep = vec3(0.012, 0.19, 0.25);
+          vec3 shallow = vec3(0.035, 0.48, 0.55);
+          vec3 crest = vec3(0.34, 0.83, 0.86);
+          float depthMix = clamp(0.48 + waveField * 0.22, 0.0, 1.0);
+          vec3 waterColor = mix(deep, shallow, depthMix);
+          waterColor = mix(waterColor, crest, ripples * 0.20);
+
+          vec3 normal = normalize(vLiquidNormal + vec3(
+            cos(uv.y * 31.0 - t * 1.35) * 0.12,
+            0.0,
+            sin(uv.x * 47.0 + t * 0.82) * 0.12
+          ));
+          vec3 viewDirection = normalize(vLiquidView);
+          float fresnel = pow(1.0 - max(dot(normal, viewDirection), 0.0), 3.2);
+          float glint = pow(max(waveField * 0.5 + 0.5, 0.0), 9.0) * 0.24;
+          float highlight = clamp(ripples * 0.10 + fresnel * 0.34 + glint, 0.0, 0.48);
+          waterColor = mix(waterColor, vec3(0.72, 0.96, 0.98), highlight);
+
+          gl_FragColor = vec4(waterColor, uOpacity);
+        }
+      ''',
+      'transparent': true,
+      'opacity': opacity,
+      'depthWrite': false,
+      'side': three.DoubleSide,
     });
-    if (map != null) material.map = map;
+    _liquidMaterial = material;
     return material;
   }
 
