@@ -1830,7 +1830,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       _auditNatureInstanceAnchors();
     }
     if (groundOnly && !deferGroundReconcile) {
-      _captureMainIslandGroundSurface();
+      await _captureMainIslandGroundSurface();
     }
     debugPrint(
       '🏝 nature ${groundOnly ? 'ground' : 'environment'} ready | '
@@ -2311,7 +2311,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     return false;
   }
 
-  three.Mesh _buildProceduralMeadowMesh(Set<three.BufferGeometry> ownedGeometries) {
+  Future<three.Mesh> _buildProceduralMeadowMesh(Set<three.BufferGeometry> ownedGeometries) async {
     final source = _mainIslandTerrainCore.mesh;
     final positions = <double>[];
     final normals = <double>[];
@@ -2372,7 +2372,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     }
 
     var maskedFaces = 0;
-    for (final face in source.triangles) {
+    for (var faceIndex = 0; faceIndex < source.triangles.length; faceIndex++) {
+      final face = source.triangles[faceIndex];
       final a = source.vertices[face.a];
       final b = source.vertices[face.b];
       final c = source.vertices[face.c];
@@ -2382,10 +2383,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       // alone creates a ring of uncovered ground outside the protected mask.
       // Existing clearance around lakes, mountains, plateau and river
       // absorbs this small overlap; fully masked faces are still removed.
-      if (_isProceduralMeadowPoint(cx, cz) &&
-          _isProceduralMeadowPoint(a.x, a.z) &&
-          _isProceduralMeadowPoint(b.x, b.z) &&
-          _isProceduralMeadowPoint(c.x, c.z)) {
+      if (_isProceduralMeadowPointFast(cx, cz) &&
+          _isProceduralMeadowPointFast(a.x, a.z) &&
+          _isProceduralMeadowPointFast(b.x, b.z) &&
+          _isProceduralMeadowPointFast(c.x, c.z)) {
         maskedFaces++;
         continue;
       }
@@ -2393,6 +2394,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         ..add(appendVertex(face.a))
         ..add(appendVertex(face.b))
         ..add(appendVertex(face.c));
+      if ((faceIndex & 1023) == 1023) {
+        await Future<void>.delayed(Duration.zero);
+        if (_disposed) throw StateError('terrain mesh build disposed');
+      }
     }
 
     final geometry = three.BufferGeometry();
@@ -2443,10 +2448,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// Builds a narrow, continuous shoulder from the true outer boundary of
   /// the imported path surface. Shared interior triangle edges are cancelled,
   /// so the shoulder follows the complete path rather than each GLB triangle.
-  void _buildMainIslandPathShoulders(
+  Future<void> _buildMainIslandPathShoulders(
     three.Group parent,
     Set<three.BufferGeometry> ownedGeometries,
-  ) {
+  ) async {
     parent.updateMatrixWorld(true);
     final edgeCounts = <String, int>{};
     final edgeData = <String, List<double>>{};
@@ -2502,6 +2507,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final count = index == null ? position.count : index.count;
       for (var offset = 0; offset + 2 < count; offset += 3) {
         sourceTriangles++;
+        if ((offset & 6143) == 6141) {
+          await Future<void>.delayed(Duration.zero);
+          if (_disposed) return;
+        }
         final ia = index == null ? offset : index.getX(offset)!.toInt();
         final ib = index == null ? offset + 1 : index.getX(offset + 1)!.toInt();
         final ic = index == null ? offset + 2 : index.getX(offset + 2)!.toInt();
@@ -2544,7 +2553,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       }
     }
 
+    var processedEdges = 0;
     for (final entry in edgeCounts.entries) {
+      processedEdges++;
+      if ((processedEdges & 2047) == 0) {
+        await Future<void>.delayed(Duration.zero);
+        if (_disposed) return;
+      }
       if (entry.value != 1) continue;
       final data = edgeData[entry.key]!;
       final ax = data[0], ay = data[1], az = data[2];
@@ -2657,6 +2672,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   Future<void> _buildMainIslandGround(three.Group parent) async {
     final ownedGeometries = <three.BufferGeometry>{};
     _groundOwnedGeometries[parent] = ownedGeometries;
+    _groundCoverageStatus = 'GROUND: path sculpt';
     await _buildNatureIsland(
       parent,
       groundOnly: true,
@@ -2665,14 +2681,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     );
     if (_disposed) return;
 
-    final meadow = _buildProceduralMeadowMesh(ownedGeometries);
+    _groundCoverageStatus = 'GROUND: terrain mesh';
+    final meadow = await _buildProceduralMeadowMesh(ownedGeometries);
     parent.add(meadow);
     _groundSurfaceMeshes.add((
       mesh: meadow,
       kind: MainIslandGroundKind.meadow,
     ));
 
-    _buildMainIslandPathShoulders(parent, ownedGeometries);
+    _groundCoverageStatus = 'GROUND: path transition';
+    await _buildMainIslandPathShoulders(parent, ownedGeometries);
     final pathSources = _groundSurfaceMeshes
         .where((source) => source.kind == MainIslandGroundKind.path)
         .length;
@@ -2687,8 +2705,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     debugPrint(message);
     _recordPrototypeDiagnostic(message);
 
-    _captureMainIslandGroundSurface();
+    _groundCoverageStatus = 'GROUND: surface index';
+    await _captureMainIslandGroundSurface();
     if (_disposed || _groundSurface == null) return;
+    _groundCoverageStatus = 'GROUND ready';
     _buildMeadowFlora();
   }
 
@@ -2776,7 +2796,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
   /// Builds a lightweight spatial index from the actual transformed meadow
   /// and path triangles. This is the runtime source of truth for ground Y.
-  void _captureMainIslandGroundSurface({bool reconcileObjects = true}) {
+  Future<void> _captureMainIslandGroundSurface({bool reconcileObjects = true}) async {
     final triangles = <MainIslandGroundTriangle>[];
     double? groundMinX, groundMaxX, groundMinY, groundMaxY, groundMinZ, groundMaxZ;
     var sourceVertexVisits = 0;
@@ -2790,6 +2810,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       groundMaxZ = groundMaxZ == null || point.z > groundMaxZ! ? point.z : groundMaxZ;
     }
     for (final source in _groundSurfaceMeshes) {
+      // Terrain Core is the single height/walkability authority. The authored
+      // path and shoulders are visual overlays already draped over that mesh;
+      // indexing their dense triangles duplicated a large amount of work.
+      if (source.kind == MainIslandGroundKind.path) continue;
       final mesh = source.mesh;
       final geometry = mesh.geometry;
       if (geometry == null) continue;
@@ -2811,6 +2835,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final index = geometry.index;
       final count = index == null ? position.count : index.count;
       for (var offset = 0; offset + 2 < count; offset += 3) {
+        if ((offset & 3071) == 3069) {
+          await Future<void>.delayed(Duration.zero);
+          if (_disposed) return;
+        }
         final ia = index == null ? offset : index.getX(offset)!.toInt();
         final ib = index == null ? offset + 1 : index.getX(offset + 1)!.toInt();
         final ic = index == null ? offset + 2 : index.getX(offset + 2)!.toInt();
