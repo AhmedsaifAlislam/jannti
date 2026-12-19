@@ -4584,8 +4584,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final hydrology = JannatiHydrologyProfile(terrain: _mainIslandTerrainCore);
     final hydrologySurfaces = JannatiHydrologyGeometry.buildLakeBasins(hydrology);
     _scene.add(hydrologySurfaces);
+    final channelAudit = hydrologySurfaces.children.isEmpty
+        ? 'channel=missing'
+        : 'channel=${hydrologySurfaces.children.first.name}';
     _recordPrototypeDiagnostic(
-      '${hydrology.auditSummary()} | hydrologySurfaceMeshes=${hydrologySurfaces.children.length}',
+      '${hydrology.auditSummary()} | hydrologySurfaceMeshes=${hydrologySurfaces.children.length} $channelAudit',
     );
     final river = await CelestialRiver.build(hydrology: hydrology);
     if (_disposed) return;

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jannti/three/jannati_terrain_core.dart';
 import 'package:jannti/three/jannati_hydrology_profile.dart';
+import 'package:jannti/three/jannati_hydrology_geometry.dart';
 import 'package:jannti/three/celestial_river_route.dart';
 import 'package:jannti/three/nature_layout.dart';
 
@@ -64,6 +65,31 @@ void main() {
     expect(outerShore.waterWeight, closeTo(0, 1e-6));
     expect(outerShore.bedHeight, closeTo(outerShore.groundHeight, 1e-6));
     expect(outerShore.bankHeight, closeTo(outerShore.groundHeight, 1e-6));
+  });
+
+  test('production river substrate clips to the Terrain Core perimeter', () {
+    final productionTerrain = JannatiTerrainCore(
+      boundary: kNatureOutline,
+      baseHeight: -0.04,
+      broadRelief: 1.15,
+      mediumRelief: 0.32,
+      fineRelief: 0.04,
+      coastDrop: 0.68,
+      coastWidth: 10.5,
+      maxEdgeLength: 6.5,
+      lookupCellSize: 8.0,
+    );
+    final productionHydrology = JannatiHydrologyProfile(
+      terrain: productionTerrain,
+    );
+    final surfaces = JannatiHydrologyGeometry.buildLakeBasins(
+      productionHydrology,
+    );
+    expect(surfaces.children, isNotEmpty);
+    final channelName = surfaces.children.first.name;
+    expect(channelName, contains('JannatiRiverChannelBedAndBanks'));
+    expect(channelName, contains('|rows='));
+    expect(channelName, contains('|triangles='));
   });
 
   test('profile rejects invalid widths and radii', () {

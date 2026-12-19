@@ -3,9 +3,8 @@ import 'package:three_dart_flutterflow/three_dart.dart' as three;
 
 import 'jannati_hydrology_profile.dart';
 
-/// Builds the visible terrain transition beneath the authored lake-water and
-/// shoreline assets. The assets remain the water/rock detail; this mesh supplies
-/// a continuous, terrain-sampled basin floor and shore substrate.
+/// Builds terrain-following basin substrate beneath the authored liquid assets.
+/// Every emitted vertex is sampled from the same Terrain Core used by the meadow.
 class JannatiHydrologyGeometry {
   JannatiHydrologyGeometry._();
 
@@ -31,8 +30,9 @@ class JannatiHydrologyGeometry {
     for (var lakeIndex = 0; lakeIndex < hydrology.lakes.length; lakeIndex++) {
       final lake = hydrology.lakes[lakeIndex];
       final positions = <double>[];
-      final indices = <int>[];
       final uvs = <double>[];
+      final valid = <bool>[];
+      final indices = <int>[];
 
       for (var ring = 0; ring <= radialSegments; ring++) {
         final radius = lake[3] * ring / radialSegments;
@@ -41,12 +41,10 @@ class JannatiHydrologyGeometry {
           final x = lake[0] + radius * three.Math.cos(angle);
           final z = lake[1] + radius * three.Math.sin(angle);
           final sample = hydrology.sampleLake(x, z, lakeIndex: lakeIndex);
-          if (sample == null) {
-            throw StateError('Lake basin sample escaped Terrain Core');
-          }
+          valid.add(sample != null);
           positions
             ..add(x)
-            ..add(sample.bankHeight - 0.018)
+            ..add((sample?.bankHeight ?? hydrology.terrain.heightAt(x, z)) - 0.018)
             ..add(z);
           uvs
             ..add(segment / angularSegments)
@@ -59,6 +57,9 @@ class JannatiHydrologyGeometry {
         for (var segment = 0; segment < angularSegments; segment++) {
           final a = ring * stride + segment;
           final b = a + stride;
+          if (!valid[a] || !valid[b] || !valid[a + 1] || !valid[b + 1]) {
+            continue;
+          }
           indices
             ..add(a)
             ..add(b)
@@ -69,6 +70,7 @@ class JannatiHydrologyGeometry {
         }
       }
 
+      if (indices.isEmpty) continue;
       final geometry = three.BufferGeometry();
       geometry.setAttribute(
         'position',
@@ -87,9 +89,29 @@ class JannatiHydrologyGeometry {
     return group;
   }
 
-  /// Continuous channel bed and both banks. The production meadow mesh masks
-  /// the river corridor; this surface fills that corridor using the same
-  /// Terrain Core + hydrology samples as the visible water ribbon.
+  /// Finds the longest valid lateral reach on each side of a river sample.
+  /// This trims only the substrate at the island perimeter; the water ribbon
+  /// and waterfall remain continuous and are still built by CelestialRiver.
+  static double _validLateralReach(
+    JannatiHydrologyProfile hydrology,
+    double x,
+    double z,
+    double direction,
+    double maximumReach,
+  ) {
+    const probes = 24;
+    var reach = 0.0;
+    for (var i = 1; i <= probes; i++) {
+      final distance = maximumReach * i / probes;
+      final sample = hydrology.sampleRiver(x + direction * distance, z);
+      if (sample == null) break;
+      reach = distance;
+    }
+    return reach;
+  }
+
+  /// Terrain-following channel bed and both banks. Perimeter cross-sections
+  /// are clipped to valid Terrain Core samples instead of aborting the river.
   static three.Mesh _buildRiverChannel(
     JannatiHydrologyProfile hydrology,
     three.Material material,
@@ -97,35 +119,85 @@ class JannatiHydrologyGeometry {
     final positions = <double>[];
     final uvs = <double>[];
     final indices = <int>[];
+    final rows = <({int routeIndex, int baseVertex})>[];
     const lateralSteps = 7;
+    const reachProbes = 24;
     final route = hydrology.riverRoute;
+    var clippedRows = 0;
+    var skippedRows = 0;
+    var disconnectedGaps = 0;
+    var previousRouteIndex = -2;
+    final maximumReach = route.halfWidthAt(route.samples.first.s) +
+        hydrology.riverFadeWidth;
 
     for (var row = 0; row < route.samples.length; row++) {
       final routeSample = route.samples[row];
+      final centre = hydrology.sampleRiver(routeSample.x, routeSample.z);
+      if (centre == null) {
+        skippedRows++;
+        previousRouteIndex = -2;
+        continue;
+      }
       final halfWidth = route.halfWidthAt(routeSample.s);
+      final maxReach = halfWidth + hydrology.riverFadeWidth;
+      final leftReach = _validLateralReach(
+        hydrology, routeSample.x, routeSample.z, 1.0, maxReach,
+      );
+      final rightReach = _validLateralReach(
+        hydrology, routeSample.x, routeSample.z, -1.0, maxReach,
+      );
+      if (leftReach + rightReach < 0.5) {
+        skippedRows++;
+        previousRouteIndex = -2;
+        continue;
+      }
+      if (leftReach < maxReach - 0.01 || rightReach < maxReach - 0.01) {
+        clippedRows++;
+      }
+
+      final baseVertex = positions.length ~/ 3;
+      var rowValid = true;
+      final rowPositions = <double>[];
+      final rowUvs = <double>[];
       for (var column = 0; column < lateralSteps; column++) {
         final t = column / (lateralSteps - 1);
-        final lateral = -(halfWidth + hydrology.riverFadeWidth) +
-            2 * (halfWidth + hydrology.riverFadeWidth) * t;
+        final lateral = -rightReach + (leftReach + rightReach) * t;
         final point = routeSample.offset(lateral);
         final sample = hydrology.sampleRiver(point[0], point[1]);
         if (sample == null) {
-          throw StateError('River channel sample escaped Terrain Core');
+          rowValid = false;
+          break;
         }
-        positions
+        rowPositions
           ..add(point[0])
           ..add(sample.bankHeight - 0.025)
           ..add(point[1]);
-        uvs
+        rowUvs
           ..add(t)
           ..add(routeSample.s / 5.0);
       }
+      if (!rowValid) {
+        skippedRows++;
+        previousRouteIndex = -2;
+        continue;
+      }
+
+      if (previousRouteIndex != row - 1) {
+        if (rows.isNotEmpty) disconnectedGaps++;
+      }
+      positions.addAll(rowPositions);
+      uvs.addAll(rowUvs);
+      rows.add((routeIndex: row, baseVertex: baseVertex));
+      previousRouteIndex = row;
     }
 
-    for (var row = 0; row < route.samples.length - 1; row++) {
+    for (var row = 0; row < rows.length - 1; row++) {
+      final current = rows[row];
+      final next = rows[row + 1];
+      if (next.routeIndex != current.routeIndex + 1) continue;
       for (var column = 0; column < lateralSteps - 1; column++) {
-        final a = row * lateralSteps + column;
-        final b = a + lateralSteps;
+        final a = current.baseVertex + column;
+        final b = next.baseVertex + column;
         indices
           ..add(a)
           ..add(b)
@@ -149,7 +221,13 @@ class JannatiHydrologyGeometry {
       ..computeVertexNormals()
       ..computeBoundingBox()
       ..computeBoundingSphere();
-    return three.Mesh(geometry, material)
-      ..name = 'JannatiRiverChannelBedAndBanks';
+    final mesh = three.Mesh(geometry, material);
+    mesh.name = 'JannatiRiverChannelBedAndBanks'
+        '|rows=${rows.length}'
+        '|clipped=$clippedRows'
+        '|skipped=$skippedRows'
+        '|gaps=$disconnectedGaps'
+        '|triangles=${indices.length ~/ 3}';
+    return mesh;
   }
 }
