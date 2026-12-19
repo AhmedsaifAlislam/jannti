@@ -2172,7 +2172,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         final firstPass = _refineGroundGeometryForRiver(
           geometry,
           world,
-          maximumEdgeLength: isMeadow ? 4.5 : 2.5,
+          maximumEdgeLength: isMeadow ? 4.5 : 3.5,
         );
         if (!identical(firstPass, geometry)) {
           ownedGeometries?.remove(geometry);
@@ -2234,50 +2234,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       child.geometry = geometry;
     }
   }
-
-  /// Returns the intentional surface exclusion at a world-space point.
-  /// One classifier is shared by mesh generation and the coverage audit.
-  String? _proceduralMeadowExclusionAt(double x, double z) {
-    for (final lake in kNatureLakes) {
-      final dx = x - lake[0], dz = z - lake[1];
-      if (dx * dx + dz * dz <= (lake[3] + 2.5) * (lake[3] + 2.5)) {
-        return 'lake';
-      }
-    }
-    for (final mountain in kNatureMountains) {
-      final dx = x - mountain[0], dz = z - mountain[1];
-      if (dx * dx + dz * dz <= (mountain[2] + 2.5) * (mountain[2] + 2.5)) {
-        return 'mountain';
-      }
-    }
-    final px = (x - _kPlateauX) / (_kPlateauRadiusX + 2.0);
-    final pz = (z - _kPlateauZ) / (_kPlateauRadiusZ + 2.0);
-    if (px * px + pz * pz <= 1.0) return 'plateau';
-
-    double segmentDistance(double ax, double az, double bx, double bz) {
-      final dx = bx - ax, dz = bz - az;
-      final lengthSquared = dx * dx + dz * dz;
-      final t = lengthSquared <= 1e-12
-          ? 0.0
-          : (((x - ax) * dx + (z - az) * dz) / lengthSquared)
-              .clamp(0.0, 1.0).toDouble();
-      final ox = x - (ax + t * dx), oz = z - (az + t * dz);
-      return sqrt(ox * ox + oz * oz);
-    }
-
-    final riverClearance =
-        kCelestialRiverHeadHalfWidth + kCelestialRiverKerbFootEdge + 2.5;
-    for (var i = 0; i < kCelestialRiverControlPoints.length - 1; i++) {
-      final a = kCelestialRiverControlPoints[i];
-      final b = kCelestialRiverControlPoints[i + 1];
-      if (segmentDistance(a[0], a[1], b[0], b[1]) < riverClearance) {
-        return 'river';
-      }
-    }
-    return null;
-  }
-
-      _proceduralMeadowExclusionAt(x, z) != null;
 
   bool _isProceduralMeadowPointFast(double x, double z) {
     for (final lake in kNatureLakes) {
