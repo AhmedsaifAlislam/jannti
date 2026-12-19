@@ -69,7 +69,6 @@ class CelestialRiver {
     'uTime': <String, dynamic>{'value': 0.0},
     'uOpacity': <String, dynamic>{'value': 0.9},
   };
-  three.ShaderMaterial? _liquidMaterial;
 
   /// يبني كل شبكات النهر. الخامة تُحمَّل هنا، وفشلها لا يمنع بناء الماء.
   static Future<CelestialRiver> build({JannatiHydrologyProfile? hydrology}) async {
@@ -762,7 +761,6 @@ class CelestialRiver {
       'depthWrite': false,
       'side': three.DoubleSide,
     });
-    _liquidMaterial = material;
     return material;
   }
 

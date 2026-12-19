@@ -49,6 +49,8 @@ void main() {
     expect(shell.indices.length,
         (sideTriangleCount + shell.bottomCapTriangleCount) * 3);
     expect(shell.positions.every((value) => value.isFinite), isTrue);
+    expect(shell.colors.toSet().length, greaterThan(3),
+        reason: 'the underside should carry deterministic rock strata/grain');
     final lastRingY = shell.positions[
         ((shell.ringCount - 1) * boundary.length) * 3 + 1];
     expect(lastRingY, lessThanOrEqualTo(terrain.minimumHeight));

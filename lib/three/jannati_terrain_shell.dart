@@ -64,7 +64,12 @@ class JannatiTerrainShell {
         final z = centerZ + (point[1] - centerZ) * scale;
         final y = terrain.heightAt(point[0], point[1]) - depth * t;
         positions.addAll([x, y, z]);
-        final shade = (0.66 - 0.34 * t).clamp(0.0, 1.0);
+        final angle = math.atan2(z - centerZ, x - centerX);
+        final strata = math.sin(y * 1.65 + math.sin(angle * 5.0) * 0.55) * 0.045;
+        final grain = math.sin(x * 0.73 + z * 0.91) * 0.022 +
+            math.cos(x * 1.31 - z * 0.57) * 0.016;
+        final shade = (0.66 - 0.34 * t + strata + grain)
+            .clamp(0.0, 1.0);
         colors.addAll([
           (shade * 0.91).clamp(0.0, 1.0),
           (shade * 0.82).clamp(0.0, 1.0),

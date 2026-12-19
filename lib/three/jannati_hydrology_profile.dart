@@ -56,6 +56,15 @@ class JannatiHydrologyProfile {
     var riverSamples=0,riverMissing=0,lakeSamples=0,lakeMissing=0;
     for(var i=0;i<riverRoute.samples.length;i+=12){final p=riverRoute.samples[i];if(sampleRiver(p.x,p.z)==null){riverMissing++;}else{riverSamples++;}}
     for(final lake in lakes){if(sampleLake(lake[0],lake[1])==null){lakeMissing++;}else{lakeSamples++;}}
-    return 'HYDROLOGY PROFILE | river=$riverSamples missing=$riverMissing lakeCenters=$lakeSamples missing=$lakeMissing riverDepth=$riverDepth fade=$riverFadeWidth lakeDepth=$lakeDepth shoreTransition=$shoreTransitionWidth';
+    final riverCentre = riverRoute.samples[riverRoute.samples.length ~/ 2];
+    final riverCentreSample = sampleRiver(riverCentre.x, riverCentre.z);
+    final firstLake = lakes.isEmpty ? null : sampleLake(lakes.first[0], lakes.first[1], lakeIndex: 0);
+    final riverClearance = riverCentreSample == null
+        ? double.nan
+        : riverCentreSample.waterHeight - riverCentreSample.bedHeight;
+    final lakeClearance = firstLake == null
+        ? double.nan
+        : firstLake.waterHeight - firstLake.bedHeight;
+    return 'HYDROLOGY PROFILE | river=$riverSamples missing=$riverMissing lakeCenters=$lakeSamples missing=$lakeMissing riverDepth=$riverDepth fade=$riverFadeWidth lakeDepth=$lakeDepth shoreTransition=$shoreTransitionWidth waterBedClearanceRiver=${riverClearance.toStringAsFixed(3)} lake=${lakeClearance.toStringAsFixed(3)}';
   }
 }

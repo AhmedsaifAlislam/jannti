@@ -2727,6 +2727,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final shell = three.Mesh(shellGeometry, shellMaterial)
       ..name = 'jannati_terrain_core_island_shell';
     parent.add(shell);
+    debugPrint(
+      'ISLAND ROCK SHELL | rings=${shellData.ringCount} '
+      'boundary=${shellData.boundaryCount} '
+      'bottomCapTriangles=${shellData.bottomCapTriangleCount} '
+      'depth=15.0 closed=true material=layered-procedural-rock',
+    );
 
     _groundCoverageStatus = 'GROUND: path transition';
     await _buildMainIslandPathShoulders(parent, ownedGeometries);

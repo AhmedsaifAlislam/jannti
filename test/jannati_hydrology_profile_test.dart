@@ -42,6 +42,7 @@ void main() {
     expect(centre.bedHeight, lessThan(centre.waterHeight));
     expect(centre.waterWeight, greaterThan(0.99));
     expect(centre.channelWeight, closeTo(1, 1e-6));
+    expect(centre.waterHeight - centre.bedHeight, closeTo(0.18, 1e-6));
 
     final innerShore = hydrology.sampleLake(
       lake[0] + lake[2],
@@ -75,5 +76,6 @@ void main() {
     expect(summary, contains('HYDROLOGY PROFILE'));
     expect(summary, contains('missing=0'));
     expect(summary, contains('lakeCenters=2'));
+    expect(summary, contains('waterBedClearanceRiver='));
   });
 }
