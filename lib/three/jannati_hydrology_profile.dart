@@ -1,0 +1,55 @@
+import 'dart:math' as math;
+import 'celestial_river_route.dart';
+import 'jannati_terrain_core.dart';
+import 'nature_layout.dart';
+
+/// Shared height contract for lakes, river beds and their bank transitions.
+class JannatiHydrologySample {
+  const JannatiHydrologySample({required this.groundHeight,required this.bedHeight,required this.waterHeight,required this.bankHeight,required this.waterWeight,required this.channelWeight});
+  final double groundHeight,bedHeight,waterHeight,bankHeight,waterWeight,channelWeight;
+}
+
+class JannatiHydrologyProfile {
+  JannatiHydrologyProfile({required this.terrain,CelestialRiverRoute? riverRoute,List<List<double>>? lakes,this.riverDepth=0.42,this.riverFadeWidth=3.0,this.lakeDepth=0.62,this.shoreTransitionWidth=3.5,this.riverWaterOffset=0.18,this.lakeWaterHeight=kNatureWaterY})
+    : riverRoute=riverRoute??kCelestialRiverRoute,lakes=List<List<double>>.unmodifiable((lakes??kNatureLakes).map((lake)=>List<double>.unmodifiable(lake))) {
+    for(final value in [riverDepth,riverFadeWidth,lakeDepth,shoreTransitionWidth,riverWaterOffset,lakeWaterHeight]) {if(!value.isFinite)throw ArgumentError('Hydrology values must be finite');}
+    if(riverDepth<=0||riverFadeWidth<=0||lakeDepth<=0||shoreTransitionWidth<=0||riverWaterOffset<=0)throw ArgumentError('Hydrology depths and widths must be positive');
+    for(final lake in this.lakes){if(lake.length<4||!lake.take(4).every((v)=>v.isFinite)||lake[2]<=0||lake[3]<=lake[2])throw ArgumentError('Each lake needs finite centre and valid water/shore radii');}
+  }
+  final JannatiTerrainCore terrain;
+  final CelestialRiverRoute riverRoute;
+  final List<List<double>> lakes;
+  final double riverDepth,riverFadeWidth,lakeDepth,shoreTransitionWidth,riverWaterOffset,lakeWaterHeight;
+  static double _smooth(double value){final t=value.clamp(0.0,1.0).toDouble();return t*t*(3-2*t);}
+  static double _smoothRange(double start,double end,double value){if(value<=start)return 0;if(value>=end)return 1;return _smooth((value-start)/(end-start));}
+
+  /// Channel cut and water ribbon share the exact Terrain Core sample.
+  JannatiHydrologySample? sampleRiver(double x,double z){
+    final ground=terrain.sampleAt(x,z);if(ground==null)return null;
+    final nearest=riverRoute.nearestSampleTo(x,z),halfWidth=riverRoute.halfWidthAt(nearest.sample.s);
+    final channelWeight=1-_smoothRange(halfWidth,halfWidth+riverFadeWidth,nearest.distance);
+    final bed=ground.height-riverDepth*channelWeight;
+    final waterWeight=1-_smoothRange(halfWidth*0.82,halfWidth,nearest.distance);
+    final water=bed+riverWaterOffset;
+    final bank=bed+(ground.height-bed)*_smoothRange(halfWidth,halfWidth+riverFadeWidth,nearest.distance);
+    return JannatiHydrologySample(groundHeight:ground.height,bedHeight:bed,waterHeight:water,bankHeight:bank,waterWeight:waterWeight,channelWeight:channelWeight);
+  }
+
+  /// Lake bed and shoreline return are radial profiles over authored footprints.
+  JannatiHydrologySample? sampleLake(double x,double z,{int? lakeIndex}){
+    final ground=terrain.sampleAt(x,z);if(ground==null)return null;
+    var bestIndex=-1;var bestDistance=double.infinity;
+    for(var i=0;i<lakes.length;i++){if(lakeIndex!=null&&i!=lakeIndex)continue;final lake=lakes[i];final distance=math.sqrt(math.pow(x-lake[0],2)+math.pow(z-lake[1],2));if(distance<bestDistance){bestDistance=distance;bestIndex=i;}}
+    if(bestIndex<0)return null;
+    final lake=lakes[bestIndex],basinWeight=1-_smoothRange(lake[2]*0.72,lake[2],bestDistance),shoreWeight=1-_smoothRange(lake[2],lake[3],bestDistance);
+    final bed=ground.height-lakeDepth*basinWeight,water=lakeWaterHeight,bank=bed+(ground.height-bed)*(1-shoreWeight);
+    return JannatiHydrologySample(groundHeight:ground.height,bedHeight:bed,waterHeight:water,bankHeight:bank,waterWeight:shoreWeight,channelWeight:basinWeight);
+  }
+
+  String auditSummary(){
+    var riverSamples=0,riverMissing=0,lakeSamples=0,lakeMissing=0;
+    for(var i=0;i<riverRoute.samples.length;i+=12){final p=riverRoute.samples[i];if(sampleRiver(p.x,p.z)==null){riverMissing++;}else{riverSamples++;}}
+    for(final lake in lakes){if(sampleLake(lake[0],lake[1])==null){lakeMissing++;}else{lakeSamples++;}}
+    return 'HYDROLOGY PROFILE | river=$riverSamples missing=$riverMissing lakeCenters=$lakeSamples missing=$lakeMissing riverDepth=$riverDepth fade=$riverFadeWidth lakeDepth=$lakeDepth shoreTransition=$shoreTransitionWidth';
+  }
+}

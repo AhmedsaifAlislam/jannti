@@ -61,6 +61,7 @@ jobs:
           test/procedural_paradise_test.dart
           test/jannati_independent_terrain_preview_test.dart
           test/jannati_terrain_shell_test.dart
+          test/jannati_hydrology_profile_test.dart
           test/celestial_river_test.dart
 
       - name: Build Flutter web preview with source maps
