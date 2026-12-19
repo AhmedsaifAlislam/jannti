@@ -3418,24 +3418,40 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     // Flutter's AssetBundle resolves web assets through AssetManifest. This
     // avoids three_dart's browser FileLoader/XHR path, whose callbacks are
     // currently left pending for these bundled GLBs on GitHub Pages.
-    final data = await rootBundle
-        .load(path)
-        .timeout(const Duration(seconds: 30));
+    // AssetBundle reads on the web can be delayed independently of GLTF
+    // parsing. PROD #267/#268 showed intermittent >30s reads for small,
+    // valid bundled files that succeeded on a later placement. Keep the
+    // asset-read budget separate from the parser budget so the diagnostics
+    // identify the stage that actually stalled.
+    final assetWatch = Stopwatch()..start();
+    final data = await rootBundle.load(path).timeout(
+      const Duration(seconds: 60),
+      onTimeout: () {
+        _recordPrototypeDiagnostic(
+          'GLB ASSET TIMEOUT $path | waitMs=${assetWatch.elapsedMilliseconds}',
+        );
+        throw TimeoutException('AssetBundle load timeout after 60s: $path');
+      },
+    );
     _recordPrototypeDiagnostic(
-      'GLB BYTES $path | bytes=${data.lengthInBytes}',
+      'GLB BYTES $path | bytes=${data.lengthInBytes} '
+      'assetLoadMs=${assetWatch.elapsedMilliseconds}',
     );
     final bytes = data.buffer.asUint8List(
       data.offsetInBytes,
       data.lengthInBytes,
     );
     final completer = Completer<dynamic>();
+    final parseWatch = Stopwatch()..start();
     try {
       final loader = three_jsm.GLTFLoader();
       final parseResult = loader.parse(
         bytes,
         '',
         (gltf) {
-          _recordPrototypeDiagnostic('GLB PARSE CALLBACK $path');
+          _recordPrototypeDiagnostic(
+            'GLB PARSE CALLBACK $path | parseMs=${parseWatch.elapsedMilliseconds}',
+          );
           if (!completer.isCompleted) completer.complete(gltf);
         },
         (error) {
@@ -3474,7 +3490,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         completer.completeError(error, stackTrace);
       }
     }
-    return completer.future.timeout(const Duration(seconds: 30));
+    return completer.future.timeout(
+      const Duration(seconds: 30),
+      onTimeout: () {
+        _recordPrototypeDiagnostic(
+          'GLB PARSE TIMEOUT $path | parseMs=${parseWatch.elapsedMilliseconds}',
+        );
+        throw TimeoutException('GLTF parse timeout after 30s: $path');
+      },
+    );
   }
 
   Future<three.Object3D> _loadNaturePackTemplate(String path) async {
