@@ -89,7 +89,12 @@ void main() {
     final channelName = surfaces.children.first.name;
     expect(channelName, contains('JannatiRiverChannelBedAndBanks'));
     expect(channelName, contains('|rows='));
-    expect(channelName, contains('|triangles='));
+    final rowCount = int.parse(channelName.split('|rows=').last.split('|').first);
+    final triangleCount = int.parse(
+      channelName.split('|triangles=').last,
+    );
+    expect(rowCount, greaterThan(0));
+    expect(triangleCount, greaterThan(0));
   });
 
   test('profile rejects invalid widths and radii', () {
