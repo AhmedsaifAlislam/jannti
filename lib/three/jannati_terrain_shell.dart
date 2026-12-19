@@ -136,7 +136,7 @@ class JannatiTerrainShell {
     }
 
     final vertices = List<int>.generate(polygon.length, (i) => i);
-    if (area < 0) vertices.reverse();
+    if (area < 0) vertices.setAll(0, vertices.reversed);
     final result = <(int, int, int)>[];
 
     bool insideTriangle(
