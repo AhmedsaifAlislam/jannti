@@ -1527,7 +1527,7 @@ Sparrow Sim لعبة استكشاف حي قصصي مبنية على Three.js Web
 
 ## 71. تنفيذ الحزمة الأولى — طبقة بيانات تحرير Terrain Core
 
-**Commit:** pending CI  
+**Commit:** `20fe5cd188e0d8c82097c04d3fc825a1bb631a66` — Workflow #260 succeeded  
 **النطاق المنفذ:**
 - إضافة `JannatiTerrainEditLayer` كطبقة غير مدمرة فوق `JannatiTerrainCore`؛ لا تعدّل قاعدة التضاريس الأصلية.
 - أدوات أولية: Raise / Lower / Flatten مع falloff ناعم.
@@ -1538,3 +1538,49 @@ Sparrow Sim لعبة استكشاف حي قصصي مبنية على Three.js Web
 - صيغة JSON بإصدار 1 مع round-trip validation.
 
 **حدود هذه الدفعة بصراحة:** الطبقة والاختبارات أُضيفت كبنية بيانات واستعلام CPU فقط. لم يتم بعد ربطها بـBufferGeometry المرئي أو أدوات واجهة المستخدم أو التخزين الدائم داخل حساب المستخدم. لذلك لا يُتوقع تغير بصري في المعاينة من هذه الدفعة وحدها. الخطوة التالية بعد CI هي بناء mesh adapter يطبق نفس edit layer على vertices ويعيد حساب normals داخل dirty bounds، ثم إثبات parity بين mesh query وCPU query قبل توصيل واجهة الفرشاة.
+
+
+## 72. مراجعة الجنة الأصلية — مرجع أساسي قبل ربط التحرير بالـMesh
+
+**المصدر:** `AhmedsaifAlislam/jannti`، فرع `main`، commit `6899de1c02b40fcd39f57ab7c21e3a837fd5d3c2`.  
+**نسخة مرجعية محفوظة:** [Jannati-Reference / jannati-original](https://github.com/AhmedsaifAlislam/Jannati-Reference/tree/main/jannati-original) — commit `cfc77c54fdefd6b0ccb4fd22474aaace6a6be8fd`.
+
+### ما الذي يجب الحفاظ عليه من الجنة الأصلية؟
+
+1. **التكوين البصري الأصلي:** 17 نوع Mesh من حزمة الطبيعة موزعة عبر 245 مصفوفة تحويل، مع بحيرتين، جبال، بلاطات مرج وممرات، محيط جزيرة غير منتظم، قشرة صخرية، هضبة القصور وفناؤها، جسر ونهر وشلالات وأصداف وأرخبيل. هذه ليست أرضًا عامة؛ إنها التكوين البصري الخاص بجنتي، ويجب أن تبقى baseline أثناء التطوير.
+2. **المحيط العضوي المقاس:** `kNatureOutline` مستخرج من حدود مثلثات المرج/الجبال/الشاطئ، وتستخدمه قشرة الجزيرة بدل bounding box مستطيل. هذا أفضل من إعادة بناء silhouette عشوائي.
+3. **الممر المائي كمصدر حقيقة واحد:** `CelestialRiverRoute` يبني مسار Catmull-Rom ويحسب العينات والعرض والخلوص والضفاف والمصبات وقيود الزرع من المسار نفسه.
+4. **قيود الزرع وإعادة التوطين:** أقنعة البحيرات والجبال والنهر، وحدود المرج، ومنطقة الرصف، ثم التحقق من المواقع المحفوظة وإعادة توطين غير الصالح منها.
+5. **معالجة خامات renderer الفعلية:** رفع RGBA عبر DataTexture، وضبط needsUpdate وmipmap، ومعالجة UV على الهندسة؛ هذه حلول مثبتة في مسار three_dart القديم ويجب إعادة التحقق منها قبل نقلها إلى renderer الحالي.
+6. **سلوك الزينة والحفظ:** فصل decor المؤقت عن مكافآت الغرس، مدة انتهاء 24 ساعة، حفظ النوع والموضع والمرحلة، وعدم إدخال العناصر غير المتتبعة في سجل المكافآت.
+
+### أهم اكتشاف يغيّر طريقة التنفيذ
+
+الجنة الأصلية **ليست Terrain Mesh واحدًا قابلًا للنحت**. معظم سطحها مؤلف من GLB tiles موضوعة يدويًا. ودالة `_calculateGroundElevation` في الشاشة الأصلية لا تستخرج ارتفاع سطح هذه البلاطات؛ إنها ترجع ارتفاع الهضبة داخل ellipse و`0.0` لباقي المرج. كذلك أقنعة البحيرات والجبال دائرية تقريبية. لذلك لا يصح وصل `JannatiTerrainEditLayer` مباشرة بهذه الدالة، ولا تطبيق displacement على كل GLB vertices؛ ذلك سيشوّه الجبال والبحيرات والمباني والجسر والطرق.
+
+### قرار التكامل المعتمد
+
+- الجنة الأصلية تظل **الـvisual baseline** ولا نستبدلها بسطح procedural فارغ.
+- نحدد هندسة السطح القابلة للتحرير من أنواع meadow/path المصرح بها فقط. الجبال والبحيرات والشاطئ والقشرة والهضبة والجسر والشلال والمباني تظل protected geometry مبدئيًا.
+- نحافظ على حدود المواد والـUVs؛ لا ندمج كل الأسطح في خامة واحدة.
+- نحول transforms الخاصة بالبلاطات إلى إحداثيات عالمية، ثم نبني spatial index للمثلثات ونحدد seam welding tolerance من قياسات الأصول، لا بالتخمين.
+- نجعل استعلام الارتفاع والـnormal يقرأ من نفس المثلثات المستخدمة في الرسم.
+- نطبق تعديلات الفرشاة داخل dirty regions فقط مع halo لإعادة حساب normals عند حدود المنطقة.
+- نعيد إسقاط النباتات والزينة على السطح الجديد، ونمنعها من مناطق المياه والمنشآت والممرات المحمية.
+
+### بوابة التنفيذ التالية — قبل تغيير الـMesh المرئي
+
+1. جرد GLB geometry والـmaterials للأنواع 8 و9 و10 في `kNatureMeshPaths` (meadow_a / meadow_b / meadow_path) والتحقق من indices والـUVs والـbounds بعد التحويلات الـ245.
+2. قياس التلامس والفجوات بين البلاطات، وتحديد vertices المشتركة/المتقاربة وتفاوت seam welding.
+3. بناء adapter تجريبي لا يغيّر المشهد الإنتاجي بعد، يخرج editable surface subset فقط.
+4. اختبار أن triangle query يطابق rendered mesh height/normal، وأن المناطق المحمية لا تتغير.
+5. بعد نجاح هذه البوابة فقط، توصيل `JannatiTerrainEditLayer` بالـBufferGeometry وتحديث vertices/normals ضمن dirty bounds.
+
+**الملفات المنسوخة إلى Jannati-Reference:**
+- `jannati-original/lib/screens/jannati_3d_screen.dart`
+- `jannati-original/lib/three/nature_layout.dart`
+- `jannati-original/lib/three/ground_texture.dart`
+- `jannati-original/lib/three/celestial_river_route.dart`
+- `jannati-original/README.md` — provenance والتحليل والقرار الهندسي.
+
+**حالة التغيير:** توثيق ومراجعة فقط في هذا commit؛ لا تغيير في runtime أو الأصول أو المشهد.
