@@ -123,11 +123,11 @@ three.DataTexture createProceduralMeadowTexture({int size = 256}) {
       final shade = broad * 7.0 + middle * 4.0;
       final offset = (y * size + x) * 4;
       bytes[offset] = (54 + shade + fibre * 8 + fleck * 0.55)
-          .round().clamp(0, 255);
+          .round().clamp(0, 255).toInt();
       bytes[offset + 1] = (94 + shade * 1.55 + fibre * 17 + fleck)
-          .round().clamp(0, 255);
+          .round().clamp(0, 255).toInt();
       bytes[offset + 2] = (38 + shade * 0.58 + fibre * 5 + fleck * 0.35)
-          .round().clamp(0, 255);
+          .round().clamp(0, 255).toInt();
       bytes[offset + 3] = 255;
     }
   }
