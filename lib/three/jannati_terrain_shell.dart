@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'jannati_terrain_core.dart';
 
 /// Geometry data for the tapered underside of the production island.
