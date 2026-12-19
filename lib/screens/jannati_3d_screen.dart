@@ -2457,9 +2457,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     Set<three.BufferGeometry> ownedGeometries,
   ) async {
     parent.updateMatrixWorld(true);
-    final edgeCounts = <String, int>{};
-    final edgeData = <String, List<double>>{};
-    final seenTriangles = <String>{};
+    final edgeCounts = <(int, int), int>{};
+    final edgeData = <(int, int), List<double>>{};
+    final seenTriangles = <(int, int, int)>{};
     var sourceMeshes = 0;
     var sourceTriangles = 0;
     var walkableTriangles = 0;
@@ -2467,10 +2467,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     var rejectedByMask = 0;
     var rejectedByTerrain = 0;
 
-    String vertexKey(double x, double z) =>
-        '${(x * 1000).round()},${(z * 1000).round()}';
-    String edgeKey(String a, String b) =>
-        a.compareTo(b) <= 0 ? '$a|$b' : '$b|$a';
+    int vertexKey(double x, double z) {
+      final qx = (x * 1000).round();
+      final qz = (z * 1000).round();
+      return (qx.toUnsigned(32) << 32) | qz.toUnsigned(32);
+    }
+    (int, int) edgeKey(int a, int b) => a <= b ? (a, b) : (b, a);
 
     void addEdge(
       three.Vector3 a,
@@ -2531,7 +2533,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         }
         final keys = [vertexKey(a.x, a.z), vertexKey(b.x, b.z),
           vertexKey(c.x, c.z)]..sort();
-        if (!seenTriangles.add(keys.join('|'))) continue;
+        if (!seenTriangles.add((keys[0], keys[1], keys[2]))) continue;
         walkableTriangles++;
         final centerX = (a.x + b.x + c.x) / 3;
         final centerZ = (a.z + b.z + c.z) / 3;
@@ -2590,8 +2592,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final outerBZ = bz + outZ * shoulderWidth;
       final sampleA = _mainIslandTerrainCore.heightOnMeshAt(outerAX, outerAZ);
       final sampleB = _mainIslandTerrainCore.heightOnMeshAt(outerBX, outerBZ);
-      if (_isProceduralMeadowPoint(outerAX, outerAZ) ||
-          _isProceduralMeadowPoint(outerBX, outerBZ)) {
+      if (_isProceduralMeadowPointFast(outerAX, outerAZ) ||
+          _isProceduralMeadowPointFast(outerBX, outerBZ)) {
         rejectedByMask++;
         continue;
       }
@@ -3551,10 +3553,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     holder.add(keel);
     _floatingIsletDetailMeshes++;
 
+    // One silhouette-breaking rock accent per islet is enough at this camera
+    // distance; three separate shard meshes per island added draw calls with
+    // almost no readable contribution.
     const shards = <({double x, double y, double z, double sx, double sy, double sz})>[
       (x: -0.30, y: -3.3, z: 0.22, sx: 0.28, sy: 0.20, sz: 0.25),
-      (x: 0.31, y: -4.1, z: -0.20, sx: 0.23, sy: 0.18, sz: 0.22),
-      (x: 0.08, y: -5.8, z: 0.34, sx: 0.19, sy: 0.16, sz: 0.18),
     ];
     for (final spot in shards) {
       final shard = three.Mesh(_floatingShardGeometry, _floatingShardMaterial)
@@ -3603,10 +3606,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     required double halfHeight,
     required double halfDepth,
   }) {
+    // Two readable grove clusters preserve the islet identity at the
+    // production camera distance without six extra mesh submissions.
     const trees = <({double x, double z, double scale})>[
       (x: -0.30, z: 0.12, scale: 1.00),
       (x: 0.24, z: 0.22, scale: 0.82),
-      (x: 0.02, z: -0.30, scale: 0.76),
     ];
     for (final spot in trees) {
       final x = halfWidth * spot.x;
