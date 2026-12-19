@@ -243,8 +243,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   int _natureLoadStarted = 0;
   int _natureLoadSucceeded = 0;
   int _natureLoadFailed = 0;
-  // GLTF parsing shares the WebGL event loop; serialize nature-pack loads.
-  Future<void> _natureGlbQueue = Future<void>.value();
+  // Keep at most two independent nature-pack loads/parses active. A single
+  // serialized queue let one stalled AssetBundle read block every later islet.
+  // Two lanes preserve a bound on parser pressure while avoiding head-of-line
+  // blocking across all six placements.
+  Future<void> _natureGlbQueuePrimary = Future<void>.value();
+  Future<void> _natureGlbQueueSecondary = Future<void>.value();
+  bool _nextNatureGlbUsesSecondary = false;
   // Parsed GLB templates are shared by path; each placed islet receives its own scene clone.
   final Map<String, Future<three.Object3D>> _naturePackTemplateCache = {};
 
@@ -3668,9 +3673,14 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _natureLoadStarted++;
     _recordPrototypeDiagnostic('GLB QUEUED $path | pos=($x,$y,$z) scale=$scale');
 
-    // One request/parse at a time: avoids starving the WebGL render loop and
-    // gives each asset an independent, stage-specific diagnostic.
-    _natureGlbQueue = _natureGlbQueue.then((_) async {
+    // Two bounded lanes prevent a stalled AssetBundle read from blocking
+    // every later placement, without launching all six GLTF parses at once.
+    final useSecondary = _nextNatureGlbUsesSecondary;
+    _nextNatureGlbUsesSecondary = !_nextNatureGlbUsesSecondary;
+    final queue = useSecondary
+        ? _natureGlbQueueSecondary
+        : _natureGlbQueuePrimary;
+    final scheduled = queue.then((_) async {
       try {
         if (_disposed) return;
         final template = await _loadNaturePackTemplate(path);
@@ -3748,6 +3758,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         );
       }
     });
+    if (useSecondary) {
+      _natureGlbQueueSecondary = scheduled;
+    } else {
+      _natureGlbQueuePrimary = scheduled;
+    }
   }
 
   /// حلقة أرخبيل تحيط بأفق الجزيرة من الجهات المختلفة.
