@@ -8145,12 +8145,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final fillLight = three.DirectionalLight(0x477D68, 0.22)
         ..position.set(-70, 35, -60);
       _scene.add(fillLight);
-      final prototypeRoot = ProceduralParadisePrototype.build();
+      final prototypeRoot = ProceduralParadisePrototype.buildTerrainEnginePreview();
       _scene.add(prototypeRoot);
-      // The preview returns before _buildSculptedTerrain(), so attach the
-      // floating nature-pack islands explicitly to the active prototype root.
-      _buildNaturePackIslands(prototypeRoot);
-      debugPrint('🪨 prototype archipelago requested: 9 floating islets');
+      debugPrint('TERRAIN ENGINE PREVIEW | independent core + boundary-derived cliff | vertices=${_mainIslandTerrainCore.mesh.vertexCount} triangles=${_mainIslandTerrainCore.mesh.triangleCount}');
       _loaded = true;
       setState(() {});
       WidgetsBinding.instance.addPostFrameCallback((_) => _bindScenePointer());

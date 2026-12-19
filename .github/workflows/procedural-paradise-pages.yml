@@ -59,6 +59,7 @@ jobs:
           test/meadow_vegetation_test.dart
           test/river_ground_tessellator_test.dart
           test/procedural_paradise_test.dart
+          test/jannati_independent_terrain_preview_test.dart
           test/celestial_river_test.dart
 
       - name: Build Flutter web preview with source maps

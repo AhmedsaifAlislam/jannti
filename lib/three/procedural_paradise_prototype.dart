@@ -3,6 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter_gl_flutterflow/flutter_gl.dart' show Float32Array;
 import 'package:three_dart_flutterflow/three_dart.dart' as three;
 
+import 'jannati_terrain_core.dart';
+import 'jannati_terrain_mesh_adapter.dart';
+import 'nature_layout.dart';
+
 /// Self-contained, asset-free terrain prototype for the next Jannati island.
 ///
 /// The preview screen invokes this module only in prototype mode. Keep it
@@ -13,6 +17,92 @@ class ProceduralParadisePrototype {
 
   /// Builds one coherent island: a continuous rolling terrain surface and a
   /// continuous cliff skirt. No GLB, image texture, or external asset is used.
+
+  /// Isolated preview of the independent terrain engine. The surface and
+  /// cliff lip are both derived from the same polygon and height field.
+  static three.Group buildTerrainEnginePreview() {
+    final terrain = JannatiTerrainCore(
+      boundary: kNatureOutline,
+      baseHeight: -0.04,
+      broadRelief: 1.15,
+      mediumRelief: 0.32,
+      fineRelief: 0.04,
+      coastDrop: 0.68,
+      coastWidth: 10.5,
+      maxEdgeLength: 6.5,
+      lookupCellSize: 8.0,
+    );
+    final root = three.Group()..name = 'jannati_independent_terrain_preview';
+    root.add(JannatiTerrainMeshAdapter.buildMesh(
+      terrain,
+      color: 0x71994C,
+    )..name = 'jannati_independent_terrain_surface');
+    root.add(_buildTerrainEngineCliff(terrain, depth: 12.0));
+    return root;
+  }
+
+  static three.Mesh _buildTerrainEngineCliff(
+    JannatiTerrainCore terrain, {
+    required double depth,
+  }) {
+    const profile = <(double, double)>[
+      (0.00, 1.000), (0.06, 1.018), (0.16, 1.006),
+      (0.29, 0.982), (0.44, 0.948), (0.60, 0.875),
+      (0.76, 0.755), (0.90, 0.565), (1.00, 0.30),
+    ];
+    final positions = <double>[];
+    final colors = <double>[];
+    final indices = <int>[];
+    final boundary = terrain.boundary;
+    for (var ring = 0; ring < profile.length; ring++) {
+      final t = profile[ring].$1;
+      final scale = profile[ring].$2;
+      for (final point in boundary) {
+        final x = point[0];
+        final z = point[1];
+        final y = terrain.heightAt(x, z) - depth * t;
+        final radialX = x * scale;
+        final radialZ = z * scale;
+        positions.addAll([radialX, y, radialZ]);
+        final shade = (0.68 - 0.34 * t).clamp(0.0, 1.0);
+        colors.addAll([shade * 0.92, shade * 0.86, shade * 0.76]);
+      }
+    }
+    final count = boundary.length;
+    for (var ring = 0; ring < profile.length - 1; ring++) {
+      for (var i = 0; i < count; i++) {
+        final next = (i + 1) % count;
+        final a = ring * count + i;
+        final b = (ring + 1) * count + i;
+        final c = ring * count + next;
+        final d = (ring + 1) * count + next;
+        indices.addAll([a, b, c, b, d, c]);
+      }
+    }
+    final geometry = three.BufferGeometry()
+      ..setAttribute(
+        'position',
+        three.Float32BufferAttribute(Float32Array.from(positions), 3),
+      )
+      ..setAttribute(
+        'color',
+        three.Float32BufferAttribute(Float32Array.from(colors), 3),
+      )
+      ..setIndex(indices)
+      ..computeVertexNormals()
+      ..computeBoundingBox()
+      ..computeBoundingSphere();
+    final material = three.MeshPhongMaterial({
+      'color': 0xFFFFFF,
+      'vertexColors': true,
+      'flatShading': false,
+      'side': three.DoubleSide,
+      'shininess': 4,
+    });
+    return three.Mesh(geometry, material)
+      ..name = 'jannati_independent_terrain_cliff';
+  }
+
   static three.Group build({
     int radialSegments = 96,
     int rings = 36,

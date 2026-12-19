@@ -68,7 +68,8 @@ class _JannatiProductionScenePreviewAppState
               ),
             );
           }
-          return const Jannati3DScreen();
+          final terrainPreview = Uri.base.queryParameters['terrain'] == '1';
+          return Jannati3DScreen(prototypeMode: terrainPreview);
         },
       ),
     );
