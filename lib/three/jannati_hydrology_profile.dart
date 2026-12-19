@@ -48,7 +48,8 @@ class JannatiHydrologyProfile {
     final bed=ground.height-lakeDepth*basinWeight;
     final water=lakeWaterHeight;
     final bank=bed+(ground.height-bed)*shoreBlend;
-    return JannatiHydrologySample(groundHeight:ground.height,bedHeight:bed,waterHeight:water,bankHeight:bank,waterWeight:shoreWeight,channelWeight:basinWeight);
+    final waterWeight=1-_smoothRange(lake[2]*0.92,lake[2],bestDistance);
+    return JannatiHydrologySample(groundHeight:ground.height,bedHeight:bed,waterHeight:water,bankHeight:bank,waterWeight:waterWeight,channelWeight:basinWeight);
   }
 
   String auditSummary(){

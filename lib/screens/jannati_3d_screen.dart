@@ -4563,9 +4563,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// والأرقام كلها في `celestial_river_route.dart`، فلا موضع مكتوب هنا.
   Future<void> _buildCelestialRiver() async {
     final hydrology = JannatiHydrologyProfile(terrain: _mainIslandTerrainCore);
-    final lakeBasins = JannatiHydrologyGeometry.buildLakeBasins(hydrology);
-    _scene.add(lakeBasins);
-    _recordPrototypeDiagnostic('${hydrology.auditSummary()} | lakeBasinMeshes=${lakeBasins.children.length}');
+    final hydrologySurfaces = JannatiHydrologyGeometry.buildLakeBasins(hydrology);
+    _scene.add(hydrologySurfaces);
+    _recordPrototypeDiagnostic('${hydrology.auditSummary()} | hydrologySurfaceMeshes=${hydrologySurfaces.children.length}');
     final river = await CelestialRiver.build(hydrology: hydrology);
     if (_disposed) return;
     _celestialRiver = river;
