@@ -1994,6 +1994,51 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final position = source.getAttribute('position');
     if (position == null || position.count < 3) return source;
     final uv = source.getAttribute('uv');
+    // Most authored path pieces are nowhere near the river. Reject those
+    // pieces using a cheap world-space AABB test before allocating triangle
+    // objects or querying the route's nearest sample for every face.
+    if (!refineWholeSurface) {
+      var routeMinX = double.infinity;
+      var routeMaxX = double.negativeInfinity;
+      var routeMinZ = double.infinity;
+      var routeMaxZ = double.negativeInfinity;
+      for (final point in kCelestialRiverControlPoints) {
+        routeMinX = min(routeMinX, point[0]).toDouble();
+        routeMaxX = max(routeMaxX, point[0]).toDouble();
+        routeMinZ = min(routeMinZ, point[1]).toDouble();
+        routeMaxZ = max(routeMaxZ, point[1]).toDouble();
+      }
+      final routeMargin =
+          _mainIslandTerrainProfile.riverChannelHalfWidth +
+          _mainIslandTerrainProfile.riverChannelFadeWidth +
+          kCelestialRiverKerbFootEdge + maximumEdgeLength;
+      routeMinX -= routeMargin;
+      routeMaxX += routeMargin;
+      routeMinZ -= routeMargin;
+      routeMaxZ += routeMargin;
+
+      var meshMinX = double.infinity;
+      var meshMaxX = double.negativeInfinity;
+      var meshMinZ = double.infinity;
+      var meshMaxZ = double.negativeInfinity;
+      for (var vertex = 0; vertex < position.count; vertex++) {
+        final x = position.getX(vertex);
+        final y = position.getY(vertex);
+        final z = position.getZ(vertex);
+        final worldX =
+            world[0] * x + world[4] * y + world[8] * z + world[12];
+        final worldZ =
+            world[2] * x + world[6] * y + world[10] * z + world[14];
+        meshMinX = min(meshMinX, worldX).toDouble();
+        meshMaxX = max(meshMaxX, worldX).toDouble();
+        meshMinZ = min(meshMinZ, worldZ).toDouble();
+        meshMaxZ = max(meshMaxZ, worldZ).toDouble();
+      }
+      if (meshMaxX < routeMinX || meshMinX > routeMaxX ||
+          meshMaxZ < routeMinZ || meshMinZ > routeMaxZ) {
+        return source;
+      }
+    }
     final sourceIndex = source.index;
     final count = sourceIndex == null ? position.count : sourceIndex.count;
     final triangles = <GroundMeshTriangle>[];
