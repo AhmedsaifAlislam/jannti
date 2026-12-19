@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -94,4 +95,54 @@ Future<three.DataTexture?> loadGroundTexture(
   } finally {
     image?.dispose();
   }
+}
+
+
+/// Seamless, low-frequency meadow surface with fine grass fibres and sparse
+/// mineral/flower flecks. Generated once as a small RGBA DataTexture so the
+/// island no longer repeats the coarse square grass_base photograph.
+three.DataTexture createProceduralMeadowTexture({int size = 256}) {
+  final bytes = Uint8List(size * size * 4);
+  final tau = math.pi * 2.0;
+  for (var y = 0; y < size; y++) {
+    final v = y / size * tau;
+    for (var x = 0; x < size; x++) {
+      final u = x / size * tau;
+      final broad = math.sin(3 * u + 2 * v) * 0.48 +
+          math.cos(2 * u - 5 * v) * 0.32 +
+          math.sin(4 * u + 3 * v) * 0.20;
+      final middle = math.sin(17 * u + 11 * v) * 0.45 +
+          math.cos(23 * u - 19 * v) * 0.35 +
+          math.sin(29 * u + 7 * v) * 0.20;
+      final fibreWave = math.sin(71 * u + 9 * math.sin(5 * v) +
+          4 * math.cos(3 * u + 7 * v));
+      final fibre = math.pow(fibreWave.abs(), 10).toDouble();
+      final fleckWave = math.sin(37 * u + 31 * v) *
+          math.cos(41 * v - 13 * u);
+      final fleck = math.pow(math.max(0.0, fleckWave - 0.91), 2) * 8.0;
+      final shade = broad * 7.0 + middle * 4.0;
+      final offset = (y * size + x) * 4;
+      bytes[offset] = (54 + shade + fibre * 8 + fleck * 0.55)
+          .round().clamp(0, 255);
+      bytes[offset + 1] = (94 + shade * 1.55 + fibre * 17 + fleck)
+          .round().clamp(0, 255);
+      bytes[offset + 2] = (38 + shade * 0.58 + fibre * 5 + fleck * 0.35)
+          .round().clamp(0, 255);
+      bytes[offset + 3] = 255;
+    }
+  }
+  return three.DataTexture(
+    Uint8Array.from(bytes),
+    size,
+    size,
+    three.RGBAFormat,
+    three.UnsignedByteType,
+  )
+    ..name = 'JANNATI_Procedural_Meadow_Surface'
+    ..wrapS = three.RepeatWrapping
+    ..wrapT = three.RepeatWrapping
+    ..magFilter = three.LinearFilter
+    ..minFilter = three.LinearFilter
+    ..generateMipmaps = false
+    ..needsUpdate = true;
 }

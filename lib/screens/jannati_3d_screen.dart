@@ -1680,6 +1680,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           }
           // Capture the real world-space footprint after instance transforms,
           // reference compensation, path scaling and ground sculpting.
+          // Path placements do not feed nature-anchor diagnostics. Avoid a second
+          // full vertex transform pass over all 50 path copies after sculpting.
+          if (!(groundOnly && i == 10)) {
           copy.traverse((node) {
             if (node is! three.Mesh) return;
             final geometry = node.geometry;
@@ -1747,6 +1750,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               }
             }
           });
+          }
           if (baseVertexSamples.isNotEmpty) {
             var lowestY = double.infinity;
             for (final vertex in baseVertexSamples) {
@@ -2284,7 +2288,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       positions.addAll([v.x, v.y, v.z]);
       normals.addAll([v.normalX, v.normalY, v.normalZ]);
       // World-space UVs preserve one natural grass scale over the whole island.
-      uvs.addAll([v.x / 14.0, v.z / 14.0]);
+      uvs.addAll([v.x / 34.0, v.z / 34.0]);
 
       final coast =
           _mainIslandTerrainCore.biomeAt(v.x, v.z) == JannatiTerrainBiome.coast;
@@ -2298,23 +2302,29 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       // Low-frequency, deterministic modulation avoids a flat vertex tint.
       // Elevation and slope provide a restrained biome read without adding
       // another texture sample, shader, or draw call.
-      final broad = sin(v.x * 0.071 + v.z * 0.043) * 0.025;
-      final medium = cos(v.x * 0.19 - v.z * 0.13) * 0.016;
-      final variation = (0.982 + broad + medium).clamp(0.93, 1.02);
+      // Distinct but continuous meadow biomes: lush lowlands, cooler uplands,
+      // a warm coastal grass/sand transition, and exposed earthy slopes.
+      // The generated seamless texture supplies fine detail; vertex colours
+      // carry broad landform response without a second tiled photograph.
+      final broad = sin(v.x * 0.071 + v.z * 0.043) * 0.045;
+      final medium = cos(v.x * 0.19 - v.z * 0.13) * 0.025;
+      final fine = sin(v.x * 0.47 + v.z * 0.39) * 0.012;
+      final variation = (1.0 + broad + medium + fine).clamp(0.86, 1.12);
       final lowland = coast
-          ? const [0.88, 0.91, 0.79]
-          : const [0.86, 0.97, 0.79];
+          ? const [0.98, 0.91, 0.72]
+          : const [0.91, 1.02, 0.82];
       final upland = coast
-          ? const [0.82, 0.86, 0.72]
-          : const [0.80, 0.91, 0.73];
+          ? const [0.91, 0.89, 0.76]
+          : const [0.82, 0.94, 0.73];
       final slopeTint = coast
-          ? const [0.96, 0.96, 0.91]
-          : const [0.94, 0.95, 0.90];
+          ? const [1.02, 0.91, 0.72]
+          : const [0.91, 0.86, 0.70];
       colors.addAll(List<double>.generate(3, (channel) {
         final land = lowland[channel] +
             (upland[channel] - lowland[channel]) * elevation;
-        final blended = land * (1.0 - slope * 0.22) +
-            slopeTint[channel] * slope * 0.22;
+        final exposed = (slope * 0.34).clamp(0.0, 0.34);
+        final blended = land * (1.0 - exposed) +
+            slopeTint[channel] * exposed;
         return (blended * variation).clamp(0.0, 1.0).toDouble();
       }));
       return index;
@@ -2372,15 +2382,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       'emissive': 0x101D0B,
     });
     _proceduralMeadowMaterial = material;
-    final texture = _meadowTerrainTexture;
-    if (texture != null) material.map = texture;
+    final texture =
+        _meadowTerrainTexture ??= createProceduralMeadowTexture();
+    material.map = texture;
     final mesh = three.Mesh(geometry, material)
       ..name = 'jannati_procedural_terrain_core';
     final message =
         'TERRAIN CORE ACTIVE | vertices=${positions.length ~/ 3} '
         'triangles=${indices.length ~/ 3} masked=$maskedFaces '
         'maxEdge=${_mainIslandTerrainCore.maxEdgeLength.toStringAsFixed(1)} '
-        'texture=${texture == null ? "pending" : "grass_base"} '
+        'texture=procedural-meadow-256 '
         'surfaceColor=elevation+slope-biome '
         'coreBuildMs=${_mainIslandTerrainCore.constructionMilliseconds}';
     debugPrint(message);
@@ -2630,7 +2641,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         'vertices=${_mainIslandTerrainCore.mesh.vertexCount} '
         'triangles=${_mainIslandTerrainCore.mesh.triangleCount} '
         'maxEdge=${_mainIslandTerrainCore.maxEdgeLength.toStringAsFixed(1)} '
-        'surface=grass_base+elevation-slope-biome-color '
+        'surface=procedural-meadow+coast-upland-slope-palette '
         'relief=broad:1.15 medium:0.32 fine:0.04 coast:0.68/10.5';
     debugPrint(message);
     _recordPrototypeDiagnostic(message);
@@ -3731,18 +3742,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     if (_groundTexturesRequested) return;
     _groundTexturesRequested = true;
 
-    final grass = await loadGroundTexture(kGrassBaseTexture, mirrored: true);
-    final mounds = await loadGroundTexture(kGroundSpotTexture, mirrored: true);
-    final cliff = await loadGroundTexture(kCliffRockTexture);
+    final groundMaps = await Future.wait([
+      loadGroundTexture(kGroundSpotTexture, mirrored: true),
+      loadGroundTexture(kCliffRockTexture),
+    ]);
+    final mounds = groundMaps[0];
+    final cliff = groundMaps[1];
 
     if (!mounted) return;
 
-    if (grass != null) {
-      _meadowTerrainTexture = grass;
-      _proceduralMeadowMaterial
-        ?..map = grass
-        ..needsUpdate = true;
-    }
     if (mounds != null) {
       _moundMat
         ?..map = mounds
@@ -3757,7 +3765,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     }
 
     _recordPrototypeDiagnostic(
-      'GROUND TEXTURE LOAD | grass=${grass == null ? "failed" : "ready"} '
+      'GROUND TEXTURE LOAD | grass=procedural-ready '
       'mounds=${mounds == null ? "failed" : "ready"} '
       'cliff=${cliff == null ? "failed" : "ready"} '
       'meadowMaterial=${_proceduralMeadowMaterial == null ? "deferred" : "bound"}',
