@@ -8147,7 +8147,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       _scene.add(fillLight);
       final prototypeRoot = ProceduralParadisePrototype.buildTerrainEnginePreview();
       _scene.add(prototypeRoot);
-      debugPrint('TERRAIN ENGINE PREVIEW | independent core + boundary-derived cliff | vertices=${_mainIslandTerrainCore.mesh.vertexCount} triangles=${_mainIslandTerrainCore.mesh.triangleCount}');
+      debugPrint('TERRAIN ENGINE PREVIEW | independent core mesh + boundary-derived cliff | legacy meadow and production data untouched');
       _loaded = true;
       setState(() {});
       WidgetsBinding.instance.addPostFrameCallback((_) => _bindScenePointer());
