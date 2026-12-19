@@ -140,8 +140,8 @@ class JannatiTerrainShell {
     final edgeVertices = <String, (int, int)>{};
 
     void addEdge(int first, int second) {
-      final low = math.min(first, second);
-      final high = math.max(first, second);
+      final low = first < second ? first : second;
+      final high = first < second ? second : first;
       final key = '$low:$high';
       edgeCounts.update(key, (count) => count + 1, ifAbsent: () => 1);
       edgeVertices[key] = (low, high);
