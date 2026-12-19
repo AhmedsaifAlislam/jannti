@@ -94,8 +94,7 @@ class JannatiHydrologyGeometry {
   /// and waterfall remain continuous and are still built by CelestialRiver.
   static double _validLateralReach(
     JannatiHydrologyProfile hydrology,
-    double x,
-    double z,
+    dynamic routeSample,
     double direction,
     double maximumReach,
   ) {
@@ -103,7 +102,8 @@ class JannatiHydrologyGeometry {
     var reach = 0.0;
     for (var i = 1; i <= probes; i++) {
       final distance = maximumReach * i / probes;
-      final sample = hydrology.sampleRiver(x + direction * distance, z);
+      final point = routeSample.offset(direction * distance);
+      final sample = hydrology.sampleRiver(point[0], point[1]);
       if (sample == null) break;
       reach = distance;
     }
@@ -121,14 +121,11 @@ class JannatiHydrologyGeometry {
     final indices = <int>[];
     final rows = <({int routeIndex, int baseVertex})>[];
     const lateralSteps = 7;
-    const reachProbes = 24;
     final route = hydrology.riverRoute;
     var clippedRows = 0;
     var skippedRows = 0;
     var disconnectedGaps = 0;
     var previousRouteIndex = -2;
-    final maximumReach = route.halfWidthAt(route.samples.first.s) +
-        hydrology.riverFadeWidth;
 
     for (var row = 0; row < route.samples.length; row++) {
       final routeSample = route.samples[row];
@@ -141,10 +138,10 @@ class JannatiHydrologyGeometry {
       final halfWidth = route.halfWidthAt(routeSample.s);
       final maxReach = halfWidth + hydrology.riverFadeWidth;
       final leftReach = _validLateralReach(
-        hydrology, routeSample.x, routeSample.z, 1.0, maxReach,
+        hydrology, routeSample, 1.0, maxReach,
       );
       final rightReach = _validLateralReach(
-        hydrology, routeSample.x, routeSample.z, -1.0, maxReach,
+        hydrology, routeSample, -1.0, maxReach,
       );
       if (leftReach + rightReach < 0.5) {
         skippedRows++;
