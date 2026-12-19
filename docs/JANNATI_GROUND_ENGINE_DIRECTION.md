@@ -1219,3 +1219,307 @@ Pocket World يبني كوكبًا/كرة Terrarium صغيرة، وليس جزي
 - إجراء اختبار اتساق: `mesh height == surface query height` وnormal parity عند نقاط عينة موزعة، بما فيها حدود الطريق والماء والحواف.
 
 **حالة التحليل:** تمت مراجعة المراجع الستة الأساسية وتوثيقها. لا توجد حاجة الآن إلى تحليل مرجع سابع ضمن مجموعة Jannati-Reference. الخطوة التالية بعد اعتماد هذا التحليل هي تحويل العقد المعماري إلى خطة تنفيذ متكاملة ومراحل قبول، ثم تنفيذ حزمة واحدة مترابطة بدل تغييرات صغيرة متفرقة. هذا التحديث توثيقي فقط ولا يغير المشهد أو الكود التشغيلي.
+
+
+## 65. تدقيق شامل لمستودع Jannati-Reference — جرد المصادر الفعلية
+
+أُعيد فحص شجرة المستودع كاملة، وليس README وحده. عند المراجعة كان الجذر يحتوي على 331 مدخلًا موزعة على ثمانية مجلدات مشاريع:
+
+1. \`pocket-world-terrarium\`
+2. \`geminisland\`
+3. \`clockwork-sanctum\`
+4. \`courier-field\`
+5. \`alpine-peak\`
+6. \`pelican-campus-quest\`
+7. \`3d-gpu-fur-simulation\`
+8. \`sparrow-sim\`
+
+README يسرد المشروعات الستة الأولى فقط؛ لذلك كان هناك مصدران فعليان غير مدرجين في فهرس README وغير داخلين في التحليل السابق. تمت مراجعتهما في القسمين 66 و67. هذه نتيجة جرد الشجرة في الفرع \`main\` لمستودع المراجع، وليست حكمًا على أي ملفات غير موجودة في هذه النسخة.
+
+## 66. المصدر الإضافي الأول — 3D GPU Fur Simulation / Grass Painter
+
+**الملفات التي فُحصت:** \`grassMain.js\`, \`grassShaders.js\`, \`grassUI.js\`, \`furSystem.js\`, \`furShaders.js\`, \`gpuPhysics.js\`, \`metadata.json\`.
+
+### فصل نظامين مختلفين داخل المشروع
+
+- **Grass Painter:** محرر رقعة تربة يتيح رسم نمو العشب وتمشيطه ومسحه.
+- **Creature Fur:** نظام فرو لحيوان ثلاثي الأبعاد؛ يستخدم طبقات shell وstrands ومحاكاة Verlet على GPU. لا ينبغي الخلط بينه وبين نظام العشب.
+
+### Grass Painter — خريطة النمو والتفاعل
+
+- رقعة التربة ذات مساحة 160×160 في إعداد المشهد، وخريطة النمو 256×256 RGBA.
+- R تخزن شدة نمو العشب، وG/B تخزنان اتجاه التمشيط، وA تحمل تباينًا ثابتًا لكل موضع.
+- أدوات الفرشاة: \`grow\`, \`erase\`, \`comb\`، مع radius وstrength وsoftness.
+- \`Raycaster\` يحدد نقطة التصادم مع الأرض ويحوّل UV إلى إحداثيات خريطة النمو.
+- \`applyInterpolatedStroke\` يستوفي المسافة بين مواضع المؤشر بخطوات تعتمد على حجم الفرشاة؛ هذا يمنع الفراغات عند حركة المؤشر السريعة.
+- عند تحرير الزر ينتهي stroke؛ وعند تثبيت المؤشر مع استمرار الضغط، يستمر التغيير بمعدل مرتبط بزمن الإطار.
+- العشب يستخدم InstancedBufferGeometry وبيانات موضع/UV/seed/yaw لكل شفرة. الـShader يقرأ خريطة النمو ويخفض أو يخفي الشفرات غير النامية دون إعادة بناء كل هندسة العشب.
+- اتجاه التمشيط يوجه الشفرات، والرياح تحركها بموجات مكانية، والفرشاة نفسها تدفع الشفرات القريبة أثناء المعاينة.
+- خامة التربة تُولد إجرائيًا بدقة 512 مع multi-octave tileable noise وAlbedo وNormal مشتقين من height field.
+
+### Creature Fur — ما يمكن وما لا يمكن نقله
+
+- وضع GPU الكامل يعلن 64 shell و60,000 strand مع GPGPU Verlet على شبكة 128×128.
+- وضع WebGL أخف يستخدم 32 shell و26,000 strand ومحاكاة تحليلية بدل GPGPU.
+- توجد استجابة للمؤشر والرياح والقص/التمشيط مع fallback عند تعذر تهيئة GPU computation.
+- هذا مفيد كمرجع لتصميم fallback بين قدرات الأجهزة، لكنه ليس نظامًا مناسبًا لنباتات المرج: كلفة shell/strand والمحاكاة أكبر من احتياج JANNATI، ولا نحتاج نقل فيزياء الفرو.
+
+### ما نأخذه إلى JANNATI
+
+1. فصل كثافة العشب واتجاهه وتنوعه عن هندسة الشفرات نفسها، وتخزينها في خرائط بيانات قابلة للتحرير.
+2. فرشاة Grow/Erase/Comb مستمرة مع stroke interpolation وfalloff قابل للتحكم.
+3. عرض Preview للفرشاة فوق السطح، مع تحديث GPU مرة واحدة بعد دفعة التغييرات بدل رفع texture بعد كل stamp.
+4. إبقاء التوزيع الحتمي والـseed لكل موضع؛ تغيير density لا يعيد توليد هوية كل النباتات.
+5. إعادة استخدام نفس المبدأ لاحقًا لطلاء الزهور والشجيرات، مع أقنعة استبعاد الطرق والماء والمنشآت.
+
+### القيود
+
+- الملفات التي فُحصت لا تقدم Undo/Redo وحفظ مشروع متكاملين لخرائط النمو.
+- لا يوجد في مسار Grass Painter عقد واضح لتخزين بيانات المستخدم واستعادتها أو تنظيف كل listeners/RAF عند التخلص من المشهد.
+- \`grassMesh.frustumCulled = false\` في هذا المثال؛ لا ننقل تعطيل frustum culling على نطاق مرج JANNATI.
+- الأرقام التسويقية مثل 100,000 شفرة لا تصلح ميزانية افتراضية لجنتي؛ نحدد العدد من قياسات الأجهزة الفعلية.
+
+**القرار:** هذا مصدر مباشر لوضع طلاء النباتات وتخصيص مظهرها، وليس محرك أرض أو نظام حفظ. نعيد تنفيذ الفكرة على خريطة نباتات مرتبطة بـTerrain Core، ونضيف الحفظ والتراجع والـmasks من معمارية JANNATI.
+
+## 67. المصدر الإضافي الثاني — Sparrow Sim
+
+**الملفات التي فُحصت:** \`geometry/Sculptor.ts\`, \`world/PropFactory.ts\`, \`world/CityBlockBuilder.ts\`, \`physics/PhysicsWorld.ts\`, \`GameApp.ts\`, \`rendering/StorybookMaterial.ts\`, \`metadata.json\`.
+
+### ما هو المشروع فعليًا
+
+Sparrow Sim لعبة استكشاف حي قصصي مبنية على Three.js WebGPU، وليست محرر تضاريس. يحتوي \`CityBlockBuilder.ts\` على بناء يدوي/إجرائي كثيف لكتل الحي والمباني والحدائق والأثاث والتفاصيل، مع تجميع أجزاء ثابتة في meshes حسب المنطقة والمادة.
+
+### Sculptor — هندسة الزينة والأشكال العضوية
+
+- \`loftOrganicHull\` يبني سطحًا عضويًا من محطات متتابعة، مع استيفاء Hermite غير منتظم C1 لتقليل الكسور بين المقاطع.
+- \`taperedTube\` يبني جذوعًا وأغصانًا من مسارات Catmull-Rom مع أنصاف أقطار متدرجة وFrenet frames.
+- \`buildScallopedFoliagePadGeometry\` و\`buildOrganicTreeParts\` يبنيان شجرة متعددة الجذوع والأغصان وطبقات تيجان ورقية، مع seed لتغيير الميل والاتجاه والاختلافات.
+- \`paintGeometry\` يطبع ألوانًا vertex-based، وcontact AO تقريبيًا، مع قوالب هندسية cached للمجسمات المتكررة.
+- \`mergeParts\` يدمج أجزاء المجسم في Geometry واحدة عندما تكون مناسبة.
+
+### PropFactory والفيزياء
+
+- \`PropFactory\` يفصل تعريف/إنشاء Geometry الزينة عن عملية spawn، ويستخدم \`geoCache\` بمفاتيح مستقرة.
+- العناصر التفاعلية لها معرفات وأنواع وcollider shapes، وتدخل إلى \`PhysicsWorld\` بدل أن تكون meshes مرئية فقط.
+- \`PhysicsWorld\` يقدم ground raycast يعيد نقطة التصادم والـnormal، وتصنيفات collision groups، وإزالة العناصر وتحرير مواردها.
+- الموارد الموسومة \`sharedCached\` لا تُحرر عند حذف نسخة عنصر واحدة؛ هذا يمنع تلف نسخ أخرى تستخدم Geometry نفسها.
+- \`CityBlockBuilder\` يجمع أجزاء ثابتة كثيرة في مجموعات meshes حسب المنطقة والمادة، بينما يترك الأجزاء المتحركة والتفاعلية منفصلة.
+- \`StorybookMaterial.ts\` يعتمد \`three/webgpu\` وTSL وNodeMaterial، وله caches للمواد وتأثيرات cel-shading وهواء/ماء متحرك.
+
+### ما نأخذه إلى JANNATI
+
+1. بناء أشجار وشجيرات وزينة عضوية عالية الجودة من أجزاء مولدة ثم دمجها حسب المادة.
+2. فصل Catalog/Factory عن placement: الكتالوج يعرف factory والخصائص، ونظام التحرير يقرر أين وكيف يوضع العنصر.
+3. تعريف footprint/collider لكل عنصر، واستخدام Surface Query وnormal لضبط التثبيت والاصطدام.
+4. مشاركة Geometry والمواد مع ownership واضح، وعدم التخلص من الأصل المشترك عند حذف instance.
+5. تجميع التفاصيل الثابتة، مع إبقاء العناصر الفريدة أو المتحركة مستقلة.
+
+### ما لا ننقله
+
+- لا ننقل مدينة Sparrow أو هندستها اليدوية إلى مرج JANNATI.
+- لا ننقل اعتماد \`three/webgpu\` وTSL إلى مشهد JANNATI الحالي؛ يجب أن يظل التنفيذ متوافقًا مع مسار Three.js/Flutter الحالي ما لم نقرر ترقية renderer مستقلة ومختبرة.
+- لا نستخدم \`CityBlockBuilder\` كـTerrain Engine؛ لا يقدم heightfield sculpting أو surface query عامًا للمرج.
+- Cache Geometry في PropFactory مفيد، لكن يجب أن يملك JANNATI سياسة إبطال/تخلص شاملة للمخازن المشتركة عند إغلاق المشهد.
+
+**القرار:** Sparrow مصدر إضافي لتصنيع الزينة، والأشجار العضوية، وبيانات التصادم، وإدارة الأصول التفاعلية. ليس مصدرًا لتشكيل الأرض.
+
+## 68. مراجعة معمقة للمراجع الستة — ما كشفه التدقيق الإضافي
+
+### GeminIsland
+
+توسعت المراجعة من \`meadow_engine.js\` إلى \`voxel_dsl.ts\`, \`voxel_audit.ts\`, \`types.ts\`, \`neon_sculptor.ts\`, \`town_planner.ts\`, \`seed_world.ts\`, \`world_store.ts\`.
+
+- \`types.ts\` يفصل بيانات الإنشاءات والـprops والمسارات ومناطق التضاريس في نماذج بيانات مستقلة.
+- \`voxel_dsl.ts\` يوفر عمليات بناء/نحت voxel مثل box وroundedBox وcylinder وsphere وarch وclear وvoxels، مع ألوان وأحجام وتصنيفات وfootprints.
+- \`neon_sculptor.ts\` يستخدم Blueprint قابلًا للتحقق قبل إدخاله إلى العالم؛ ويحدد اتجاه الواجهة ونقطة التلامس مع الأرض وحدود حجم العنصر وأجزاءه المتحركة.
+- \`voxel_audit.ts\` يراجع التداخلات ثلاثية الأبعاد، والـcoplanar Z-fighting، وملامسة الأرض، وتقاطع المسارات، ويقدم إصلاحات هندسية.
+- \`town_planner.ts\` يعالج محاذاة المباني إلى واجهات الطرق، وتخطيط المسارات وتطبيعها.
+- \`world_store.ts\` ينسق حالة العالم والإنشاءات والمسارات والـprops ومناطق التضاريس والحفظ/التحميل في الجانب الخادمي.
+
+**القيمة الجديدة:** أقوى من مجرد ساحل الجزيرة؛ إنه مرجع لنظام بيانات إنشاءات ومسارات قابل للتدقيق، ولـfootprints ومنع التداخل. لكن الـvoxel blueprint ليس تمثيلًا مناسبًا لأرض JANNATI المستمرة، ولا ينبغي تحويل Terrain Core إلى voxels.
+
+### Alpine Peak
+
+توسعت المراجعة إلى \`world.js\`, \`simulation.js\`, \`ui.js\`, \`atlas_data.js\` وملفات الصور نفسها.
+
+- \`world.js\` يدير شبكة corner heights وقيود الميل وأدوات النحت متعددة الخلايا.
+- الأدوات تشمل raise/lower/level، massif/cirque/plateau، smooth وcorridor، إلى جانب طلاء الأسطح.
+- \`simulation.js\` يحتوي snapshot Undo/Redo بسعة 30 خطوة، وserialize/deserialize لحالة العالم.
+- \`atlas_data.js\` ملف مولد يربط أسماء الصور بمستطيلات داخل الأطالس، ويدير aliases وإطارات الحركة والصور المصغرة.
+- فحص الصور أكد أنها Pixel-Art Isometric atlas: بلاطات أرض وطرق ومبانٍ وزينة، وليست خرائط PBR.
+
+**القيمة الجديدة:** سجل التحرير والحفظ والتراجع وأدوات النحت/الطلاء جزء من مرجع Alpine، وليس مجرد شكل التضاريس. نأخذ نموذج عمليات التحرير والـhistory، لا grid cells أو renderer الإيزومتري أو atlas sprites كخامات Three.js.
+
+### Pelican Campus
+
+توسعت المراجعة إلى \`v5_aaa_environment.js\`, \`materials.js\`, \`nano_textures.js\`.
+
+- \`buildV5Asphalt1024PbrSet\` يبني خامات أسفلت procedural بدقة 1024.
+- \`buildV5SierraGraniteCurb1024PbrSet\` يبني مجموعة خامات البردورة.
+- \`buildV5SandstonePaversAndEdging1024PbrSet\` يبني الرصف والحواف.
+- \`packOrmFromHeightAndRoughness\` يدمج AO/Roughness/Metalness/Height في قناة RGBA واحدة، و\`heightBufferToNormalRgba\` يحسب Normal من الارتفاع.
+- \`signedCampusAsphaltClearance\` و\`signedCampusCarriagewayClearance\` و\`isCampusGrassAllowedAt\` تمثل قواعد منع هندسية قابلة للاختبار.
+- نظام العشب لديه culling وupdate وdispose صريح، بخلاف مسار الملء الاحتياطي الذي سبق التنبيه إلى أنه لا يعيد دائمًا اختبار قناع الاستبعاد.
+- \`auditAndGroundPropsZeroFloat\` يراجع ارتفاع قواعد العناصر ويصحح الانحراف عن سطحها.
+
+**القيمة الجديدة:** نظام الطريق والبردورة ليس مجرد خامة؛ هو Geometry profile + PBR maps + clearance + grounding audit. هذا هو النمط الذي نحتاجه للممرات في جنتي.
+
+### Pocket World Terrarium
+
+توسعت المراجعة إلى \`App.tsx\`, \`PlanetTerrain.ts\`, \`MiniatureObjects.ts\`.
+
+- واجهة التحرير تصنف الأدوات إلى فئات، وتدير العنصر المختار والأدوات وأعداد الكائنات.
+- \`MiniatureObjects.ts\` يقدم مكتبة إنشاءات تشمل المنازل والطواحين والمنارات والآبار والأسوار والممرات والأشجار والزهور والمراسي والفوانيس وغيرها.
+- \`PlacedObjectEntity\` يفصل نوع العنصر وبعض مراجع الحركة/المواد عن المشهد.
+- \`PlanetTerrain.ts\` يوفر \`sculptAtDirection\` وأدوات raise/lower/mountain/lake مع falloff.
+- السطح كروي Icosahedron؛ بعض الاستعلامات تعتمد أقرب vertex/facet، وبعد النحت يعاد بناء بيانات الشبكة والمحاذاة على نطاق واسع.
+
+**القيمة الجديدة:** مكتبة العناصر والـtool taxonomy وسير اختيار/إضافة العناصر أقوى مرجع لواجهة تخصيص العالم. لكن التفاعل المراجع يعتمد click-to-sculpt ولا يثبت محرر stroke مستمرًا للنحت؛ ولا ننقل البحث الخطي أو إعادة البناء الكامل إلى أرض جنتي.
+
+### Clockwork Sanctum
+
+توسعت المراجعة إلى \`world.js\` و\`textures.js\` كاملين على مستوى دوال بناء القناة والخامات.
+
+- \`channelProfileY\` و\`channelCornerProfileY\` تستخدمان لبناء هندسة القناة ولحساب ارتفاع السطح نفسه.
+- \`weldSmoothNormals\` يجمع normals على الرؤوس المتقاربة مع حد زاوية crease.
+- \`bakePart\` و\`mergeBufferGeometries\` يحولان الأجزاء إلى Geometry مجمعة مع UVs/Normals/Colors.
+- \`textures.js\` يحتوي tileable value noise وfBm وWorley، ويولد sandstone وmoss وcliff stone وbronze maps.
+- توجد ملاحظة سابقة لا تزال قائمة: سطح المرجع الشبكي يعطي normal رأسيًا مبسطًا؛ لا يكفي لتضاريس JANNATI ذات الانحدارات.
+
+**القيمة الجديدة:** مرجع للخامات العضوية غير المتكررة بصريًا، ولـprofile parity وnormal welding. نعيد توليد palette وخرائط تناسب المرج، ولا ننقل أسلوب الحجر الأصفر أو نظام البلاطات.
+
+### Courier Field
+
+توسعت المراجعة إلى \`proceduralCity.ts\` و\`types.ts\` و\`meshes.ts\` ودورة حياة \`GameCanvas.tsx\`.
+
+- \`proceduralCity.ts\` يولد شبكة المدينة بseed ثابت، ويفصل أنواع البلاطات والطرق والجسور والماء والمرج.
+- يقدم pathfinding على شبكة الطرق، وobstacle radii للأشجار والـstreet props، وفحص نقاط المشاة.
+- \`types.ts\` يفصل بيانات TreeProp وStreetProp والـtiles والطرق والـbuildings.
+- \`meshes.ts\` يقدم geometry/material caches وخامات طرق ورصف وجسور مع dispose.
+- \`GameCanvas.tsx\` يفصل تنظيف موارد المستوى عن موارد التطبيق المشتركة.
+
+**القيمة الجديدة:** مصدر قوي لبيانات الكتالوج والـfootprints والتخطيط الحتمي للمناطق. لكنه grid-based city builder وليس heightfield editor، فلا ننقل نظام البلاطات.
+
+## 69. مصادر خارجية إضافية — مرجع هندسي قابل للتطبيق
+
+تم فحص ثلاثة مستودعات عامة إضافية، مع مراجعة ملفات مصدر محددة في أول مصدرين، ووثائق وملفات التطبيق في المصدر الثالث. هذه مصادر هندسية مساعدة وليست جزءًا من Jannati-Reference.
+
+### A. ZyFou / ProceduralTerrains — مرجع أولوي لمحرك التحرير
+
+الرابط: https://github.com/ZyFou/ProceduralTerrains
+
+المشروع يقدم Terrain Studio بـThree.js، وفيه Tile وInfinite World وPlanet وMini Terrain. تمت مراجعة \`PaintModeManager.js\`, \`PaintLayerManager.js\`, \`ManualTerrainField.js\`, \`TerrainHeightSampler.js\`, \`TerrainBoard.js\`, \`NoiseStack.js\`, اختبارات Manual Terrain وLifecycle، ووثيقة Performance.
+
+**أهم ما يضيفه:**
+
+1. **طبقات نحت غير مدمرة:** \`ManualTerrainField\` يفصل procedural shape layers عن sculpt delta. يمكن إعادة تقييم الطبقات وتعديلها وحفظها بدل تخريب الشبكة الأصلية.
+2. **خرائط تحرير مستقلة:** \`PaintLayerManager\` يحتفظ بخرائط height وbiome وprops منفصلة، مع CPU typed arrays ومقابل GPU DataTextures.
+3. **Dirty bounds:** يسجل المناطق التي تغيرت، ويؤجل texture uploads حتى flush واحد لكل إطار، بدل إعادة رفع كل الخرائط لكل stamp.
+4. **تطابق CPU/GPU:** \`TerrainHeightSampler\` هو نظير CPU لحساب الارتفاع في GLSL، ويعيد height/biome/normal حتى تظل الفيزياء والمواضع متوافقة مع السطح المرئي.
+5. **Noise Stack قابل للحفظ:** طبقات Noise ذات IDs وseedOffset وblend modes وmasks، وتدعم add/duplicate/remove/reorder/migrate، وهي بيانات JSON وليست Mesh حيًا.
+6. **لوحة أرض واحدة مع LOD داخلي:** \`TerrainBoard\` يستخدم chunks كحدود معالجة/عرض، مع أربع درجات هندسية مشتركة وgeomorph/culling؛ هذا لا يعني أن الأرض تظهر كبلاطات منفصلة.
+7. **أداء بدء التشغيل:** وثيقة الأداء تفرق بين sync init وshader warmup وfirst paint والعمليات المؤجلة، وتوصي بتأجيل compile غير الضروري، وبناء chunks على دفعات. وتحدد نقل الرسم إلى OffscreenCanvas/Worker كهدف هندسي لاحق، لا كحل سحري جاهز.
+8. **اختبارات:** هناك اختبارات لتطبيع ملفات التحرير، وround-trip للبيانات، وdirty layers، وتطابق عينات الارتفاع، والـlifecycle/disposal.
+
+**ما نأخذه:** بنية ManualTerrainField وPaintLayerManager وNoiseStack كأنماط تصميم، مع الحفاظ على JANNATI Terrain Core كمصدر الحقيقة. يمكن أن يكون الارتفاع النهائي = Terrain Core base + editable delta/layers، بشرط أن تكون الدالة نفسها متاحة للاستعلام والرسم والتموضع.
+
+**ما لا ننقله:** لا نستبدل Terrain Core الحالي بحزمة كبيرة أو بمحرك جديد. ولا ننسخ محرك 615KB أو جميع أنماط العوالم والماء والسحب. نقتبس حدودًا صغيرة قابلة للاختبار فقط. ترخيص المستودع الأساسي MIT حسب ملفه.
+
+### B. yomotsu / vegetation — مرجع توليد نباتات متعدد LOD
+
+الرابط: https://github.com/yomotsu/vegetation
+
+تمت مراجعة README وملفات \`VegetationMesh.ts\`, \`VegetationAsset.ts\`, \`workerPool.ts\`, \`vegetationWorker.ts\`, \`core/generators/grass.ts\`.
+
+- الأصول تتولد من seed وخيارات واضحة، مع أشجار وأنواع نباتات وصخور وحصى وعشب وزهور.
+- معظم الأنواع توفر خمس درجات LOD، وصولًا إلى billboard impostor.
+- الأشجار والصخور والحصى لها collider meshes؛ العشب والزهور لا تحمل collider.
+- التوليد والتحضير والترميز يمكن أن يتم داخل Worker pool محدود حتى أربعة workers، مع transferables، ومع fallback متزامن عند غياب Worker.
+- \`VegetationMesh\` يملك هندسة ومواد فرعية ويعرف هل يملك VegetationAsset أم يشير إلى أصل مشترك؛ \`dispose()\` يحترم الملكية.
+- يدعم WebGLRenderer وWebGPURenderer، ويقدم أدوات لتوليد أنواع نباتات قابلة للتخصيص.
+- توجد اختبارات للـgrass والـimpostors والـworker pool والـassets.
+
+**ما نأخذه:** توليد الأصول الثقيلة خارج واجهة المستخدم، LOD متعدد المراحل، impostor بعيد، seed ثابت، collider حسب نوع الأصل، وسياسة ownership صريحة.
+
+**ما لا ننقله:** لا نستبدل نظام instancing الحالي كله، ولا نولد كل شجرة مستقلة على الـmain thread. نختبر أولًا عينة صغيرة من أنواع النباتات على renderer والأجهزة الفعلية في جنتي. ترخيص المستودع MIT.
+
+### C. OpenRootdev / terrain-editor — مرجع سير عمل المحرر والكتالوج
+
+الرابط: https://github.com/OpenRootdev/terrain-editor
+
+تم فحص \`README.md\`, \`docs/REFERENCE.md\`, وملف \`web/js/app.js\` على مستوى أدوات التحرير وتوليد التضاريس والـscatter.
+
+- يوفر Sculpt/Pull/Flatten/Scale/Mountain/Lake/Smooth وRegion transform وPlace.
+- Region يحدد مساحة ثم يتيح رفعها وتحريكها على X/Z وتغيير أبعادها بشكل غير متماثل.
+- كتالوج الأصول يعتمد manifest؛ إضافة GLB وتصنيفه تسمح بظهوره ضمن فئة وزنه في التوزيع.
+- التوزيع seeded weighted scatter، مع كثافة وحجم ووزن لكل أصل، وقيود slope/water/clump.
+- الخامات مبنية على أوزان ارتفاع وميل مشتركة بين وضع الألوان ووضع texture splatting.
+- المشروع يذكر أن مجموعة الأصول منخفضة التفاصيل 93 نموذجًا بحجم 1.54MB، بينما مجموعة HQ بحجم 56MB تؤجل حتى طلب المستخدم لتجنب OOM على الأجهزة الضعيفة.
+- الوثائق تصرح بأن المشاهد لا تملك save/load بعد؛ يوجد Undo داخل الجلسة فقط. كما تسجل مشاكل تكرار الخامات عند البعد.
+
+**ما نأخذه:** تنظيم أدوات التحرير والكتالوج، manifest لإضافة أصل دون تعديل منطق المحرر، وweighted scatter، وتحميل أصول HQ عند الطلب فقط.
+
+**ما لا ننقله:** شبكة heightfield/brush implementation كما هي؛ نحتاج دمج الأدوات مع Surface Query وقيود الجزيرة في JANNATI. هذا مرجع UX وتدفق عمل أكثر منه مرجع اعتماد وحفظ. كود المشروع Apache 2.0 حسب README، والأصول المرفقة لها تراخيص منفصلة موثقة في المشروع؛ لا نفترض أن كل أصل CC0 دون الرجوع إلى manifest والترخيص.
+
+## 70. الاستنتاج المعماري النهائي بعد التدقيق الموسع
+
+أصبحت لدينا الآن ثماني مشروعات داخل مستودع المراجع، وثلاثة مصادر خارجية مساعدة. هذا لا يعني أننا سنبني أحد عشر محركًا؛ بل نوزع المعرفة على أنظمة JANNATI الحالية.
+
+### النظام الأول — Terrain Core + Editable Layers
+
+- يبقى \`JannatiTerrainCore\` مصدر الحقيقة للحدود والارتفاع والـnormal والـbiome.
+- طبقة تحرير غير مدمرة تسجل sculpt deltas وshape modifiers، ولا تستبدل الـbase field.
+- طبقات طلاء مستقلة للـbiome والمواد وكثافة النباتات واتجاهها.
+- CPU sample وGPU render يجب أن يستخدما تعريفًا واحدًا أو تنفيذين متكافئين مثبتين باختبارات parity.
+- Dirty bounds/regions هي وحدة إعادة الحساب والرفع، لا إعادة بناء كل المرج بعد كل حركة.
+- حفظ البيانات بصيغة إصدار versioned JSON/typed arrays مع migration واختبارات round-trip.
+
+### النظام الثاني — Path Authoring
+
+- المسار بيانات polyline/spline مستقلة عن الـMesh.
+- ملف cross-section واحد يحدد عرض السطح والأكتاف والبردورة والانتقال والارتفاع.
+- نفس ملف المسار يبني الهندسة ويحدد clearance وsurface query.
+- Stroke interpolation أثناء الرسم، مع عرض preview قبل الاعتماد.
+- كل تعديل مسار عملية واحدة في Undo/Redo.
+- تجميع المسارات الثابتة حسب profile/material دون كسر المصدر الهندسي أو اختيار المستخدم.
+
+### النظام الثالث — Vegetation & Decoration
+
+- خريطة نباتات للـgrowth/density/comb/biome مع seed ثابت.
+- توزيع deterministic مع masks للطرق والماء والمنشآت والحواف والانحدار.
+- كتالوج قائم على تعريفات بيانات: asset/factory، footprint، attachment mode، scale range، material variants، LOD، collider، تكلفة الرسم وسياسة disposal.
+- العناصر الثابتة المتكررة InstancedMesh؛ النباتات البعيدة LOD/impostor؛ العناصر الفريدة أو المتحركة مستقلة.
+- Worker للتوليد الثقيل عند الحاجة، مع fallback وميزانية محددة.
+- كل عنصر موضوع يحفظ مرساة سطحية، ثم يعاد إسقاطه عند تعديل الأرض؛ الموضع غير الصالح يذهب إلى reconciliation بدل float أو اختفاء صامت.
+
+### النظام الرابع — Undo / Redo / Persistence
+
+- history يسجل أوامر/patches أو snapshots محدودة للبيانات، لا نسخ المشهد كاملًا لكل حركة.
+- نهاية stroke واحدة = عملية واحدة في history.
+- حفظ/تحميل إصدار واضح للبيانات، مع اختبار round-trip.
+- عند تعديل التضاريس، تسجل تغييرات العناصر المرتبطة بها ضمن transaction واحدة أو عملية مترابطة يمكن التراجع عنها.
+
+### النظام الخامس — Startup / Runtime Performance
+
+الأولوية ليست زيادة عدد المثلثات أو العشب. سجل JANNATI PROD #251 أظهر أن إنشاء Terrain Core نفسه استغرق نحو 567ms، بينما الانتقال من بدء تحميل أرض GLB إلى تفعيل Terrain Core استغرق قرابة خمس دقائق، وتفعيل continuous terrain جاء بعد نحو سبع دقائق ونصف. لذلك:
+
+1. تقسيم startup إلى مراحل ذات timings فعلية: assets، decode، path processing، core generation، material/shader warmup، vegetation، final activation.
+2. عرض أول إطار صالح مبكرًا، ثم تحميل التفاصيل والـvegetation تدريجيًا.
+3. تقليل الأعمال المتزامنة الثقيلة على main thread، ونقل generation/texture preparation إلى Worker حيث تسمح البنية.
+4. LOD/culling حسب نوع الأصل وبعد الكاميرا؛ لا تعطيل frustum culling عالميًا.
+5. منع shader variants غير الضرورية، وقياس compile/warmup منفصلًا عن زمن بناء Geometry.
+6. اختبار إعادة فتح المشهد والتخلص من الموارد، لا الاكتفاء بنجاح أول تحميل.
+7. القياس على Desktop وMobile: first usable frame، total ready time، frame time/FPS، draw calls، triangles، GPU memory، input latency.
+
+### أول حزمة تنفيذ موصى بها
+
+لتجنب إعادة فتح كل شيء في commits صغيرة، تكون أول حزمة ذات معنى:
+
+- إغلاق سبب تأخر تفعيل الأرض الحالي بقياسات مراحل مفصلة وإزالة الأعمال المتكررة من مسار التهيئة.
+- إضافة طبقة تحرير بيانات صغيرة فوق Terrain Core: رفع/خفض/تنعيم/تسوية مع stroke interpolation وdirty regions وحفظ/تراجع.
+- ربط Surface Query بهذه الطبقة والتحقق من height/normal parity.
+- عدم إضافة كتالوج نباتات أو أصول ضخمة في نفس الحزمة قبل إثبات أن التحرير لا يعطل الأداء.
+
+ثم الحزمة التالية تربط مسارات spline، وبعدها نظام طلاء النباتات والكتالوج. بهذه الطريقة نؤسس سطحًا موثوقًا أولًا، بدل إضافة أدوات كثيرة فوق أرض ما زالت بطيئة أو غير متسقة.
+
+**حالة هذا القسم:** تحليل معماري موسع وتوصية تنفيذ فقط. لم يتم تغيير ملفات التشغيل أو استبدال Terrain Core أو إدخال أي أصل جديد إلى المشهد.
