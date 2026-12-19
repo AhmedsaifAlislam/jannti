@@ -1671,7 +1671,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           if (groundOnly) {
             // Sculpt in world-space so adjacent GLB pieces share one coherent
             // deterministic landform instead of repeating local sine waves.
-            _sculptGroundInstance(
+            await _sculptGroundInstance(
               copy,
               i,
               ownedGeometries: ownedGroundGeometries,
@@ -2143,15 +2143,18 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
   /// Applies one deterministic, coast-aware terrain profile to a private
   /// clone. Sampling in world space keeps adjacent placed GLBs coherent.
-  void _sculptGroundInstance(
+  Future<void> _sculptGroundInstance(
     three.Object3D root,
     int meshIndex, {
     Set<three.BufferGeometry>? ownedGeometries,
-  }) {
+  }) async {
+    final meshes = <three.Mesh>[];
     root.traverse((child) {
-      if (child is! three.Mesh) return;
+      if (child is three.Mesh) meshes.add(child);
+    });
+    for (final child in meshes) {
       final sourceGeometry = child.geometry;
-      if (sourceGeometry == null) return;
+      if (sourceGeometry == null) continue;
       var geometry = sourceGeometry.clone();
       ownedGeometries?.add(geometry);
       child.updateMatrixWorld(true);
@@ -2161,12 +2164,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           material is! List && material?.name == 'nature_side';
       if (meshIndex >= 8 && meshIndex <= 10 && !isSideSurface &&
           material is! List) {
-        // The connected Terrain Core is the meadow surface; the imported path
-        // is only a walkable overlay. Tessellating every path tile to 2.5 units
-        // multiplied the 101 path meshes into ~278k triangles before shoulder
-        // extraction and ground-sampler construction. Preserve authored path
-        // topology away from the river and refine only the actual river corridor.
-        // Legacy meadow indices 8/9 are not loaded by the production ground path.
+        // Keep authored path topology away from the river; only nearby pieces
+        // need local subdivision to follow the channel transition.
         final isMeadow = meshIndex == 8 || meshIndex == 9;
         final firstPass = _refineGroundGeometryForRiver(
           geometry,
@@ -2194,9 +2193,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         }
       }
       final sourcePosition = geometry.getAttribute('position');
-      if (sourcePosition == null || sourcePosition.count < 3) return;
+      if (sourcePosition == null || sourcePosition.count < 3) continue;
       final worldYPerLocalY = world[5];
-      if (!worldYPerLocalY.isFinite || worldYPerLocalY.abs() < 1e-6) return;
+      if (!worldYPerLocalY.isFinite || worldYPerLocalY.abs() < 1e-6) continue;
       final sculpted = <double>[];
       final isPath = meshIndex == 10;
       for (var vertex = 0; vertex < sourcePosition.count; vertex++) {
@@ -2206,15 +2205,24 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         final worldX = world[0] * x + world[4] * y + world[8] * z + world[12];
         final worldZ = world[2] * x + world[6] * y + world[10] * z + world[14];
         final worldY = world[1] * x + world[5] * y + world[9] * z + world[13];
-        final coreHeight = isPath && !_isProceduralMeadowPoint(worldX, worldZ)
+        final coreHeight = isPath && !_isProceduralMeadowPointFast(worldX, worldZ)
             ? null
             : _mainIslandTerrainCore.heightOnMeshAt(worldX, worldZ);
         final targetWorldY = coreHeight != null
             ? coreHeight + 0.045
-            : worldY + _mainIslandTerrainProfile.heightOffsetAt(worldX, worldZ, path: isPath);
-        sculpted.add(x);
-        sculpted.add(y + (targetWorldY - worldY) / worldYPerLocalY);
-        sculpted.add(z);
+            : worldY + _mainIslandTerrainProfile.heightOffsetAt(
+                worldX, worldZ, path: isPath,
+              );
+        sculpted
+          ..add(x)
+          ..add(y + (targetWorldY - worldY) / worldYPerLocalY)
+          ..add(z);
+        // Yield within large GLB meshes, not merely between the 50 instances.
+        // This keeps the browser event loop responsive during vertex sampling.
+        if ((vertex & 511) == 511) {
+          await Future<void>.delayed(Duration.zero);
+          if (_disposed) return;
+        }
       }
       geometry.setAttribute(
         'position',
@@ -2222,7 +2230,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       );
       geometry.computeVertexNormals();
       child.geometry = geometry;
-    });
+    }
   }
 
   /// Returns the intentional surface exclusion at a world-space point.
@@ -2269,6 +2277,39 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
 
   bool _isProceduralMeadowPoint(double x, double z) =>
       _proceduralMeadowExclusionAt(x, z) != null;
+
+  bool _isProceduralMeadowPointFast(double x, double z) {
+    for (final lake in kNatureLakes) {
+      final dx = x - lake[0], dz = z - lake[1];
+      final radius = lake[3] + 2.5;
+      if (dx * dx + dz * dz <= radius * radius) return true;
+    }
+    for (final mountain in kNatureMountains) {
+      final dx = x - mountain[0], dz = z - mountain[1];
+      final radius = mountain[2] + 2.5;
+      if (dx * dx + dz * dz <= radius * radius) return true;
+    }
+    final px = (x - _kPlateauX) / (_kPlateauRadiusX + 2.0);
+    final pz = (z - _kPlateauZ) / (_kPlateauRadiusZ + 2.0);
+    if (px * px + pz * pz <= 1.0) return true;
+    final clearance = kCelestialRiverHeadHalfWidth +
+        kCelestialRiverKerbFootEdge + 2.5;
+    final clearanceSquared = clearance * clearance;
+    for (var i = 0; i < kCelestialRiverControlPoints.length - 1; i++) {
+      final a = kCelestialRiverControlPoints[i];
+      final b = kCelestialRiverControlPoints[i + 1];
+      final dx = b[0] - a[0], dz = b[1] - a[1];
+      final lengthSquared = dx * dx + dz * dz;
+      final t = lengthSquared <= 1e-12
+          ? 0.0
+          : (((x - a[0]) * dx + (z - a[1]) * dz) / lengthSquared)
+              .clamp(0.0, 1.0).toDouble();
+      final ox = x - (a[0] + t * dx);
+      final oz = z - (a[1] + t * dz);
+      if (ox * ox + oz * oz < clearanceSquared) return true;
+    }
+    return false;
+  }
 
   three.Mesh _buildProceduralMeadowMesh(Set<three.BufferGeometry> ownedGeometries) {
     final source = _mainIslandTerrainCore.mesh;
