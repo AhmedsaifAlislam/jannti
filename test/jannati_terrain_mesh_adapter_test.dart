@@ -47,4 +47,31 @@ void main() {
     expect(highest, greaterThan(terrain.maximumHeight));
     geometry.dispose();
   });
+
+  test('refresh replaces renderer buffers and preserves mesh material', () {
+    final terrain = makeTerrain();
+    final mesh = JannatiTerrainMeshAdapter.buildMesh(terrain);
+    final oldGeometry = mesh.geometry!;
+    final material = mesh.material;
+    final edits = JannatiTerrainEditLayer(terrain)
+      ..applyStroke(
+        mode: JannatiTerrainEditMode.raise,
+        points: const [[0, 0]],
+        radius: 8,
+        strength: 0.8,
+      );
+
+    JannatiTerrainMeshAdapter.refreshMesh(mesh, terrain, edits: edits);
+
+    expect(mesh.geometry, isNot(same(oldGeometry)));
+    expect(mesh.material, same(material));
+    final position = mesh.geometry!.getAttribute('position');
+    var highest = -double.infinity;
+    for (var i = 0; i < position.count; i++) {
+      if (position.getY(i) > highest) highest = position.getY(i);
+    }
+    expect(highest, greaterThan(terrain.maximumHeight));
+    mesh.geometry!.dispose();
+    (material as dynamic).dispose();
+  });
 }

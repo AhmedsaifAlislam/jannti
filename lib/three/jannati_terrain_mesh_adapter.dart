@@ -42,6 +42,23 @@ class JannatiTerrainMeshAdapter {
     return geometry;
   }
 
+  /// Replaces a displayed terrain mesh's geometry from the authoritative
+  /// terrain/edit data, retaining its material and scene identity.
+  ///
+  /// This is a stroke-commit operation, not a per-pointer-move operation.
+  /// Dirty bounds are exposed by the edit layer for the later partial-buffer
+  /// path; until that path is implemented, normals are rebuilt consistently
+  /// for the complete indexed surface.
+  static void refreshMesh(
+    three.Mesh mesh,
+    JannatiTerrainCore terrain, {
+    JannatiTerrainEditLayer? edits,
+  }) {
+    final previous = mesh.geometry;
+    mesh.geometry = buildGeometry(terrain, edits: edits);
+    previous?.dispose();
+  }
+
   static three.Mesh buildMesh(
     JannatiTerrainCore terrain, {
     JannatiTerrainEditLayer? edits,

@@ -297,12 +297,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final operationalDiagnostics = _prototypeDiagnostics.where(
       (line) => !retiredAuditMarkers.any(line.contains),
     ).toList(growable: false);
-    final error = _productionInitError;
+    final previewMode = widget.prototypeMode;
+    final error = previewMode ? _prototypeInitError : _productionInitError;
     return <String>[
       'JANNATI WEB DIAGNOSTICS',
       'Build: ${_productionBuildLabel()}',
       'Production commit: $productionCommit',
-      'Scene mode: production',
+      'Scene mode: ${previewMode ? 'terrain-preview (isolated)' : 'production'}',
       'Build mode: ${kReleaseMode ? 'release' : kProfileMode ? 'profile' : 'debug'}',
       'Captured at: ${DateTime.now().toIso8601String()}',
       'Platform: ${kIsWeb ? 'web' : defaultTargetPlatform.name}',
@@ -313,7 +314,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       'Archipelago instances: ${_floatingIslets.length}/${ArchipelagoStyle.totalIslandCount}',
       'Archipelago detail meshes: $_floatingIsletDetailMeshes',
       'Production render failed: $_productionRenderFailed',
-      'Production init/render error:',
+      '${previewMode ? 'Terrain preview init/render error:' : 'Production init/render error:'}',
       error ?? 'none',
       _loaded ? _prototypeSceneMetrics() : 'Scene geometry | not initialized',
       'Runtime diagnostic entries: ${operationalDiagnostics.length}',
