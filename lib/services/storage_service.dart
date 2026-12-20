@@ -330,4 +330,14 @@ class StorageService {
   Future<void> clearAll() async {
     await _p.clear();
   }
+
+  String? getTerrainWorldJson() {
+    try { return _p.getString('jannati_terrain_world_v1'); }
+    catch (e) { debugPrint('⚠️ getTerrainWorldJson() failed: $e'); return null; }
+  }
+
+  Future<void> saveTerrainWorldJson(String json) async {
+    try { await _p.setString('jannati_terrain_world_v1', json); }
+    catch (e) { debugPrint('⚠️ saveTerrainWorldJson() failed: $e'); rethrow; }
+  }
 }

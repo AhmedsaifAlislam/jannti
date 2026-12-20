@@ -6,12 +6,14 @@ import 'jannati_terrain_edit_layer.dart';
 class JannatiTerrainBasin {
   final String id;
   final double x, z, radius, shoreWidth, waterLevel, depth;
-  const JannatiTerrainBasin({required this.id, required this.x, required this.z, required this.radius, required this.shoreWidth, required this.waterLevel, required this.depth});
-  Map<String, Object> toJson() => {'id': id, 'x': x, 'z': z, 'radius': radius, 'shoreWidth': shoreWidth, 'waterLevel': waterLevel, 'depth': depth};
+  final int editIndex;
+  const JannatiTerrainBasin({required this.id, required this.x, required this.z, required this.radius, required this.shoreWidth, required this.waterLevel, required this.depth, this.editIndex = 0});
+  Map<String, Object> toJson() => {'id': id, 'x': x, 'z': z, 'radius': radius, 'shoreWidth': shoreWidth, 'waterLevel': waterLevel, 'depth': depth, 'editIndex': editIndex};
   factory JannatiTerrainBasin.fromJson(Map<String, dynamic> json) => JannatiTerrainBasin(
     id: json['id'] as String, x: (json['x'] as num).toDouble(), z: (json['z'] as num).toDouble(),
     radius: (json['radius'] as num).toDouble(), shoreWidth: (json['shoreWidth'] as num).toDouble(),
     waterLevel: (json['waterLevel'] as num).toDouble(), depth: (json['depth'] as num).toDouble(),
+    editIndex: (json['editIndex'] as num?)?.toInt() ?? 0,
   );
 }
 
@@ -44,12 +46,38 @@ class JannatiTerrainWorld {
   final JannatiTerrainCore terrain;
   final JannatiTerrainEditLayer edits;
   final List<JannatiTerrainBasin> _basins = [];
+  final List<JannatiTerrainBasin> _redoBasins = [];
   final List<JannatiTerrainPathDefinition> _paths = [];
   JannatiTerrainWorld(this.terrain, {JannatiTerrainEditLayer? edits})
       : edits = edits ?? JannatiTerrainEditLayer(terrain);
   List<JannatiTerrainBasin> get basins => List.unmodifiable(_basins);
   List<JannatiTerrainPathDefinition> get paths => List.unmodifiable(_paths);
   JannatiTerrainSample? sampleAt(double x, double z) => edits.sampleAt(x, z);
+
+  void restoreFromJson(Map<String, dynamic> json) {
+    if (json['version'] != 1) throw const FormatException('Unsupported terrain world version');
+    edits.restoreFromJson(Map<String, dynamic>.from(json['edits'] as Map));
+    _basins..clear()..addAll((json['basins'] as List).map((value) => JannatiTerrainBasin.fromJson(Map<String, dynamic>.from(value as Map))));
+    _redoBasins.clear();
+    _paths..clear()..addAll((json['paths'] as List).map((value) {
+      final p = Map<String, dynamic>.from(value as Map);
+      return JannatiTerrainPathDefinition(id: p['id'] as String, width: (p['width'] as num).toDouble(), centerline: (p['centerline'] as List).map((v) => (v as List).map((n) => (n as num).toDouble()).toList()).toList());
+    }));
+  }
+  bool applyStroke({required JannatiTerrainEditMode mode, required List<List<double>> points, required double radius, double strength = 0.35, double targetHeight = 0}) {
+    _redoBasins.clear();
+    return edits.applyStroke(mode: mode, points: points, radius: radius, strength: strength, targetHeight: targetHeight);
+  }
+  bool undo() {
+    if (!edits.undo()) return false;
+    while (_basins.isNotEmpty && _basins.last.editIndex > edits.undoCount) _redoBasins.add(_basins.removeLast());
+    return true;
+  }
+  bool redo() {
+    if (!edits.redo()) return false;
+    while (_redoBasins.isNotEmpty && _redoBasins.last.editIndex <= edits.undoCount) _basins.add(_redoBasins.removeLast());
+    return true;
+  }
 
   bool carveBasin({required String id, required double x, required double z, required double radius,
     double shoreWidth = 4, required double waterLevel, double depth = 1.2}) {
@@ -61,8 +89,9 @@ class JannatiTerrainWorld {
     final committed=edits.applyStroke(mode:JannatiTerrainEditMode.flatten,points:[[x,z]],
       radius:radius+shoreWidth,strength:1,targetHeight:waterLevel-depth);
     if(!committed)return false;
+    _redoBasins.clear();
     _basins.add(JannatiTerrainBasin(id:id,x:x,z:z,radius:radius,shoreWidth:shoreWidth,
-      waterLevel:waterLevel,depth:depth));
+      waterLevel:waterLevel,depth:depth,editIndex:edits.undoCount));
     return true;
   }
 
@@ -104,16 +133,9 @@ class JannatiTerrainWorld {
   Map<String,Object> toJson()=>{'version':1,'edits':edits.toJson(),
     'basins':_basins.map((b)=>b.toJson()).toList(),
     'paths':_paths.map((p)=>{'id':p.id,'width':p.width,'centerline':p.centerline}).toList()};
-  factory JannatiTerrainWorld.fromJson(JannatiTerrainCore terrain,Map<String,dynamic> json){
-    if(json['version']!=1)throw const FormatException('Unsupported terrain world version');
-    final world=JannatiTerrainWorld(terrain,edits:JannatiTerrainEditLayer.fromJson(
-      terrain,Map<String,dynamic>.from(json['edits'] as Map)));
-    for(final value in json['basins'] as List){world._basins.add(JannatiTerrainBasin.fromJson(Map<String,dynamic>.from(value as Map)));}
-    for(final value in json['paths'] as List){
-      final p=Map<String,dynamic>.from(value as Map);
-      world._paths.add(JannatiTerrainPathDefinition(id:p['id'] as String,width:(p['width'] as num).toDouble(),
-        centerline:(p['centerline'] as List).map((v)=>(v as List).map((n)=>(n as num).toDouble()).toList()).toList()));
-    }
+  factory JannatiTerrainWorld.fromJson(JannatiTerrainCore terrain, Map<String, dynamic> json) {
+    final world = JannatiTerrainWorld(terrain);
+    world.restoreFromJson(json);
     return world;
   }
 }

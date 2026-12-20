@@ -298,6 +298,13 @@ class JannatiTerrainEditLayer {
     return true;
   }
 
+  void restoreFromJson(Map<String, dynamic> json) {
+    final restored = JannatiTerrainEditLayer.fromJson(base, json);
+    _history..clear()..addAll(restored._history);
+    _redo.clear();
+    lastDirtyBounds = _history.isEmpty ? null : _history.last.bounds;
+  }
+
   Map<String, Object> toJson() => {
         'version': 1,
         'strokes': _history.map((stroke) => stroke.toJson()).toList(),

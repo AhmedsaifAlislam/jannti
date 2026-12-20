@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:ui' show ImageFilter;
 
@@ -29,6 +30,7 @@ import '../three/main_island_style.dart';
 import '../three/main_island_ground.dart';
 import '../three/meadow_vegetation.dart';
 import '../three/jannati_terrain_core.dart';
+import '../three/jannati_terrain_edit_layer.dart';
 import '../three/jannati_terrain_world.dart';
 import '../three/jannati_hydrology_profile.dart';
 import '../three/jannati_hydrology_field.dart';
@@ -352,9 +354,9 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   ///     (سمت ٣٩٫٨° عن +z). الكادر الحالي أوسع بنحو ١٣٪ ليُظهر طوق الجزيرة
   ///     كاملًا مع فراغ أكبر حولها، بدل ضغط المشهد على حدود الشاشة.
   /// `_resetCamera` يقرأ هذه القيم نفسها، فأي تعديل يسري على الزر أيضًا.
-  static const double _kHomeX = 168;
-  static const double _kHomeY = 193;
-  static const double _kHomeZ = 202;
+  static const double _kHomeX = 180;
+  static const double _kHomeY = 206;
+  static const double _kHomeZ = 216;
   static const double _kHomeTargetX = 0;
   static const double _kHomeTargetY = 2;
   static const double _kHomeTargetZ = 0;
@@ -604,15 +606,30 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     fineRelief: 0.04,
     coastDrop: 0.68,
     coastWidth: 10.5,
-    // Camera-scale terrain LOD: the meadow material carries fine detail.
-    // Four-unit spacing preserves the continuous landform and water cuts
-    // while avoiding the disproportionate startup cost of a denser mesh.
-    maxEdgeLength: 4.0,
+    // Texture and smooth normals carry fine detail; eight-unit spacing
+    // makes the surface practical to rebuild after a sculpt gesture.
+    maxEdgeLength: 8.0,
     lookupCellSize: 8.0,
     heightModifier: _mainIslandHydrologyField.deformHeightAt,
   );
   late final JannatiTerrainWorld _mainIslandTerrainWorld =
       JannatiTerrainWorld(_mainIslandTerrainCore);
+  bool _terrainWorldRestored = false;
+  bool _terrainEditMode = false;
+  bool _terrainWaterMode = false;
+  bool _terrainPointerActive = false;
+  bool _terrainEditorBusy = false;
+  bool _terrainControlsWereEnabled = true;
+  JannatiTerrainEditMode _terrainBrushMode = JannatiTerrainEditMode.raise;
+  double _terrainBrushRadius = 11.0;
+  double _terrainBrushStrength = 0.62;
+  double _terrainFlattenTarget = 0.0;
+  final List<List<double>> _terrainStrokePoints = <List<double>>[];
+  three.Mesh? _terrainMeadowMesh;
+  three.Mesh? _terrainShellMesh;
+  three.Group? _terrainParent;
+  three.Material? _terrainWaterMaterial;
+  final List<three.Mesh> _terrainWaterMeshes = <three.Mesh>[];
   // Parsed GLBs are retained across preview-style changes. The cached source
   // scenes stay immutable; each style gets cloned materials and shared geometry.
   final Map<String, Future<dynamic>> _groundGltfCache = <String, Future<dynamic>>{};
@@ -797,6 +814,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         normalZ: 0,
         kind: MainIslandGroundKind.meadow,
       );
+    }
+    if (_mainIslandTerrainWorld.edits.undoCount > 0) {
+      final sample = _mainIslandTerrainWorld.sampleAt(x, z);
+      if (sample != null) return MainIslandGroundSample(height: sample.height, normalX: sample.normalX, normalY: sample.normalY, normalZ: sample.normalZ, kind: MainIslandGroundKind.meadow);
     }
     return _groundSurface?.sampleAt(x, z);
   }
@@ -2549,6 +2570,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     material.map = texture;
     final mesh = three.Mesh(geometry, material)
       ..name = 'jannati_procedural_terrain_core';
+    _terrainMeadowMesh = mesh;
     final message =
         'TERRAIN CORE ACTIVE | vertices=${positions.length ~/ 3} '
         'triangles=${indices.length ~/ 3} masked=$maskedFaces '
@@ -2953,7 +2975,266 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// Builds the visible meadow from one connected Terrain Core mesh.
   /// Legacy meadow GLB tiles are not loaded; the authored path remains a
   /// separate overlay so its distinct material and walkability are preserved.
+
+  void _restoreTerrainWorld() {
+    if (_terrainWorldRestored) return;
+    _terrainWorldRestored = true;
+    try {
+      final saved = _storage.getTerrainWorldJson();
+      if (saved == null || saved.isEmpty) return;
+      final decoded = jsonDecode(saved);
+      if (decoded is Map) {
+        _mainIslandTerrainWorld.restoreFromJson(Map<String, dynamic>.from(decoded));
+        _recordPrototypeDiagnostic('TERRAIN WORLD RESTORED | edits=${_mainIslandTerrainWorld.edits.undoCount} basins=${_mainIslandTerrainWorld.basins.length}');
+      }
+    } catch (error) {
+      debugPrint('⚠️ terrain world restore failed: $error');
+      _recordPrototypeDiagnostic('TERRAIN WORLD RESTORE FAILED | $error');
+    }
+  }
+
+  void _persistTerrainWorld() {
+    try { unawaited(_storage.saveTerrainWorldJson(jsonEncode(_mainIslandTerrainWorld.toJson()))); }
+    catch (error) { debugPrint('⚠️ terrain world save failed: $error'); }
+  }
+
+  void _rebuildTerrainWaterMeshes(three.Group parent) {
+    for (final mesh in _terrainWaterMeshes) {
+      parent.remove(mesh);
+      mesh.geometry?.dispose();
+    }
+    _terrainWaterMeshes.clear();
+    _terrainWaterMaterial ??= three.MeshPhongMaterial({
+      'name': 'JANNATI_EDITABLE_TERRAIN_WATER',
+      'color': 0x35BBD0, 'emissive': 0x062D38, 'transparent': true,
+      'opacity': 0.86, 'shininess': 92, 'specular': 0xB7F6FF,
+      'side': three.DoubleSide,
+    });
+    for (final basin in _mainIslandTerrainWorld.basins) {
+      final water = three.Mesh(
+        three.CircleGeometry(radius: basin.radius, segments: 56),
+        _terrainWaterMaterial!,
+      )
+        ..name = 'jannati_editable_basin_${basin.id}'
+        ..rotation.x = -three.Math.pi / 2;
+      water.position.set(basin.x, basin.waterLevel + 0.025, basin.z);
+      parent.add(water);
+      _terrainWaterMeshes.add(water);
+    }
+  }
+
+  void _refreshTerrainSurface() {
+    final edits = _mainIslandTerrainWorld.edits;
+    final meadow = _terrainMeadowMesh;
+    final meadowGeometry = meadow?.geometry;
+    if (meadow != null && meadowGeometry != null) {
+      final source = meadowGeometry.getAttribute('position');
+      if (source != null) {
+        final positions = <double>[];
+        for (var i = 0; i < source.count; i++) {
+          final x = source.getX(i), z = source.getZ(i);
+          positions.addAll([x, edits.heightAt(x, z), z]);
+        }
+        meadowGeometry.setAttribute('position', three.Float32BufferAttribute(Float32Array.from(positions), 3));
+        meadowGeometry.computeVertexNormals();
+        meadowGeometry.computeBoundingBox();
+        meadowGeometry.computeBoundingSphere();
+      }
+    }
+    for (final entry in _groundSurfaceMeshes) {
+      if (entry.kind != MainIslandGroundKind.path || identical(entry.mesh, meadow)) continue;
+      final geometry = entry.mesh.geometry;
+      final source = geometry?.getAttribute('position');
+      if (geometry == null || source == null) continue;
+      final positions = <double>[];
+      for (var i = 0; i < source.count; i++) {
+        final x = source.getX(i), z = source.getZ(i), oldY = source.getY(i);
+        final baseY = _mainIslandTerrainCore.heightOnMeshAt(x, z);
+        positions.addAll([x, baseY == null ? oldY : edits.heightAt(x, z) + oldY - baseY, z]);
+      }
+      geometry.setAttribute('position', three.Float32BufferAttribute(Float32Array.from(positions), 3));
+      geometry.computeVertexNormals();
+      geometry.computeBoundingBox();
+      geometry.computeBoundingSphere();
+    }
+    final shell = _terrainShellMesh;
+    final parent = _terrainParent;
+    if (shell != null && parent != null) {
+      final data = JannatiTerrainShell.build(_mainIslandTerrainCore, edits: edits, depth: 15.0);
+      final geometry = three.BufferGeometry()
+        ..setAttribute('position', three.Float32BufferAttribute(Float32Array.from(data.positions), 3))
+        ..setAttribute('color', three.Float32BufferAttribute(Float32Array.from(data.colors), 3))
+        ..setIndex(data.indices)
+        ..computeVertexNormals()
+        ..computeBoundingBox()
+        ..computeBoundingSphere();
+      final previous = shell.geometry;
+      shell.geometry = geometry;
+      previous?.dispose();
+      final owned = _groundOwnedGeometries[parent];
+      if (owned != null) {
+        if (previous != null) owned.remove(previous);
+        owned.add(geometry);
+      }
+    }
+    for (final cover in _groundCoverObjects) {
+      final object = cover.object;
+      final sample = edits.sampleAt(object.position.x, object.position.z);
+      if (sample == null) continue;
+      object.position.y = sample.height + cover.offset;
+      object.rotation.x = atan2(sample.normalZ, sample.normalY);
+      object.rotation.z = -atan2(sample.normalX, sample.normalY);
+    }
+    _recordPrototypeDiagnostic('TERRAIN EDIT COMMIT | mode=${_terrainWaterMode ? "water" : _terrainBrushMode.name} vertices=${meadowGeometry?.getAttribute('position')?.count ?? 0} edits=${edits.undoCount} basins=${_mainIslandTerrainWorld.basins.length}');
+    _persistTerrainWorld();
+  }
+
+  List<double>? _terrainPointAt(Offset local) {
+    final mesh = _terrainMeadowMesh;
+    if (mesh == null || _width <= 0 || _height <= 0) return null;
+    mesh.updateMatrixWorld(true);
+    final ray = three.Raycaster();
+    ray.setFromCamera(three.Vector2((local.dx / _width) * 2 - 1, -(local.dy / _height) * 2 + 1), _camera);
+    final hits = ray.intersectObjects([mesh], false);
+    if (hits.isEmpty) return null;
+    final point = hits.first.point;
+    return <double>[point.x, point.z];
+  }
+
+  void _appendTerrainStrokePoint(Offset local) {
+    final point = _terrainPointAt(local);
+    if (point == null) return;
+    if (_terrainStrokePoints.isNotEmpty) {
+      final previous = _terrainStrokePoints.last;
+      final dx = point[0] - previous[0], dz = point[1] - previous[1];
+      if (dx * dx + dz * dz < 0.36) return;
+    }
+    _terrainStrokePoints.add(point);
+  }
+
+  void _finishTerrainStroke() {
+    if (!_terrainPointerActive || _terrainStrokePoints.isEmpty || _terrainEditorBusy) {
+      _terrainPointerActive = false; _terrainStrokePoints.clear(); return;
+    }
+    _terrainEditorBusy = true;
+    try {
+      if (_terrainWaterMode) {
+        final center = _terrainStrokePoints.first;
+        final sample = _mainIslandTerrainWorld.sampleAt(center[0], center[1]);
+        if (sample != null) {
+          _mainIslandTerrainWorld.carveBasin(
+            id: DateTime.now().microsecondsSinceEpoch.toString(),
+            x: center[0], z: center[1],
+            radius: _terrainBrushRadius * 0.82,
+            shoreWidth: _terrainBrushRadius * 0.38,
+            waterLevel: sample.height - 0.12, depth: 1.45,
+          );
+        }
+        if (_terrainParent != null) _rebuildTerrainWaterMeshes(_terrainParent!);
+      } else {
+        _mainIslandTerrainWorld.applyStroke(
+          mode: _terrainBrushMode,
+          points: List<List<double>>.from(_terrainStrokePoints),
+          radius: _terrainBrushRadius,
+          strength: _terrainBrushStrength,
+          targetHeight: _terrainFlattenTarget,
+        );
+      }
+      _refreshTerrainSurface();
+    } catch (error) {
+      debugPrint('⚠️ terrain stroke failed: $error');
+      _recordPrototypeDiagnostic('TERRAIN EDIT FAILED | $error');
+    } finally {
+      _terrainPointerActive = false; _terrainStrokePoints.clear();
+      _terrainEditorBusy = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _undoTerrainEdit() {
+    if (!_mainIslandTerrainWorld.undo()) return;
+    if (_terrainParent != null) _rebuildTerrainWaterMeshes(_terrainParent!);
+    _refreshTerrainSurface();
+    if (mounted) setState(() {});
+  }
+
+  void _redoTerrainEdit() {
+    if (!_mainIslandTerrainWorld.redo()) return;
+    if (_terrainParent != null) _rebuildTerrainWaterMeshes(_terrainParent!);
+    _refreshTerrainSurface();
+    if (mounted) setState(() {});
+  }
+
+  Widget _buildTerrainEditorPanel() {
+    Widget tool(String label, IconData icon, bool selected, VoidCallback select) => ChoiceChip(
+      selected: selected,
+      onSelected: (_) => setState(() { _terrainWaterMode = false; select(); }),
+      label: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 15), const SizedBox(width: 4), Text(label, style: const TextStyle(fontSize: 11)),
+      ]),
+      selectedColor: const Color(0xFFB7D66B),
+      backgroundColor: const Color(0xFF143B28),
+      labelStyle: TextStyle(color: selected ? const Color(0xFF102719) : Colors.white, fontWeight: FontWeight.w600),
+      side: BorderSide(color: const Color(0xFFFFD700).withValues(alpha: 0.24)),
+      visualDensity: VisualDensity.compact,
+    );
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 9),
+      decoration: BoxDecoration(
+        color: const Color(0xF20A2118), borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFB7D66B).withValues(alpha: 0.45)),
+      ),
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Icon(Icons.terrain, color: Color(0xFFFFD700), size: 17), const SizedBox(width: 6),
+            const Expanded(child: Text('تشكيل الأرض · اسحب على سطح المرج', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold))),
+            IconButton(
+              visualDensity: VisualDensity.compact, constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+              padding: EdgeInsets.zero, tooltip: 'إغلاق أدوات الأرض',
+              onPressed: () => setState(() { _terrainEditMode = false; _terrainPointerActive = false; _terrainStrokePoints.clear(); _controls.enabled = true; }),
+              icon: const Icon(Icons.close, color: Colors.white70, size: 17),
+            ),
+          ]),
+          Wrap(spacing: 5, runSpacing: 2, children: [
+            tool('رفع', Icons.add, !_terrainWaterMode && _terrainBrushMode == JannatiTerrainEditMode.raise, () => _terrainBrushMode = JannatiTerrainEditMode.raise),
+            tool('خفض', Icons.remove, !_terrainWaterMode && _terrainBrushMode == JannatiTerrainEditMode.lower, () => _terrainBrushMode = JannatiTerrainEditMode.lower),
+            tool('تسوية', Icons.horizontal_rule, !_terrainWaterMode && _terrainBrushMode == JannatiTerrainEditMode.flatten, () => _terrainBrushMode = JannatiTerrainEditMode.flatten),
+            tool('تنعيم', Icons.blur_on, !_terrainWaterMode && _terrainBrushMode == JannatiTerrainEditMode.smooth, () => _terrainBrushMode = JannatiTerrainEditMode.smooth),
+            ChoiceChip(
+              selected: _terrainWaterMode, onSelected: (v) => setState(() => _terrainWaterMode = v),
+              label: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.water, size: 15), SizedBox(width: 4), Text('بحيرة / بحر', style: TextStyle(fontSize: 11))]),
+              selectedColor: const Color(0xFF7DE3E8), backgroundColor: const Color(0xFF143B28),
+              labelStyle: TextStyle(color: _terrainWaterMode ? const Color(0xFF08252B) : Colors.white),
+              visualDensity: VisualDensity.compact,
+            ),
+          ]),
+          Row(children: [
+            const SizedBox(width: 48, child: Text('الحجم', style: TextStyle(color: Colors.white70, fontSize: 10))),
+            Expanded(child: Slider(value: _terrainBrushRadius, min: 3, max: 24, divisions: 21, activeColor: const Color(0xFFB7D66B), onChanged: (v) => setState(() => _terrainBrushRadius = v))),
+            SizedBox(width: 30, child: Text(_terrainBrushRadius.toStringAsFixed(0), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 10))),
+          ]),
+          Row(children: [
+            const SizedBox(width: 48, child: Text('القوة', style: TextStyle(color: Colors.white70, fontSize: 10))),
+            Expanded(child: Slider(value: _terrainBrushStrength, min: 0.1, max: 1, divisions: 9, activeColor: const Color(0xFFB7D66B), onChanged: (v) => setState(() => _terrainBrushStrength = v))),
+            SizedBox(width: 30, child: Text(_terrainBrushStrength.toStringAsFixed(1), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 10))),
+          ]),
+          Row(children: [
+            Text('تعديلات: ${_mainIslandTerrainWorld.edits.undoCount}', style: const TextStyle(color: Colors.white60, fontSize: 10)),
+            const Spacer(),
+            TextButton.icon(onPressed: _mainIslandTerrainWorld.edits.canUndo ? _undoTerrainEdit : null, icon: const Icon(Icons.undo, size: 14), label: const Text('تراجع', style: TextStyle(fontSize: 10))),
+            TextButton.icon(onPressed: _mainIslandTerrainWorld.edits.canRedo ? _redoTerrainEdit : null, icon: const Icon(Icons.redo, size: 14), label: const Text('إعادة', style: TextStyle(fontSize: 10))),
+          ]),
+        ]),
+      ),
+    );
+  }
+
   Future<void> _buildMainIslandGround(three.Group parent) async {
+    _terrainParent = parent;
+    _restoreTerrainWorld();
     final ownedGeometries = <three.BufferGeometry>{};
     _groundOwnedGeometries[parent] = ownedGeometries;
     _groundCoverageStatus = 'GROUND: path sculpt';
@@ -3006,6 +3287,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final shell = three.Mesh(shellGeometry, shellMaterial)
       ..name = 'jannati_terrain_core_island_shell';
     parent.add(shell);
+    _terrainShellMesh = shell;
+    _rebuildTerrainWaterMeshes(parent);
     _recordPrototypeDiagnostic(
       'ISLAND ROCK SHELL | rings=${shellData.ringCount} '
       'boundary=${shellData.boundaryCount} '
@@ -6381,21 +6664,41 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       _scenePointers[id] = down;
       _sceneTapDown = down;
       _sceneTapDownMs = DateTime.now().millisecondsSinceEpoch;
-      if (_scenePointers.length == 2) _beginTwoFinger();
+      if (_terrainEditMode && _scenePointers.length == 1 && !_terrainEditorBusy) {
+        final point = _terrainPointAt(down);
+        if (point != null) {
+          _terrainPointerActive = true;
+          _terrainStrokePoints..clear()..add(point);
+          _terrainFlattenTarget = _mainIslandTerrainWorld.edits.heightAt(point[0], point[1]);
+          _terrainControlsWereEnabled = _controls.enabled;
+          _controls.enabled = false;
+        }
+      }
+      if (_scenePointers.length == 2) {
+        if (_terrainPointerActive) { _terrainPointerActive = false; _terrainStrokePoints.clear(); _controls.enabled = _terrainControlsWereEnabled; }
+        _beginTwoFinger();
+      }
     });
 
     state.addEventListener('pointermove', (dynamic e) {
       final id = (e.pointerId as num).toInt();
       if (!_scenePointers.containsKey(id)) return;
-      _scenePointers[id] = Offset(
-        (e.clientX as num).toDouble(),
-        (e.clientY as num).toDouble(),
-      );
+      final position = Offset((e.clientX as num).toDouble(), (e.clientY as num).toDouble());
+      _scenePointers[id] = position;
+      if (_terrainPointerActive) _appendTerrainStrokePoint(position);
       _moveTwoFinger();
     });
 
     state.addEventListener('pointerup', (dynamic e) {
       final id = (e.pointerId as num).toInt();
+      if (_terrainPointerActive) {
+        _appendTerrainStrokePoint(Offset((e.clientX as num).toDouble(), (e.clientY as num).toDouble()));
+        _finishTerrainStroke();
+        _controls.enabled = _terrainControlsWereEnabled;
+        _scenePointers.remove(id); _sceneTapDown = null;
+        if (_scenePointers.length < 2) _endTwoFinger();
+        return;
+      }
       final wasTwoFinger = _twoFingerTouched;
       _scenePointers.remove(id);
       if (_scenePointers.length < 2) _endTwoFinger();
@@ -6490,7 +6793,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// كان يُغلق الشيت في نفس النقرة (نقرة المتصفح التالية تصيب الحاجز)،
   /// وبطاقة داخلية أيضًا أقرب لروح «فحص الموديل».
   void _handleSceneTap(Offset local) {
-    if (_animatedModels.isEmpty || _width <= 0 || _height <= 0) return;
+    if (_terrainEditMode || _animatedModels.isEmpty || _width <= 0 || _height <= 0) return;
 
     final ray = three.Raycaster();
     ray.setFromCamera(
@@ -7861,6 +8164,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (_terrainEditMode) ...[_buildTerrainEditorPanel(), const SizedBox(height: 8)],
         // Category Pills
         SizedBox(
           height: 42,
@@ -7951,6 +8255,17 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                OutlinedButton.icon(
+                  onPressed: () => setState(() {
+                    _terrainEditMode = !_terrainEditMode;
+                    _terrainPointerActive = false;
+                    _terrainStrokePoints.clear();
+                    _controls.enabled = true;
+                  }),
+                  icon: Icon(Icons.terrain, size: 16, color: _terrainEditMode ? const Color(0xFFB7D66B) : const Color(0xFFFFD700)),
+                  label: Text(_terrainEditMode ? 'إغلاق تشكيل الأرض' : 'تشكيل الأرض', style: const TextStyle(fontSize: 12, color: Color(0xFFFFD700))),
+                  style: OutlinedButton.styleFrom(side: BorderSide(color: const Color(0xFFB7D66B).withValues(alpha: 0.55)), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                ),
                 ElevatedButton.icon(
                   onPressed: _plantSingleDecor,
                   icon: const Icon(Icons.add, size: 16),
