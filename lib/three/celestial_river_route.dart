@@ -249,7 +249,9 @@ class CelestialRiverRoute {
       <int, List<CelestialRiverSample>>{};
 
   int _cell(double value) => (value / _sampleGridCellSize).floor();
-  int _cellKey(int x, int z) => (x << 32) ^ (z & 0xffffffff);
+  // Arithmetic packing is deliberate: JavaScript bitwise operators truncate
+  // to 32 bits and would collide for the web production build.
+  int _cellKey(int x, int z) => x * 1000000 + z;
 
   final List<CelestialRiverSample> samples;
 
