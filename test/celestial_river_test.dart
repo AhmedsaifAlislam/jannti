@@ -119,7 +119,8 @@ void main() {
         for (final sample in route.samples) {
           final dx = sample.x - probe[0];
           final dz = sample.z - probe[1];
-          expected = math.min(expected, dx * dx + dz * dz);
+          final squared = dx * dx + dz * dz;
+          if (squared < expected) expected = squared;
         }
         final actual = route.nearestSampleTo(probe[0], probe[1]);
         expect(actual.distance * actual.distance, closeTo(expected, 1e-8));
