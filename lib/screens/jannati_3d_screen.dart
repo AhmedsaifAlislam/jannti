@@ -589,16 +589,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       <({three.Mesh mesh, MainIslandGroundKind kind})>[];
   MainIslandGroundSurface? _groundSurface;
   late final MainIslandTerrainProfile _mainIslandTerrainProfile =
-      MainIslandTerrainProfile(outline: kNatureOutline);
+      MainIslandTerrainProfile(outline: kNatureWorldOutline);
   late final JannatiHydrologyField _mainIslandHydrologyField =
       JannatiHydrologyField();
   late final JannatiTerrainCore _mainIslandTerrainCore = JannatiTerrainCore(
-    boundary: kNatureOutline,
+    boundary: kNatureWorldOutline,
     baseHeight: -0.04,
     // Phase 2: stronger island-scale landforms, restrained mid/fine noise,
     // and a broader sculpted coastal shelf without periodic sine waves.
-    broadRelief: 1.15,
-    mediumRelief: 0.32,
+    broadRelief: 1.42,
+    mediumRelief: 0.36,
     fineRelief: 0.04,
     coastDrop: 0.68,
     coastWidth: 10.5,
@@ -2500,8 +2500,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       List<double> colors,
       List<int> indices,
     })>{};
-    var sourceVertices = 0;
-    var sourceTriangles = 0;
+    var sourceVertices = 0.0;
+    var sourceTriangles = 0.0;
     var fallbackMeshes = 0;
     final disposedSources = <three.BufferGeometry>{};
 

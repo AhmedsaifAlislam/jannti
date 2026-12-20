@@ -67,6 +67,25 @@ void main() {
       expect(layer.heightAt(9, 0), closeTo(-2.15, 1e-8));
     });
 
+    test('smooth brush reduces a raised peak toward its local neighborhood', () {
+      final layer = JannatiTerrainEditLayer(makeBase());
+      layer.applyStroke(
+        mode: JannatiTerrainEditMode.raise,
+        points: const [[0, 0]],
+        radius: 7,
+        strength: 1,
+      );
+      final peakBefore = layer.heightAt(0, 0);
+      layer.applyStroke(
+        mode: JannatiTerrainEditMode.smooth,
+        points: const [[0, 0]],
+        radius: 6,
+        strength: 0.8,
+      );
+      expect(layer.heightAt(0, 0), lessThan(peakBefore));
+      expect(layer.heightAt(0, 0), greaterThan(-2.15));
+    });
+
     test('undo and redo operate on complete strokes', () {
       final layer = JannatiTerrainEditLayer(makeBase());
       final original = layer.heightAt(0, 0);

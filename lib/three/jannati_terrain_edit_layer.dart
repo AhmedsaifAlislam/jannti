@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'jannati_terrain_core.dart';
 
-enum JannatiTerrainEditMode { raise, lower, flatten }
+enum JannatiTerrainEditMode { raise, lower, flatten, smooth }
 
 class JannatiTerrainDirtyBounds {
   final double minX, minZ, maxX, maxZ;
@@ -65,6 +65,7 @@ class _TerrainStamp {
       case JannatiTerrainEditMode.lower:
         return height - weight;
       case JannatiTerrainEditMode.flatten:
+      case JannatiTerrainEditMode.smooth:
         return height + (targetHeight - height) * weight;
     }
   }
@@ -232,7 +233,9 @@ class JannatiTerrainEditLayer {
         z: center[1],
         radius: radius,
         strength: strength,
-        targetHeight: targetHeight,
+        targetHeight: mode == JannatiTerrainEditMode.smooth
+            ? _localAverageHeight(center[0], center[1], radius)
+            : targetHeight,
       ));
       final stampBounds = JannatiTerrainDirtyBounds(
         minX: center[0] - radius,

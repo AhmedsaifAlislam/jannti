@@ -449,3 +449,47 @@ const List<List<double>> kNatureOutline = <List<double>>[
   <double>[87.02, 0.67],
   <double>[87.87, 4.90],
 ];
+
+/// Expanded sculpting domain around the authored island footprint.
+///
+/// The original outline remains the reference for legacy placements and
+/// authored shoreline assets. The world domain is deliberately wider so the
+/// procedural landform reads as an open landscape instead of a tightly framed
+/// floating patch. Its centroid is preserved, so all existing world-space
+/// placements remain valid and become interior landmarks.
+final List<List<double>> kNatureWorldOutline = _expandNatureOutline(
+  kNatureOutline,
+  scale: 1.55,
+);
+
+List<List<double>> _expandNatureOutline(
+  List<List<double>> outline, {
+  required double scale,
+}) {
+  if (outline.length < 3 || !scale.isFinite || scale <= 1) {
+    throw ArgumentError('Expanded terrain outline requires a polygon and scale > 1');
+  }
+  var twiceArea = 0.0;
+  var centroidX = 0.0;
+  var centroidZ = 0.0;
+  for (var i = 0; i < outline.length; i++) {
+    final a = outline[i];
+    final b = outline[(i + 1) % outline.length];
+    final cross = a[0] * b[1] - b[0] * a[1];
+    twiceArea += cross;
+    centroidX += (a[0] + b[0]) * cross;
+    centroidZ += (a[1] + b[1]) * cross;
+  }
+  if (twiceArea.abs() < 1e-8) {
+    throw ArgumentError('Cannot expand a degenerate terrain outline');
+  }
+  final divisor = 3 * twiceArea;
+  centroidX /= divisor;
+  centroidZ /= divisor;
+  return List<List<double>>.unmodifiable(
+    outline.map((point) => List<double>.unmodifiable([
+      centroidX + (point[0] - centroidX) * scale,
+      centroidZ + (point[1] - centroidZ) * scale,
+    ])),
+  );
+}
