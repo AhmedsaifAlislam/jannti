@@ -21,10 +21,11 @@ class JannatiTerrainSample {
 class JannatiTerrainCore {
   final List<List<double>> boundary; final int seed;
   final double baseHeight,broadRelief,mediumRelief,fineRelief,coastDrop,coastWidth,coastTerraceStep,maxEdgeLength,lookupCellSize;
+  final double Function(double x,double z,double naturalHeight)? heightModifier;
   late final List<JannatiTerrainTriangle> _sourceTriangles; late final JannatiTerrainMesh mesh;
   late final Map<String,List<int>> _triangleLookup;
   late final int constructionMilliseconds;
-  JannatiTerrainCore({required List<List<double>> boundary,this.seed=0x4A414E,this.baseHeight=-2.15,this.broadRelief=0.72,this.mediumRelief=0.20,this.fineRelief=0.06,this.coastDrop=0.42,this.coastWidth=8.0,this.coastTerraceStep=0.14,this.maxEdgeLength=5.0,this.lookupCellSize=8.0})
+  JannatiTerrainCore({required List<List<double>> boundary,this.seed=0x4A414E,this.baseHeight=-2.15,this.broadRelief=0.72,this.mediumRelief=0.20,this.fineRelief=0.06,this.coastDrop=0.42,this.coastWidth=8.0,this.coastTerraceStep=0.14,this.maxEdgeLength=5.0,this.lookupCellSize=8.0,this.heightModifier})
     : boundary=List<List<double>>.unmodifiable(boundary.map((p)=>List<double>.unmodifiable(p))) {
     final watch=Stopwatch()..start();
     for(final v in [baseHeight,broadRelief,mediumRelief,fineRelief,coastDrop,coastWidth,coastTerraceStep,maxEdgeLength,lookupCellSize]) { if(!v.isFinite) throw ArgumentError.value(v,'terrain parameter'); }
@@ -86,7 +87,9 @@ class JannatiTerrainCore {
     return beach*(1-cliff)+terrace*cliff;
   }
   double coastOffsetAt(double x,double z)=>_coastOffsetAtDistance(x,z,signedDistanceAt(x,z));
-  double heightAt(double x,double z){final d=signedDistanceAt(x,z);if(d<0)return baseHeight;final fineX=x+_noise(x-31.7,z+11.9,28.0)*1.8;final fineZ=z+_noise(x+7.3,z-43.1,28.0)*1.8;final broad=_noise(x,z,34)*broadRelief;final medium=_noise(x+17.3,z-9.1,13)*mediumRelief;final fine=_noise(fineX-23.7,fineZ+31.1,6.2)*fineRelief;return baseHeight+broad+medium+fine+_coastOffsetAtDistance(x,z,d);}
+  double baseHeightAt(double x,double z){final d=signedDistanceAt(x,z);if(d<0)return baseHeight;final fineX=x+_noise(x-31.7,z+11.9,28.0)*1.8;final fineZ=z+_noise(x+7.3,z-43.1,28.0)*1.8;final broad=_noise(x,z,34)*broadRelief;final medium=_noise(x+17.3,z-9.1,13)*mediumRelief;final fine=_noise(fineX-23.7,fineZ+31.1,6.2)*fineRelief;return baseHeight+broad+medium+fine+_coastOffsetAtDistance(x,z,d);}
+  /// Final surface height; the optional modifier is also baked into mesh vertices.
+  double heightAt(double x,double z){final natural=baseHeightAt(x,z);return heightModifier?.call(x,z,natural)??natural;}
   JannatiTerrainBiome biomeAt(double x,double z){final d=signedDistanceAt(x,z);final localWidth=(coastWidth+coastWarpAt(x,z)).clamp(coastWidth*0.45,coastWidth*1.8).toDouble();return d<=0||d<localWidth*0.55?JannatiTerrainBiome.coast:JannatiTerrainBiome.meadow;}
   JannatiTerrainMesh _buildMesh(){
     var longest=0.0;for(final t in _sourceTriangles){final a=boundary[t.a],b=boundary[t.b],c=boundary[t.c];double edge(List<double>p,List<double>q)=>math.sqrt(math.pow(p[0]-q[0],2)+math.pow(p[1]-q[1],2));longest=math.max(longest,math.max(edge(a,b),math.max(edge(b,c),edge(c,a))));}

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jannti/three/jannati_terrain_core.dart';
 import 'package:jannti/three/jannati_hydrology_profile.dart';
-import 'package:jannti/three/jannati_hydrology_geometry.dart';
+import 'package:jannti/three/jannati_hydrology_field.dart';
 import 'package:jannti/three/celestial_river_route.dart';
 import 'package:jannti/three/nature_layout.dart';
 
@@ -11,17 +11,20 @@ void main() {
   ];
   late JannatiTerrainCore terrain;
   late JannatiHydrologyProfile hydrology;
+  late JannatiHydrologyField field;
 
   setUp(() {
+    field = JannatiHydrologyField();
     terrain = JannatiTerrainCore(
       boundary: boundary,
       baseHeight: -0.04,
       broadRelief: 0.35,
       mediumRelief: 0.08,
       fineRelief: 0.01,
-      maxEdgeLength: 5,
+      maxEdgeLength: 3,
+      heightModifier: field.deformHeightAt,
     );
-    hydrology = JannatiHydrologyProfile(terrain: terrain);
+    hydrology = JannatiHydrologyProfile(terrain: terrain, field: field);
   });
 
   test('river bed is below water and channel blends back into terrain', () {
@@ -42,7 +45,7 @@ void main() {
     final outside = p.offset(kCelestialRiverRoute.halfWidthAt(p.s) + 4);
     final bank = hydrology.sampleRiver(outside[0], outside[1])!;
     expect(bank.channelWeight, closeTo(0, 1e-6));
-    expect(bank.bedHeight, closeTo(bank.groundHeight, 1e-6));
+    expect(bank.bedHeight, closeTo(terrain.heightAt(outside[0], outside[1]), 1e-6));
     expect(bank.bankHeight, closeTo(bank.groundHeight, 1e-6));
   });
 
@@ -73,7 +76,8 @@ void main() {
     expect(outerShore.bankHeight, closeTo(outerShore.groundHeight, 1e-6));
   });
 
-  test('production river substrate clips to the Terrain Core perimeter', () {
+  test('river and both lake basins are baked into the Terrain Core mesh', () {
+    final productionField = JannatiHydrologyField();
     final productionTerrain = JannatiTerrainCore(
       boundary: kNatureOutline,
       baseHeight: -0.04,
@@ -82,25 +86,31 @@ void main() {
       fineRelief: 0.04,
       coastDrop: 0.68,
       coastWidth: 10.5,
-      maxEdgeLength: 6.5,
+      maxEdgeLength: 3.0,
       lookupCellSize: 8.0,
+      heightModifier: productionField.deformHeightAt,
     );
     final productionHydrology = JannatiHydrologyProfile(
       terrain: productionTerrain,
+      field: productionField,
     );
-    final surfaces = JannatiHydrologyGeometry.buildLakeBasins(
-      productionHydrology,
-    );
-    expect(surfaces.children, isNotEmpty);
-    final channelName = surfaces.children.first.name;
-    expect(channelName, contains('JannatiRiverChannelBedAndBanks'));
-    expect(channelName, contains('|rows='));
-    final rowCount = int.parse(channelName.split('|rows=').last.split('|').first);
-    final triangleCount = int.parse(
-      channelName.split('|triangles=').last,
-    );
-    expect(rowCount, greaterThan(0));
-    expect(triangleCount, greaterThan(0));
+    for (final routeSample in kCelestialRiverRoute.samples.where((s) => s.s > 8 && s.s < kCelestialRiverRoute.length - 8).where((s) => (s.s % 12) < 0.5)) {
+      final natural = productionTerrain.baseHeightAt(routeSample.x, routeSample.z);
+      final carved = productionTerrain.heightAt(routeSample.x, routeSample.z);
+      expect(carved, lessThan(natural - 0.30));
+      final water = productionHydrology.sampleRiver(routeSample.x, routeSample.z)!;
+      expect(water.bedHeight, closeTo(carved, 1e-6));
+      expect(water.waterHeight - water.bedHeight, greaterThanOrEqualTo(0.179));
+    }
+    for (var i = 0; i < kNatureLakes.length; i++) {
+      final lake = kNatureLakes[i];
+      final natural = productionTerrain.baseHeightAt(lake[0], lake[1]);
+      final carved = productionTerrain.heightAt(lake[0], lake[1]);
+      expect(carved, lessThan(natural - 0.45));
+      final sample = productionHydrology.sampleLake(lake[0], lake[1], lakeIndex: i)!;
+      expect(sample.bedHeight, closeTo(carved, 1e-6));
+      expect(sample.waterHeight - sample.bedHeight, greaterThanOrEqualTo(0.179));
+    }
   });
 
   test('profile rejects invalid widths and radii', () {

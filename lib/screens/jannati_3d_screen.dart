@@ -30,7 +30,7 @@ import '../three/main_island_ground.dart';
 import '../three/meadow_vegetation.dart';
 import '../three/jannati_terrain_core.dart';
 import '../three/jannati_hydrology_profile.dart';
-import '../three/jannati_hydrology_geometry.dart';
+import '../three/jannati_hydrology_field.dart';
 import '../three/jannati_terrain_shell.dart';
 import '../three/main_island_terrain_profile.dart';
 import '../three/meadow_asset_strategy.dart';
@@ -590,6 +590,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   MainIslandGroundSurface? _groundSurface;
   late final MainIslandTerrainProfile _mainIslandTerrainProfile =
       MainIslandTerrainProfile(outline: kNatureOutline);
+  late final JannatiHydrologyField _mainIslandHydrologyField =
+      JannatiHydrologyField();
   late final JannatiTerrainCore _mainIslandTerrainCore = JannatiTerrainCore(
     boundary: kNatureOutline,
     baseHeight: -0.04,
@@ -602,8 +604,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     coastWidth: 10.5,
     // Camera-scale terrain LOD: procedural material and vertex palette carry
     // fine surface detail, so the full island needs no sub-4u triangles.
-    maxEdgeLength: 6.5,
+    // Dense enough for the carved stream and both basin transitions; the
+    // hydrology deformation is baked into this same terrain mesh.
+    maxEdgeLength: 3.0,
     lookupCellSize: 8.0,
+    heightModifier: _mainIslandHydrologyField.deformHeightAt,
   );
   // Parsed GLBs are retained across preview-style changes. The cached source
   // scenes stay immutable; each style gets cloned materials and shared geometry.
@@ -4590,14 +4595,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// والأرقام كلها في `celestial_river_route.dart`، فلا موضع مكتوب هنا.
   Future<void> _buildCelestialRiver() async {
     _recordPrototypeDiagnostic('HYDROLOGY BUILD START | terrainCore=ready');
-    final hydrology = JannatiHydrologyProfile(terrain: _mainIslandTerrainCore);
-    final hydrologySurfaces = JannatiHydrologyGeometry.buildLakeBasins(hydrology);
-    _scene.add(hydrologySurfaces);
-    final channelAudit = hydrologySurfaces.children.isEmpty
-        ? 'channel=missing'
-        : 'channel=${hydrologySurfaces.children.first.name}';
+    final hydrology = JannatiHydrologyProfile(
+      terrain: _mainIslandTerrainCore,
+      field: _mainIslandHydrologyField,
+    );
     _recordPrototypeDiagnostic(
-      '${hydrology.auditSummary()} | hydrologySurfaceMeshes=${hydrologySurfaces.children.length} $channelAudit',
+      '${hydrology.auditSummary()} | hydrology=carved-into-terrain-core',
     );
     final river = await CelestialRiver.build(hydrology: hydrology);
     if (_disposed) return;

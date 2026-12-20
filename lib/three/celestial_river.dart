@@ -91,12 +91,10 @@ class CelestialRiver {
     final inlets = river._planInlets();
     river
       .._buildWater(water, hydrology)
-      .._buildWetEdges(hydrology)
-      .._buildKerbs(inlets, hydrology)
-      .._buildMainFall(water)
-      .._buildPlungePool(water)
+      .._buildMainFall(water, hydrology)
+      .._buildPlungePool(water, hydrology)
       .._buildEdgeFall(water)
-      .._buildFords()
+      .._buildFords(hydrology)
       .._buildInlets(water, inlets)
       .._buildFoam(inlets);
     river._updateFoam(0);
@@ -140,16 +138,15 @@ class CelestialRiver {
       // for callers that construct the river without the production terrain.
       final left = sample.offset(hw);
       final right = sample.offset(-hw);
-      final leftHeight =
-          hydrology
-                  ?.sampleRiverAtRoute(left[0], left[1], routeSample: sample)
-                  ?.waterHeight ??
-          kCelestialRiverWaterY;
-      final rightHeight =
-          hydrology
-                  ?.sampleRiverAtRoute(right[0], right[1], routeSample: sample)
-                  ?.waterHeight ??
-          kCelestialRiverWaterY;
+      // Keep a level water plane across the channel. The terrain itself
+      // rises into the banks and naturally occludes the submerged ribbon edge.
+      final centreWater = hydrology?.sampleRiverAtRoute(
+        sample.x,
+        sample.z,
+        routeSample: sample,
+      )?.waterHeight ?? kCelestialRiverWaterY;
+      final leftHeight = centreWater;
+      final rightHeight = centreWater;
       minY = math.min(minY, math.min(leftHeight, rightHeight));
       maxY = math.max(maxY, math.max(leftHeight, rightHeight));
       rows.add(<double>[
@@ -177,130 +174,12 @@ class CelestialRiver {
     _waterSurfaceMaxY = maxY;
   }
 
-  /// شريط الحافة المبلَّلة: ٠٫٣٥ خارج الماء بانخفاض ٤ سم، يخفي حدّ الشريط.
-  void _buildWetEdges(JannatiHydrologyProfile? hydrology) {
-    final material = three.MeshPhongMaterial({
-      "color": 0x1F403C,
-      "emissive": 0x06100E,
-      "specular": 0x3E6E66,
-      "shininess": 26,
-      "flatShading": false,
-    });
-
-    for (final side in const <double>[1.0, -1.0]) {
-      final rows = <List<double>>[];
-      final uvs = <List<double>>[];
-      for (final sample in _route.samples) {
-        final hw = _route.halfWidthAt(sample.s);
-        // صف واحد بعمودين (الداخلي ثم الخارجي). بناء صفّين بعمود واحد
-        // يترك `_mesh` بلا مثلثات، ويفشل أثناء بناء الشبكة.
-        final inner = hw;
-        final outer = hw + kCelestialRiverBedEdge;
-        final innerX = sample.x + sample.nx * inner * side;
-        final innerZ = sample.z + sample.nz * inner * side;
-        final outerX = sample.x + sample.nx * outer * side;
-        final outerZ = sample.z + sample.nz * outer * side;
-        final innerProfile = hydrology?.sampleRiverAtRoute(
-          innerX,
-          innerZ,
-          routeSample: sample,
-        );
-        final outerProfile = hydrology?.sampleRiverAtRoute(
-          outerX,
-          outerZ,
-          routeSample: sample,
-        );
-        rows.add(<double>[
-          innerX,
-          (innerProfile?.bankHeight ?? kCelestialRiverBedY) - 0.025,
-          innerZ,
-          outerX,
-          (outerProfile?.bankHeight ?? kCelestialRiverBedY) - 0.025,
-          outerZ,
-        ]);
-        final v = sample.s / 3.0;
-        uvs.add(<double>[0.0, v, 0.42, v]);
-      }
-      group.add(_mesh(rows, uvs, material, flip: side > 0));
-    }
-  }
-
-  /// الجدار الحجري: داخلي ١٫٩٥ عند ٠٫٢٢ ← أعلى ٢٫٤٥ عند ٠٫٤٠ ← قدم ٢٫٦٢.
-  ///
-  /// القدم ينزل إلى −٠٫٨٥ لأن أرض الجزيرة ليست مستوية: المرج ≈ −٠٫٠٤ لكن
-  /// حوض البحيرات ينزل إلى −٠٫٦، وقدم عند −٠٫٠٦ كان يترك الجدار معلّقًا في
-  /// الفراغ عند المصبّين. الجزء الزائد مدفون حيث الأرض أعلى.
-  /// Organic banks transition from the wet edge back to the sampled terrain.
-  void _buildKerbs(
-    List<_InletPlan> inlets,
-    JannatiHydrologyProfile? hydrology,
-  ) {
-    final material = three.MeshPhongMaterial({
-      "color": 0x69785A,
-      "emissive": 0x080D06,
-      "specular": 0x343D2D,
-      "shininess": 9,
-      "flatShading": false,
-    });
-    for (final side in const <double>[1.0, -1.0]) {
-      final rows = <List<double>>[];
-      final uvs = <List<double>>[];
-      for (final sample in _route.samples) {
-        final hw = _route.halfWidthAt(sample.s);
-        final gap = _gapFactor(sample.s, side, inlets);
-        final lateral = <double>[
-          hw + kCelestialRiverBedEdge,
-          hw + 1.75,
-          hw + 3.0,
-        ];
-        final row = <double>[];
-        for (var i = 0; i < lateral.length; i++) {
-          final x = sample.x + sample.nx * lateral[i] * side;
-          final z = sample.z + sample.nz * lateral[i] * side;
-          final profile = hydrology?.sampleRiverAtRoute(
-            x,
-            z,
-            routeSample: sample,
-          );
-          final naturalHeight = profile?.bankHeight ??
-              (i == 1 ? kCelestialRiverKerbTopY : kCelestialRiverBedY);
-          final height = kCelestialRiverBedY +
-              (naturalHeight - kCelestialRiverBedY) * gap;
-          row
-            ..add(x)
-            ..add(height)
-            ..add(z);
-        }
-        rows.add(row);
-        final v = sample.s / 3.5;
-        uvs.add(<double>[0.0, v, 0.55, v, 1.0, v]);
-      }
-      final bankMesh = _mesh(rows, uvs, material, flip: side > 0);
-      bankMesh.name = side > 0
-          ? 'CelestialRiverOrganicBankLeft'
-          : 'CelestialRiverOrganicBankRight';
-      group.add(bankMesh);
-    }
-  }
-
-  /// معامل إغلاق الجدار على ضفة المصبّ: ٠٫٠٦ عند المركز و١ بعد ١٫٦ وحدة.
-  double _gapFactor(double s, double side, List<_InletPlan> inlets) {
-    var gap = 1.0;
-    for (final inlet in inlets) {
-      if (inlet.side != side) continue;
-      final t = ((s - inlet.s).abs() / 1.6).clamp(0.0, 1.0);
-      final local = 0.06 + 0.94 * t;
-      if (local < gap) gap = local;
-    }
-    return gap;
-  }
-
   // ===========================================================================
   // ٢. الشلالات
   // ===========================================================================
 
   /// شلال M15: جدول ١٨ صفًا × ٥ أعمدة مقيس فوق الصخر بخلوص ٠٫٢٢.
-  void _buildMainFall(three.Texture? map) {
+  void _buildMainFall(three.Texture? map, JannatiHydrologyProfile? hydrology) {
     final profile = kCelestialFallProfile;
     final columns = kCelestialFallColumns;
     final rows = <List<double>>[];
@@ -321,7 +200,13 @@ class CelestialRiver {
       for (var c = 0; c < columns.length; c++) {
         // الصف الأخير يُنزل إلى ٠٫٢٤: سطح الماء ٠٫٢٦، والتطابق التام بين
         // السطحين ينتج z-fighting عند القدم.
-        var y = isLast ? kCelestialFallMinY : profile[i][c + 1];
+        final riverFoot = hydrology?.sampleRiver(
+          kCelestialFallFoot[0],
+          kCelestialFallFoot[1],
+        );
+        var y = isLast
+            ? (riverFoot?.waterHeight ?? kCelestialFallMinY) - 0.015
+            : profile[i][c + 1];
         if (isCrest) y -= _kFallCrestTuck;
         row
           ..add(columns[c])
@@ -347,7 +232,7 @@ class CelestialRiver {
   }
 
   /// بركة استقبال دائرية عند قدم الشلال: تدفن وصلة الشريط في الصخر.
-  void _buildPlungePool(three.Texture? map) {
+  void _buildPlungePool(three.Texture? map, JannatiHydrologyProfile? hydrology) {
     final mesh = three.Mesh(
       three.CircleGeometry(radius: kCelestialFallPlungeRadius, segments: 36),
       _waterMaterial(map, opacity: 0.92),
@@ -355,7 +240,7 @@ class CelestialRiver {
     mesh.rotation.x = -three.Math.pi / 2;
     mesh.position.set(
       kCelestialFallFoot[0],
-      kCelestialRiverWaterY - 0.007,
+      (hydrology?.sampleRiver(kCelestialFallFoot[0], kCelestialFallFoot[1])?.waterHeight ?? kCelestialRiverWaterY) - 0.007,
       kCelestialFallFoot[1],
     );
     group.add(mesh);
@@ -413,7 +298,7 @@ class CelestialRiver {
   // ===========================================================================
 
   /// ١٢ حجر عبور (٣ لكل مخاضة) فوق سطح الماء.
-  void _buildFords() {
+  void _buildFords(JannatiHydrologyProfile? hydrology) {
     final geometry = three.DodecahedronGeometry(0.45);
     final material = three.MeshPhongMaterial({
       "color": 0x9AA39C,
@@ -432,7 +317,8 @@ class CelestialRiver {
         final x = sample.x + sample.nx * lateral + sample.tx * along;
         final z = sample.z + sample.nz * lateral + sample.tz * along;
         final stone = three.Mesh(geometry, material);
-        stone.position.set(x, kCelestialRiverWaterY + 0.02, z);
+        final waterY = hydrology?.sampleRiver(x, z)?.waterHeight ?? kCelestialRiverWaterY;
+        stone.position.set(x, waterY + 0.02, z);
         stone.scale.set(1.35, 0.4, 1.05);
         stone.rotation.set(
           (_rng.nextDouble() - 0.5) * 0.4,
