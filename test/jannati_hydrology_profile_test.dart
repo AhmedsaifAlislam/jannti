@@ -45,7 +45,7 @@ void main() {
     final outside = p.offset(kCelestialRiverRoute.halfWidthAt(p.s) + 4);
     final bank = hydrology.sampleRiver(outside[0], outside[1])!;
     expect(bank.channelWeight, closeTo(0, 1e-6));
-    expect(bank.bedHeight, closeTo(terrain.heightAt(outside[0], outside[1]), 1e-6));
+    expect(bank.bedHeight, closeTo(terrain.sampleAt(outside[0], outside[1])!.height, 1e-6));
     expect(bank.bankHeight, closeTo(bank.groundHeight, 1e-6));
   });
 
@@ -72,7 +72,13 @@ void main() {
       lake[1],
     )!;
     expect(outerShore.waterWeight, closeTo(0, 1e-6));
-    expect(outerShore.bedHeight, closeTo(outerShore.groundHeight, 1e-6));
+    expect(
+      outerShore.bedHeight,
+      closeTo(terrain.sampleAt(
+        lake[0] + lake[3] + hydrology.shoreTransitionWidth + 0.25,
+        lake[1],
+      )!.height, 1e-6),
+    );
     expect(outerShore.bankHeight, closeTo(outerShore.groundHeight, 1e-6));
   });
 
