@@ -610,6 +610,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     lookupCellSize: 8.0,
     heightModifier: _mainIslandHydrologyField.deformHeightAt,
   );
+  late final JannatiTerrainWorld _mainIslandTerrainWorld =
+      JannatiTerrainWorld(_mainIslandTerrainCore);
   // Parsed GLBs are retained across preview-style changes. The cached source
   // scenes stay immutable; each style gets cloned materials and shared geometry.
   final Map<String, Future<dynamic>> _groundGltfCache = <String, Future<dynamic>>{};
@@ -2252,7 +2254,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         final worldY = world[1] * x + world[5] * y + world[9] * z + world[13];
         final coreHeight = isPath && !_isProceduralMeadowPointFast(worldX, worldZ)
             ? null
-            : _mainIslandTerrainCore.heightOnMeshAt(worldX, worldZ);
+            : _mainIslandTerrainWorld.sampleAt(worldX, worldZ)?.height;
         final targetWorldY = coreHeight != null
             ? coreHeight + 0.045
             : worldY + _mainIslandTerrainProfile.heightOffsetAt(
@@ -2366,8 +2368,14 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final v = source.vertices[sourceIndex];
       final index = positions.length ~/ 3;
       vertexMap[sourceIndex] = index;
-      positions.addAll([v.x, v.y, v.z]);
-      normals.addAll([v.normalX, v.normalY, v.normalZ]);
+      final editableSample = _mainIslandTerrainWorld.sampleAt(v.x, v.z);
+      final surfaceHeight = editableSample?.height ?? v.y;
+      positions.addAll([v.x, surfaceHeight, v.z]);
+      normals.addAll([
+        editableSample?.normalX ?? v.normalX,
+        editableSample?.normalY ?? v.normalY,
+        editableSample?.normalZ ?? v.normalZ,
+      ]);
       // World-space UVs preserve one natural grass scale over the whole island.
       uvs.addAll([v.x / 34.0, v.z / 34.0]);
 
@@ -2779,8 +2787,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final outerAZ = az + outZ * shoulderWidth;
       final outerBX = bx + outX * shoulderWidth;
       final outerBZ = bz + outZ * shoulderWidth;
-      final sampleA = _mainIslandTerrainCore.heightOnMeshAt(outerAX, outerAZ);
-      final sampleB = _mainIslandTerrainCore.heightOnMeshAt(outerBX, outerBZ);
+      final sampleA = _mainIslandTerrainWorld.sampleAt(outerAX, outerAZ)?.height;
+      final sampleB = _mainIslandTerrainWorld.sampleAt(outerBX, outerBZ)?.height;
       if (_isProceduralMeadowPointFast(outerAX, outerAZ) ||
           _isProceduralMeadowPointFast(outerBX, outerBZ)) {
         rejectedByMask++;

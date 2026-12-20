@@ -1829,3 +1829,22 @@ G. اعتماد بصري وقياس runtime على الهاتف والويب ق�
 - لم يُنفذ chunk LOD أو partial GPU dirty-region upload.
 
 **معيار الاعتماد:** CI يثبت أن مجال الأرضية الأوسع ومحرك التنعيم يبنيان ويجتازان الاختبارات. الاعتماد البصري يتطلب لقطة إنتاج فعلية؛ لا يُعلن أن الاتساع أو جودة السطح قد اعتمدا قبلها.
+
+
+## 84. Unified editable surface contract — 2026-12-20
+
+- Added `JannatiTerrainWorld` as the shared runtime facade over TerrainCore and TerrainEditLayer.
+- Basin carving is stored as a deterministic flatten stroke and records water level, depth, radius and shoreline transition metadata. Renderer consumers can create the basin water surface from this definition; the underlying ground remains the edited surface.
+- Added a procedural path-network data model. Centerlines are densified relative to path width; both ribbon edges query the same edited surface and receive a small anti-z-fighting offset. Multiple path definitions can be authored as a network, including branches.
+- Added versioned serialization for edit strokes, basin definitions and path centerlines.
+- Production meadow mesh generation now queries the world facade for edited heights and normals. Existing authored path vertex projection and path shoulders also query the same facade rather than bypassing it through TerrainCore.
+- Added focused tests for basin carving, terrain-following path mesh generation and world serialization. CI now includes the new test file.
+
+### Remaining production integration (not claimed complete)
+- The scene does not yet expose brush controls or pointer-to-terrain raycasting; user-driven editing is not available in the UI.
+- A basin definition does not yet spawn a visible animated water surface automatically. Existing river/lake rendering still uses the authored hydrology profile.
+- Existing authored path placements have not yet been converted into extracted centerline/branch definitions; the new path network is ready to consume them, but the old GLB placements remain visible.
+- A committed edit still needs a coordinated rebuild/refresh of terrain, shell, paths, flora, collision and water geometry. The current adapter can rebuild a terrain mesh, but production scene ownership and dependent rebuild orchestration remain to be connected.
+- Persistent storage integration is not wired to the user's saved garden.
+
+This is the common data foundation, not yet the completed end-user terrain editor. Do not mark the terrain task visually accepted until these production integrations and a real browser visual review are complete.

@@ -55,6 +55,7 @@ jobs:
           test/main_island_terrain_profile_test.dart
           test/jannati_terrain_core_test.dart
           test/jannati_terrain_edit_layer_test.dart
+          test/jannati_terrain_world_test.dart
           test/jannati_terrain_mesh_adapter_test.dart
           test/meadow_vegetation_test.dart
           test/river_ground_tessellator_test.dart
