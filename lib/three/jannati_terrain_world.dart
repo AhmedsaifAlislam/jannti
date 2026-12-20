@@ -54,6 +54,39 @@ class JannatiTerrainWorld {
   List<JannatiTerrainPathDefinition> get paths => List.unmodifiable(_paths);
   JannatiTerrainSample? sampleAt(double x, double z) => edits.sampleAt(x, z);
 
+  bool applyStroke({
+    required JannatiTerrainEditMode mode,
+    required List<List<double>> points,
+    required double radius,
+    double strength = 0.35,
+    double targetHeight = 0,
+  }) {
+    _redoBasins.clear();
+    return edits.applyStroke(
+      mode: mode,
+      points: points,
+      radius: radius,
+      strength: strength,
+      targetHeight: targetHeight,
+    );
+  }
+
+  bool undo() {
+    if (!edits.undo()) return false;
+    while (_basins.isNotEmpty && _basins.last.editIndex > edits.undoCount) {
+      _redoBasins.add(_basins.removeLast());
+    }
+    return true;
+  }
+
+  bool redo() {
+    if (!edits.redo()) return false;
+    while (_redoBasins.isNotEmpty && _redoBasins.last.editIndex <= edits.undoCount) {
+      _basins.add(_redoBasins.removeLast());
+    }
+    return true;
+  }
+
   void restoreFromJson(Map<String, dynamic> json) {
     if (json['version'] != 1) throw const FormatException('Unsupported terrain world version');
     edits.restoreFromJson(Map<String, dynamic>.from(json['edits'] as Map));
