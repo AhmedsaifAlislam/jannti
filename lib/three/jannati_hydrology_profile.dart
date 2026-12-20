@@ -103,7 +103,7 @@ class JannatiHydrologyProfile {
     final clearanceCorrection = math.max(
       0.0,
       naturalBed - (water - 0.18),
-    );
+    ).toDouble();
     final bed = naturalBed - clearanceCorrection * waterWeight;
     final bank=bed+(ground.height-bed)*shoreBlend;
     return JannatiHydrologySample(groundHeight:ground.height,bedHeight:bed,waterHeight:water,bankHeight:bank,waterWeight:waterWeight,channelWeight:basinWeight);
