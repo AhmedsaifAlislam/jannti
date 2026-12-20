@@ -2979,6 +2979,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _groundCoverageStatus = 'GROUND: terrain shell';
     final shellData = JannatiTerrainShell.build(
       _mainIslandTerrainCore,
+      edits: _mainIslandTerrainWorld.edits,
       depth: 15.0,
     );
     final shellGeometry = three.BufferGeometry()

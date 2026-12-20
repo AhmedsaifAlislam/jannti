@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'jannati_terrain_core.dart';
+import 'jannati_terrain_edit_layer.dart';
 
 /// Geometry data for the tapered underside of the production island.
 class JannatiTerrainShellData {
@@ -43,6 +44,7 @@ class JannatiTerrainShell {
 
   static JannatiTerrainShellData build(
     JannatiTerrainCore terrain, {
+    JannatiTerrainEditLayer? edits,
     double depth = 15.0,
   }) {
     if (!depth.isFinite || depth <= 0) {
@@ -57,9 +59,19 @@ class JannatiTerrainShell {
       throw StateError('Terrain Core mesh has no valid closed perimeter');
     }
 
-    final boundaryPoints = perimeter
-        .map((index) => terrain.mesh.vertices[index])
-        .toList(growable: false);
+    final boundaryPoints = perimeter.map((index) {
+      final vertex = terrain.mesh.vertices[index];
+      final editedHeight = edits?.heightAt(vertex.x, vertex.z);
+      if (editedHeight == null) return vertex;
+      return JannatiTerrainVertex(
+        x: vertex.x,
+        y: editedHeight,
+        z: vertex.z,
+        normalX: vertex.normalX,
+        normalY: vertex.normalY,
+        normalZ: vertex.normalZ,
+      );
+    }).toList(growable: false);
     final centerX = boundaryPoints.fold<double>(0, (sum, p) => sum + p.x) /
         boundaryPoints.length;
     final centerZ = boundaryPoints.fold<double>(0, (sum, p) => sum + p.z) /

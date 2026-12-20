@@ -35,6 +35,35 @@ void main() {
     }
   });
 
+
+  test('shell top seam follows the editable terrain surface', () {
+    final terrain = JannatiTerrainCore(
+      boundary: boundary,
+      baseHeight: -0.2,
+      broadRelief: 0.3,
+      mediumRelief: 0.1,
+      fineRelief: 0.02,
+      maxEdgeLength: 3,
+    );
+    final edits = JannatiTerrainEditLayer(terrain)
+      ..applyStroke(
+        mode: JannatiTerrainEditMode.raise,
+        points: const [[0.0, 0.0]],
+        radius: 40,
+        strength: 0.9,
+      );
+    final shell = JannatiTerrainShell.build(terrain, edits: edits);
+    var changedBoundaryVertices = 0;
+    for (var i = 0; i < shell.boundaryCount; i++) {
+      final source = terrain.mesh.vertices[shell.boundaryVertexIndices[i]];
+      final expected = edits.heightAt(source.x, source.z);
+      final actual = shell.positions[i * 3 + 1];
+      expect(actual, closeTo(expected, 1e-8));
+      if ((expected - source.y).abs() > 1e-5) changedBoundaryVertices++;
+    }
+    expect(changedBoundaryVertices, greaterThan(0));
+  });
+
   test('shell closes the tapered underside with a complete bottom cap', () {
     final terrain = JannatiTerrainCore(
       boundary: boundary,
