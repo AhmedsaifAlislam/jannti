@@ -8,14 +8,15 @@ import 'nature_layout.dart';
 /// the mesh and its spatial query index exist.
 class JannatiHydrologyField {
   JannatiHydrologyField({
-    this.riverRoute = kCelestialRiverRoute,
+    CelestialRiverRoute? riverRoute,
     List<List<double>>? lakes,
     this.riverDepth = 0.42,
     this.riverFadeWidth = 3.0,
     this.lakeDepth = 0.62,
     this.shoreTransitionWidth = 3.5,
     this.lakeWaterHeight = kNatureWaterY,
-  }) : lakes = List<List<double>>.unmodifiable(
+  }) : riverRoute = riverRoute ?? kCelestialRiverRoute,
+       lakes = List<List<double>>.unmodifiable(
          (lakes ?? kNatureLakes).map((lake) => List<double>.unmodifiable(lake)),
        );
 
