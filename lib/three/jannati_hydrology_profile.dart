@@ -96,10 +96,15 @@ class JannatiHydrologyProfile {
     // water disk exists. The old fixed-depth cut left the lake water buried
     // 0.516 units beneath the Terrain Core at the production centre.
     final naturalBed = ground.height - lakeDepth * basinWeight;
-    final bed = math.min(
-      naturalBed,
-      water - 0.18 * waterWeight,
+    // Fade the protective water clearance with the visible-water mask. Using
+    // min(naturalBed, water - clearance * weight) alone pins the bed to the
+    // water datum even when weight reaches zero, leaving an artificial trench
+    // outside the lake. This form returns exactly to naturalBed at the shore.
+    final clearanceCorrection = math.max(
+      0.0,
+      naturalBed - (water - 0.18),
     );
+    final bed = naturalBed - clearanceCorrection * waterWeight;
     final bank=bed+(ground.height-bed)*shoreBlend;
     return JannatiHydrologySample(groundHeight:ground.height,bedHeight:bed,waterHeight:water,bankHeight:bank,waterWeight:waterWeight,channelWeight:basinWeight);
   }
