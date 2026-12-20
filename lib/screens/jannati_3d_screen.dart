@@ -2493,17 +2493,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   ) {
     final watch = Stopwatch()..start();
     parent.updateMatrixWorld(true);
-    final batches = <({
-      Object material,
-      bool hasUv,
-      bool hasColor,
-    }): ({
-      dynamic material,
-      List<double> positions,
-      List<double> uvs,
-      List<double> colors,
-      List<int> indices,
-    })>{};
+    final batches = <(
+      {Object material, bool hasUv, bool hasColor},
+      {
+        dynamic material,
+        List<double> positions,
+        List<double> uvs,
+        List<double> colors,
+        List<int> indices,
+      }
+    )>{};
     var sourceVertices = 0;
     var sourceTriangles = 0;
     var fallbackMeshes = 0;
@@ -2549,21 +2548,25 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final baseVertex = batch.positions.length ~/ 3;
       sourceVertices += position.count.toInt();
       for (var vertex = 0; vertex < position.count; vertex++) {
-        final x = position.getX(vertex), y = position.getY(vertex);
-        final z = position.getZ(vertex);
+        final x = position.getX(vertex).toDouble();
+        final y = position.getY(vertex).toDouble();
+        final z = position.getZ(vertex).toDouble();
         batch.positions.addAll([
-          world[0] * x + world[4] * y + world[8] * z + world[12],
-          world[1] * x + world[5] * y + world[9] * z + world[13],
-          world[2] * x + world[6] * y + world[10] * z + world[14],
+          (world[0] * x + world[4] * y + world[8] * z + world[12]).toDouble(),
+          (world[1] * x + world[5] * y + world[9] * z + world[13]).toDouble(),
+          (world[2] * x + world[6] * y + world[10] * z + world[14]).toDouble(),
         ]);
         if (uv != null) {
-          batch.uvs.addAll([uv.getX(vertex), uv.getY(vertex)]);
+          batch.uvs.addAll([
+            uv.getX(vertex).toDouble(),
+            uv.getY(vertex).toDouble(),
+          ]);
         }
         if (color != null) {
           batch.colors.addAll([
-            color.getX(vertex),
-            color.getY(vertex),
-            color.itemSize > 2 ? color.getZ(vertex) : 0.0,
+            color.getX(vertex).toDouble(),
+            color.getY(vertex).toDouble(),
+            color.itemSize > 2 ? color.getZ(vertex).toDouble() : 0.0,
           ]);
         }
       }
