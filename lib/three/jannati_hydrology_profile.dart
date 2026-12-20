@@ -84,7 +84,6 @@ class JannatiHydrologyProfile {
   /// Lake bed and shoreline return are radial profiles over authored footprints.
   JannatiHydrologySample? sampleLake(double x,double z,{int? lakeIndex}){
     final naturalHeight=terrain.baseHeightAt(x,z);
-    if(terrain.sampleAt(x,z)==null)return null;
     var bestIndex=-1;var bestDistance=double.infinity;
     for(var i=0;i<lakes.length;i++){if(lakeIndex!=null&&i!=lakeIndex)continue;final lake=lakes[i];final distance=math.sqrt(math.pow(x-lake[0],2)+math.pow(z-lake[1],2));if(distance<bestDistance){bestDistance=distance;bestIndex=i;}}
     if(bestIndex<0)return null;
@@ -110,10 +109,18 @@ class JannatiHydrologyProfile {
 
   String auditSummary(){
     var riverSamples=0,riverMissing=0,lakeSamples=0,lakeMissing=0;
-    for(var i=0;i<riverRoute.samples.length;i+=12){final p=riverRoute.samples[i];if(sampleRiver(p.x,p.z)==null){riverMissing++;}else{riverSamples++;}}
-    for(final lake in lakes){if(sampleLake(lake[0],lake[1])==null){lakeMissing++;}else{lakeSamples++;}}
+    // Positions are already authored route samples; don't scan the full
+    // route again via nearestSampleTo for each diagnostic point.
+    for(var i=0;i<riverRoute.samples.length;i+=12){
+      final point=riverRoute.samples[i];
+      if(sampleRiverAtRoute(point.x,point.z,routeSample:point)==null){riverMissing++;}else{riverSamples++;}
+    }
+    for(var i=0;i<lakes.length;i++){
+      final lake=lakes[i];
+      if(sampleLake(lake[0],lake[1],lakeIndex:i)==null){lakeMissing++;}else{lakeSamples++;}
+    }
     final riverCentre = riverRoute.samples[riverRoute.samples.length ~/ 2];
-    final riverCentreSample = sampleRiver(riverCentre.x, riverCentre.z);
+    final riverCentreSample = sampleRiverAtRoute(riverCentre.x,riverCentre.z,routeSample:riverCentre);
     final firstLake = lakes.isEmpty ? null : sampleLake(lakes.first[0], lakes.first[1], lakeIndex: 0);
     final riverClearance = riverCentreSample == null
         ? double.nan

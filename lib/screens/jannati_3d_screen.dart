@@ -4624,8 +4624,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       terrain: _mainIslandTerrainCore,
       field: _mainIslandHydrologyField,
     );
+    final auditWatch = Stopwatch()..start();
+    final audit = hydrology.auditSummary();
+    auditWatch.stop();
     _recordPrototypeDiagnostic(
-      '${hydrology.auditSummary()} | hydrology=carved-into-terrain-core',
+      '$audit | hydrology=carved-into-terrain-core '
+      'auditMs=${auditWatch.elapsedMilliseconds}',
     );
     final river = await CelestialRiver.build(hydrology: hydrology);
     if (_disposed) return;

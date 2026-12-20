@@ -99,16 +99,25 @@ class JannatiHydrologyGeometry {
     double direction,
     double maximumReach,
   ) {
-    const probes = 24;
-    var reach = 0.0;
-    for (var i = 1; i <= probes; i++) {
-      final distance = maximumReach * i / probes;
-      final point = routeSample.offset(direction * distance);
-      final sample = hydrology.terrain.sampleAt(point[0], point[1]);
-      if (sample == null) break;
-      reach = distance;
+    // Most river rows are comfortably inside the island. Test the outer
+    // endpoint first and return immediately; only shoreline rows need a short
+    // binary search. This replaces 24 linear probes per side per route row.
+    final endpoint = routeSample.offset(direction * maximumReach);
+    if (hydrology.terrain.sampleAt(endpoint[0], endpoint[1]) != null) {
+      return maximumReach;
     }
-    return reach;
+    var low = 0.0;
+    var high = maximumReach;
+    for (var i = 0; i < 6; i++) {
+      final middle = (low + high) * 0.5;
+      final point = routeSample.offset(direction * middle);
+      if (hydrology.terrain.sampleAt(point[0], point[1]) != null) {
+        low = middle;
+      } else {
+        high = middle;
+      }
+    }
+    return low;
   }
 
   /// Terrain-following channel bed and both banks. Perimeter cross-sections
