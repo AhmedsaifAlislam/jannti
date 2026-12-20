@@ -59,8 +59,10 @@ class JannatiHydrologyProfile {
     CelestialRiverSample routeSample,
     double distance,
   ) {
+    final coreSample = terrain.sampleAt(x, z);
+    if (coreSample == null) return null;
     final naturalHeight = terrain.baseHeightAt(x, z);
-    final coreHeight = terrain.heightAt(x, z);
+    final coreHeight = coreSample.height;
     final halfWidth = riverRoute.halfWidthAt(routeSample.s);
     final channelWeight = field.riverAt(x, z).weight;
     final bed = coreHeight;
@@ -89,7 +91,9 @@ class JannatiHydrologyProfile {
     final lake=lakes[bestIndex];
     final lakeSample=field.lakeAt(x,z)!;
     final shoreStart=math.max(lake[2],lake[3]-shoreTransitionWidth);
-    final bed=terrain.heightAt(x,z);
+    final coreSample=terrain.sampleAt(x,z);
+    if(coreSample==null)return null;
+    final bed=coreSample.height;
     final shoreBlend=_smoothRange(shoreStart,lake[3],bestDistance);
     final water=lakeWaterHeight;
     final waterWeight=lakeSample.waterWeight;

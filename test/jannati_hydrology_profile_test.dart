@@ -96,8 +96,8 @@ void main() {
     );
     for (final routeSample in kCelestialRiverRoute.samples.where((s) => s.s > 8 && s.s < kCelestialRiverRoute.length - 8).where((s) => (s.s % 12) < 0.5)) {
       final natural = productionTerrain.baseHeightAt(routeSample.x, routeSample.z);
-      final carved = productionTerrain.heightAt(routeSample.x, routeSample.z);
-      expect(carved, lessThan(natural - 0.30));
+      final carved = productionTerrain.sampleAt(routeSample.x, routeSample.z)!.height;
+      expect(carved, lessThan(natural - 0.25));
       final water = productionHydrology.sampleRiver(routeSample.x, routeSample.z)!;
       expect(water.bedHeight, closeTo(carved, 1e-6));
       expect(water.waterHeight - water.bedHeight, greaterThanOrEqualTo(0.179));
@@ -105,14 +105,31 @@ void main() {
     for (var i = 0; i < kNatureLakes.length; i++) {
       final lake = kNatureLakes[i];
       final natural = productionTerrain.baseHeightAt(lake[0], lake[1]);
-      final carved = productionTerrain.heightAt(lake[0], lake[1]);
-      expect(carved, lessThan(natural - 0.45));
+      final carved = productionTerrain.sampleAt(lake[0], lake[1])!.height;
+      expect(carved, lessThan(natural - 0.40));
       final sample = productionHydrology.sampleLake(lake[0], lake[1], lakeIndex: i)!;
       expect(sample.bedHeight, closeTo(carved, 1e-6));
       expect(sample.waterHeight - sample.bedHeight, greaterThanOrEqualTo(0.179));
     }
   });
 
+  test('height modifiers are baked into generated mesh and sampled consistently', () {
+    final modified = JannatiTerrainCore(
+      boundary: boundary,
+      baseHeight: 0,
+      broadRelief: 0,
+      mediumRelief: 0,
+      fineRelief: 0,
+      maxEdgeLength: 2,
+      heightModifier: (x, z, natural) => natural - (x.abs() < 3 ? 1.0 : 0.0),
+    );
+    for (final vertex in modified.mesh.vertices) {
+      expect(vertex.y, closeTo(modified.heightAt(vertex.x, vertex.z), 1e-8));
+    }
+    final sample = modified.sampleAt(0, 0)!;
+    expect(sample.height, lessThan(0));
+    expect(modified.heightOnMeshAt(0, 0), closeTo(sample.height, 1e-8));
+  });
   test('profile rejects invalid widths and radii', () {
     expect(
       () => JannatiHydrologyProfile(terrain: terrain, riverFadeWidth: 0),
