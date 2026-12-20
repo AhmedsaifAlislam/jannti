@@ -16,6 +16,40 @@ void main() {
     expect(world.basins.single.waterLevel,-0.3);
     expect(world.carveBasin(id:'lake-a',x:0,z:0,radius:8,waterLevel:-0.3),isFalse);
   });
+  test('undo and redo preserve basin identity across interleaved sculpt strokes',(){
+    final world=JannatiTerrainWorld(base());
+    expect(world.carveBasin(id:'lake-a',x:-12,z:0,radius:5,waterLevel:-0.2),isTrue);
+    world.applyStroke(mode:JannatiTerrainEditMode.raise,points:const [[12,0]],radius:6,strength:1);
+    expect(world.carveBasin(id:'lake-b',x:12,z:0,radius:4,waterLevel:-0.1),isTrue);
+    expect(world.basins.map((b)=>b.id),['lake-a','lake-b']);
+    expect(world.undo(),isTrue);
+    expect(world.basins.map((b)=>b.id),['lake-a']);
+    expect(world.undo(),isTrue);
+    expect(world.basins.map((b)=>b.id),['lake-a']);
+    expect(world.undo(),isTrue);
+    expect(world.basins,isEmpty);
+    expect(world.redo(),isTrue);
+    expect(world.basins.map((b)=>b.id),['lake-a']);
+    expect(world.redo(),isTrue);
+    expect(world.basins.map((b)=>b.id),['lake-a']);
+    expect(world.redo(),isTrue);
+    expect(world.basins.map((b)=>b.id),['lake-a','lake-b']);
+  });
+
+  test('operation history survives persistence after mixed edits',(){
+    final world=JannatiTerrainWorld(base());
+    world.carveBasin(id:'lake-a',x:-12,z:0,radius:5,waterLevel:-0.2);
+    world.applyStroke(mode:JannatiTerrainEditMode.raise,points:const [[12,0]],radius:6,strength:1);
+    world.carveBasin(id:'lake-b',x:12,z:0,radius:4,waterLevel:-0.1);
+    final restored=JannatiTerrainWorld.fromJson(base(),Map<String,dynamic>.from(world.toJson()));
+    expect(restored.undo(),isTrue);
+    expect(restored.basins.map((b)=>b.id),['lake-a']);
+    expect(restored.undo(),isTrue);
+    expect(restored.basins.map((b)=>b.id),['lake-a']);
+    expect(restored.undo(),isTrue);
+    expect(restored.basins,isEmpty);
+  });
+
   test('procedural path vertices follow edited terrain height',(){
     final world=JannatiTerrainWorld(base());
     world.edits.applyStroke(mode:JannatiTerrainEditMode.raise,points:const [[0,0]],radius:12,strength:1);

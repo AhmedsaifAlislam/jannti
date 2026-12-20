@@ -47,6 +47,8 @@ class JannatiTerrainWorld {
   final JannatiTerrainEditLayer edits;
   final List<JannatiTerrainBasin> _basins = [];
   final List<JannatiTerrainBasin> _redoBasins = [];
+  final List<String?> _operationHistory = [];
+  final List<String?> _redoOperations = [];
   final List<JannatiTerrainPathDefinition> _paths = [];
   JannatiTerrainWorld(this.terrain, {JannatiTerrainEditLayer? edits})
       : edits = edits ?? JannatiTerrainEditLayer(terrain);
@@ -61,28 +63,39 @@ class JannatiTerrainWorld {
     double strength = 0.35,
     double targetHeight = 0,
   }) {
-    _redoBasins.clear();
-    return edits.applyStroke(
+    final committed = edits.applyStroke(
       mode: mode,
       points: points,
       radius: radius,
       strength: strength,
       targetHeight: targetHeight,
     );
+    if (committed) {
+      _operationHistory.add(null);
+      _redoOperations.clear();
+      _redoBasins.clear();
+    }
+    return committed;
   }
 
   bool undo() {
     if (!edits.undo()) return false;
-    while (_basins.isNotEmpty && _basins.last.editIndex > edits.undoCount) {
-      _redoBasins.add(_basins.removeLast());
+    final operation = _operationHistory.isNotEmpty ? _operationHistory.removeLast() : null;
+    _redoOperations.add(operation);
+    if (operation != null) {
+      final index = _basins.indexWhere((basin) => basin.id == operation);
+      if (index >= 0) _redoBasins.add(_basins.removeAt(index));
     }
     return true;
   }
 
   bool redo() {
     if (!edits.redo()) return false;
-    while (_redoBasins.isNotEmpty && _redoBasins.last.editIndex <= edits.undoCount) {
-      _basins.add(_redoBasins.removeLast());
+    final operation = _redoOperations.isNotEmpty ? _redoOperations.removeLast() : null;
+    _operationHistory.add(operation);
+    if (operation != null) {
+      final index = _redoBasins.indexWhere((basin) => basin.id == operation);
+      if (index >= 0) _basins.add(_redoBasins.removeAt(index));
     }
     return true;
   }
@@ -92,6 +105,16 @@ class JannatiTerrainWorld {
     edits.restoreFromJson(Map<String, dynamic>.from(json['edits'] as Map));
     _basins..clear()..addAll((json['basins'] as List).map((value) => JannatiTerrainBasin.fromJson(Map<String, dynamic>.from(value as Map))));
     _redoBasins.clear();
+    _redoOperations.clear();
+    _operationHistory..clear()..addAll(
+      (json['operations'] as List?)?.map((value) => value as String?) ??
+      List<String?>.generate(edits.undoCount, (index) {
+        final editIndex = index + 1;
+        for (final basin in _basins) { if (basin.editIndex == editIndex) return basin.id; }
+        return null;
+      }),
+    );
+    if (_operationHistory.length != edits.undoCount) throw const FormatException('Terrain operation history does not match edit history');
     _paths..clear()..addAll((json['paths'] as List).map((value) {
       final p = Map<String, dynamic>.from(value as Map);
       return JannatiTerrainPathDefinition(id: p['id'] as String, width: (p['width'] as num).toDouble(), centerline: (p['centerline'] as List).map((v) => (v as List).map((n) => (n as num).toDouble()).toList()).toList());
@@ -108,8 +131,10 @@ class JannatiTerrainWorld {
       radius:radius+shoreWidth,strength:1,targetHeight:waterLevel-depth);
     if(!committed)return false;
     _redoBasins.clear();
+    _redoOperations.clear();
     _basins.add(JannatiTerrainBasin(id:id,x:x,z:z,radius:radius,shoreWidth:shoreWidth,
       waterLevel:waterLevel,depth:depth,editIndex:edits.undoCount));
+    _operationHistory.add(id);
     return true;
   }
 
@@ -149,6 +174,7 @@ class JannatiTerrainWorld {
   }
 
   Map<String,Object> toJson()=>{'version':1,'edits':edits.toJson(),
+    'operations':List<String?>.from(_operationHistory),
     'basins':_basins.map((b)=>b.toJson()).toList(),
     'paths':_paths.map((p)=>{'id':p.id,'width':p.width,'centerline':p.centerline}).toList()};
   factory JannatiTerrainWorld.fromJson(JannatiTerrainCore terrain, Map<String, dynamic> json) {
