@@ -105,6 +105,34 @@ void main() {
       expect(first.tz, closeTo(0.6904, 0.001));
     });
 
+    test('الفهرس المكاني يطابق المسح الكامل للاستعلامات القريبة والبعيدة', () {
+      final probes = <List<double>>[
+        <double>[-1.55, -36.10],
+        <double>[-18.0, 20.8],
+        <double>[30.0, 82.0],
+        <double>[0.0, 0.0],
+        <double>[140.0, -120.0],
+        <double>[-220.0, 190.0],
+      ];
+      for (final probe in probes) {
+        var expected = double.infinity;
+        for (final sample in route.samples) {
+          final dx = sample.x - probe[0];
+          final dz = sample.z - probe[1];
+          expected = math.min(expected, dx * dx + dz * dz);
+        }
+        final actual = route.nearestSampleTo(probe[0], probe[1]);
+        expect(actual.distance * actual.distance, closeTo(expected, 1e-8));
+        final within = route.nearestSampleToWithin(probe[0], probe[1], 6.0);
+        if (expected <= 36.0) {
+          expect(within, isNotNull);
+          expect(within!.distance * within.distance, closeTo(expected, 1e-8));
+        } else {
+          expect(within, isNull);
+        }
+      }
+    });
+
     test('لا انثناء حاد: أقصى تغيّر في المماس أقل من ٠٫١ راديان', () {
       var worst = 0.0;
       for (var i = 1; i < route.samples.length; i++) {

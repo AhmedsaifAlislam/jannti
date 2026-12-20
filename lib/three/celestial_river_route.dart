@@ -235,7 +235,21 @@ class CelestialRiverSample {
 
 /// منحنى النهر: عيّنات موزّعة على الطول + استعلام أقرب نقطة.
 class CelestialRiverRoute {
-  CelestialRiverRoute._(this.samples);
+  CelestialRiverRoute._(this.samples) {
+    for (final sample in samples) {
+      final key = _cellKey(_cell(sample.x), _cell(sample.z));
+      (_sampleGrid[key] ??= <CelestialRiverSample>[]).add(sample);
+    }
+  }
+
+  /// Uniform spatial index: nearest-route queries inspect nearby buckets
+  /// instead of scanning all 433 route samples for every terrain vertex.
+  static const double _sampleGridCellSize = 2.0;
+  final Map<int, List<CelestialRiverSample>> _sampleGrid =
+      <int, List<CelestialRiverSample>>{};
+
+  int _cell(double value) => (value / _sampleGridCellSize).floor();
+  int _cellKey(int x, int z) => (x << 32) ^ (z & 0xffffffff);
 
   final List<CelestialRiverSample> samples;
 
@@ -345,7 +359,45 @@ class CelestialRiverRoute {
     return math.min(head, tail);
   }
 
-  /// أقرب عيّنة على خط المنتصف والمسافة الأفقية إليها.
+  /// Exact nearest sample within [maxDistance], using only intersecting
+  /// spatial buckets. A null result means the route is farther than the limit.
+  ({CelestialRiverSample sample, double distance})? nearestSampleToWithin(
+    double x,
+    double z,
+    double maxDistance,
+  ) {
+    if (!x.isFinite || !z.isFinite || !maxDistance.isFinite || maxDistance < 0) {
+      return null;
+    }
+    final minX = _cell(x - maxDistance);
+    final maxX = _cell(x + maxDistance);
+    final minZ = _cell(z - maxDistance);
+    final maxZ = _cell(z + maxDistance);
+    final limitSquared = maxDistance * maxDistance;
+    var bestSquared = limitSquared;
+    CelestialRiverSample? nearest;
+    for (var cx = minX; cx <= maxX; cx++) {
+      for (var cz = minZ; cz <= maxZ; cz++) {
+        final bucket = _sampleGrid[_cellKey(cx, cz)];
+        if (bucket == null) continue;
+        for (final sample in bucket) {
+          final dx = sample.x - x;
+          final dz = sample.z - z;
+          final squared = dx * dx + dz * dz;
+          if (squared <= bestSquared) {
+            bestSquared = squared;
+            nearest = sample;
+          }
+        }
+      }
+    }
+    if (nearest == null) return null;
+    return (sample: nearest, distance: math.sqrt(bestSquared));
+  }
+
+  /// Exact nearest sample on the route. The expanding bucket search stops
+  /// only when the nearest possible point outside the searched square is
+  /// farther than the best candidate, preserving the original result.
   ({CelestialRiverSample sample, double distance}) nearestSampleTo(
     double x,
     double z,
@@ -353,15 +405,63 @@ class CelestialRiverRoute {
     if (!x.isFinite || !z.isFinite) {
       return (sample: samples.first, distance: double.infinity);
     }
+    final cx = _cell(x);
+    final cz = _cell(z);
     var bestSquared = double.infinity;
     var nearest = samples.first;
-    for (final sample in samples) {
-      final dx = sample.x - x;
-      final dz = sample.z - z;
-      final squared = dx * dx + dz * dz;
-      if (squared < bestSquared) {
-        bestSquared = squared;
-        nearest = sample;
+    var radius = 0;
+    while (true) {
+      final left = cx - radius;
+      final right = cx + radius;
+      final top = cz - radius;
+      final bottom = cz + radius;
+      for (var gx = left; gx <= right; gx++) {
+        for (var gz = top; gz <= bottom; gz++) {
+          if (radius > 0 &&
+              gx != left && gx != right && gz != top && gz != bottom) {
+            continue;
+          }
+          final bucket = _sampleGrid[_cellKey(gx, gz)];
+          if (bucket == null) continue;
+          for (final sample in bucket) {
+            final dx = sample.x - x;
+            final dz = sample.z - z;
+            final squared = dx * dx + dz * dz;
+            if (squared < bestSquared) {
+              bestSquared = squared;
+              nearest = sample;
+            }
+          }
+        }
+      }
+      final leftEdge = left * _sampleGridCellSize;
+      final rightEdge = (right + 1) * _sampleGridCellSize;
+      final topEdge = top * _sampleGridCellSize;
+      final bottomEdge = (bottom + 1) * _sampleGridCellSize;
+      final outsideLowerBound = math.min(
+        math.min(x - leftEdge, rightEdge - x),
+        math.min(z - topEdge, bottomEdge - z),
+      );
+      if (bestSquared.isFinite &&
+          outsideLowerBound >= math.sqrt(bestSquared)) {
+        break;
+      }
+      radius++;
+      // Queries very far from the island are rare; keep their exact fallback
+      // bounded and avoid walking hundreds of empty grid cells.
+      if (radius > 12) {
+        bestSquared = double.infinity;
+        nearest = samples.first;
+        for (final sample in samples) {
+          final dx = sample.x - x;
+          final dz = sample.z - z;
+          final squared = dx * dx + dz * dz;
+          if (squared < bestSquared) {
+            bestSquared = squared;
+            nearest = sample;
+          }
+        }
+        break;
       }
     }
     return (sample: nearest, distance: math.sqrt(bestSquared));

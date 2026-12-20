@@ -40,7 +40,19 @@ class JannatiHydrologyField {
     double x,
     double z,
   ) {
-    final nearest = riverRoute.nearestSampleTo(x, z);
+    // Outside the river's maximum influence, the deformation is exactly
+    // zero. Avoid a global nearest-route search for the vast majority of
+    // meadow vertices; the indexed local query is exact inside this radius.
+    final maxInfluence = kCelestialRiverHeadHalfWidth + riverFadeWidth;
+    final nearest = riverRoute.nearestSampleToWithin(x, z, maxInfluence);
+    if (nearest == null) {
+      return (
+        weight: 0.0,
+        distance: double.infinity,
+        halfWidth: kCelestialRiverHalfWidth,
+        s: 0.0,
+      );
+    }
     final halfWidth = riverRoute.halfWidthAt(nearest.sample.s);
     final weight = 1 -
         _smoothRange(
