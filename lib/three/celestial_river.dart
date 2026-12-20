@@ -64,6 +64,7 @@ class CelestialRiver {
   final CelestialRiverRoute _route = kCelestialRiverRoute;
   final List<_UvScroll> _scrolls = <_UvScroll>[];
   final List<_FoamBit> _foam = <_FoamBit>[];
+  JannatiHydrologyProfile? _hydrology;
   final math.Random _rng = math.Random(20261119);
   int _waterSurfaceRows = 0;
   int _waterSurfaceTriangles = 0;
@@ -87,7 +88,7 @@ class CelestialRiver {
       debugPrint('⚠️ $_kFallbackNote');
     }
 
-    final river = CelestialRiver._();
+    final river = CelestialRiver._().._hydrology = hydrology;
     final inlets = river._planInlets();
     river
       .._buildWater(water, hydrology)
@@ -96,7 +97,7 @@ class CelestialRiver {
       .._buildEdgeFall(water)
       .._buildFords(hydrology)
       .._buildInlets(water, inlets)
-      .._buildFoam(inlets);
+      .._buildFoam(inlets, hydrology);
     river._updateFoam(0);
     debugPrint(
       '🌊 celestial river ready (${river._route.length.toStringAsFixed(1)} u)',
@@ -475,7 +476,10 @@ class CelestialRiver {
   // ===========================================================================
 
   /// رغوة ساكنة مدمجة عند القدم والمصبّين وحافة الشلال + ٣٦ رباعية منجرفة.
-  void _buildFoam(List<_InletPlan> inlets) {
+  void _buildFoam(
+    List<_InletPlan> inlets,
+    JannatiHydrologyProfile? hydrology,
+  ) {
     final positions = <double>[];
     final uvs = <double>[];
     final indices = <int>[];
@@ -516,10 +520,14 @@ class CelestialRiver {
     for (var i = 0; i < 14; i++) {
       final angle = _rng.nextDouble() * math.pi * 2;
       final radius = 0.45 + _rng.nextDouble() * 1.45;
+      final x = kCelestialFallFoot[0] + math.cos(angle) * radius;
+      final z = kCelestialFallFoot[1] + math.sin(angle) * radius;
+      final waterY = hydrology?.sampleRiver(x, z)?.waterHeight ??
+          kCelestialRiverWaterY;
       patch(
-        kCelestialFallFoot[0] + math.cos(angle) * radius,
-        kCelestialFallFoot[1] + math.sin(angle) * radius,
-        kCelestialRiverWaterY + 0.006,
+        x,
+        z,
+        waterY + 0.006,
         0.45 + _rng.nextDouble() * 0.55,
         0.18 + _rng.nextDouble() * 0.16,
         angle + math.pi / 2,
@@ -543,10 +551,15 @@ class CelestialRiver {
       final d = _kInletStart + inlet.shoreDistance - 0.2;
       for (var i = 0; i < 3; i++) {
         final lat = -0.35 + i * 0.35;
+        final x = inlet.sample.x + inlet.nx * d + inlet.sample.tx * lat;
+        final z = inlet.sample.z + inlet.nz * d + inlet.sample.tz * lat;
+        final waterY = hydrology?.sampleLake(x, z)?.waterHeight ??
+            hydrology?.sampleRiver(inlet.sample.x, inlet.sample.z)?.waterHeight ??
+            kCelestialRiverWaterY;
         patch(
-          inlet.sample.x + inlet.nx * d + inlet.sample.tx * lat,
-          inlet.sample.z + inlet.nz * d + inlet.sample.tz * lat,
-          kCelestialRiverWaterY + 0.006,
+          x,
+          z,
+          waterY + 0.006,
           0.4 + _rng.nextDouble() * 0.3,
           0.18,
           math.atan2(inlet.sample.tz, inlet.sample.tx),
@@ -614,10 +627,19 @@ class CelestialRiver {
       final s = (bit.s0 + seconds * bit.speed) % _route.length;
       final sample = _route.at(s);
       final lat = bit.lat + math.sin(seconds * bit.wobble + bit.phase) * 0.16;
+      final x = sample.x + sample.nx * lat;
+      final z = sample.z + sample.nz * lat;
+      final waterSample = _hydrology?.sampleRiver(x, z);
+      if (_hydrology != null &&
+          (waterSample == null || waterSample.waterWeight < 0.12)) {
+        bit.mesh.visible = false;
+        continue;
+      }
+      bit.mesh.visible = true;
       bit.mesh.position.set(
-        sample.x + sample.nx * lat,
-        kCelestialRiverWaterY + 0.012,
-        sample.z + sample.nz * lat,
+        x,
+        (waterSample?.waterHeight ?? kCelestialRiverWaterY) + 0.012,
+        z,
       );
       // المستوي مرقد بـ rotation.x = −π/2، فدورانه في مستواه الأم = rotation.z.
       bit.mesh.rotation.z = math.atan2(-sample.tz, sample.tx);
