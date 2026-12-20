@@ -1602,7 +1602,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
             if (_disposed) return;
           }
           source.geometry?.dispose();
-          material.dispose();
+          // The placed meshes share this material; keep it alive for rendering.
           _recordPrototypeDiagnostic(
             'PROCEDURAL PATH SOURCE | instances=${rows.length} '
             'sourceVertices=${kMeadowPathPositions.length ~/ 3} '
