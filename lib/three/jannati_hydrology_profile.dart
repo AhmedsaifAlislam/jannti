@@ -60,12 +60,14 @@ class JannatiHydrologyProfile {
     final ground = terrain.sampleAt(x, z);
     if (ground == null) return null;
     final halfWidth = riverRoute.halfWidthAt(routeSample.s);
+    // The channel cut and visible water share the same inner-to-edge mask.
+    // At the water boundary both return to the sampled terrain, preventing a
+    // raised water ribbon or a buried edge against the bank.
     final channelWeight =
-        1 - _smoothRange(halfWidth, halfWidth + riverFadeWidth, distance);
-    final bed = ground.height - riverDepth * channelWeight;
-    final waterWeight =
         1 - _smoothRange(halfWidth * 0.82, halfWidth, distance);
-    final water = bed + riverWaterOffset;
+    final bed = ground.height - riverDepth * channelWeight;
+    final waterWeight = channelWeight;
+    final water = bed + riverWaterOffset * waterWeight;
     final bank = bed +
         (ground.height - bed) *
             _smoothRange(halfWidth, halfWidth + riverFadeWidth, distance);

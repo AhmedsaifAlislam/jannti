@@ -91,7 +91,7 @@ class CelestialRiver {
     final inlets = river._planInlets();
     river
       .._buildWater(water, hydrology)
-      .._buildWetEdges()
+      .._buildWetEdges(hydrology)
       .._buildKerbs(inlets, hydrology)
       .._buildMainFall(water)
       .._buildPlungePool(water)
@@ -178,7 +178,7 @@ class CelestialRiver {
   }
 
   /// شريط الحافة المبلَّلة: ٠٫٣٥ خارج الماء بانخفاض ٤ سم، يخفي حدّ الشريط.
-  void _buildWetEdges() {
+  void _buildWetEdges(JannatiHydrologyProfile? hydrology) {
     final material = three.MeshPhongMaterial({
       "color": 0x1F403C,
       "emissive": 0x06100E,
@@ -196,13 +196,27 @@ class CelestialRiver {
         // يترك `_mesh` بلا مثلثات، ويفشل أثناء بناء الشبكة.
         final inner = hw;
         final outer = hw + kCelestialRiverBedEdge;
+        final innerX = sample.x + sample.nx * inner * side;
+        final innerZ = sample.z + sample.nz * inner * side;
+        final outerX = sample.x + sample.nx * outer * side;
+        final outerZ = sample.z + sample.nz * outer * side;
+        final innerProfile = hydrology?.sampleRiverAtRoute(
+          innerX,
+          innerZ,
+          routeSample: sample,
+        );
+        final outerProfile = hydrology?.sampleRiverAtRoute(
+          outerX,
+          outerZ,
+          routeSample: sample,
+        );
         rows.add(<double>[
-          sample.x + sample.nx * inner * side,
-          kCelestialRiverBedY,
-          sample.z + sample.nz * inner * side,
-          sample.x + sample.nx * outer * side,
-          kCelestialRiverBedY,
-          sample.z + sample.nz * outer * side,
+          innerX,
+          (innerProfile?.bankHeight ?? kCelestialRiverBedY) - 0.025,
+          innerZ,
+          outerX,
+          (outerProfile?.bankHeight ?? kCelestialRiverBedY) - 0.025,
+          outerZ,
         ]);
         final v = sample.s / 3.0;
         uvs.add(<double>[0.0, v, 0.42, v]);
