@@ -2255,7 +2255,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         final worldY = world[1] * x + world[5] * y + world[9] * z + world[13];
         final coreHeight = isPath && !_isProceduralMeadowPointFast(worldX, worldZ)
             ? null
-            : _mainIslandTerrainWorld.sampleAt(worldX, worldZ)?.height;
+            : _mainIslandSurfaceHeightAt(worldX, worldZ);
         final targetWorldY = coreHeight != null
             ? coreHeight + 0.045
             : worldY + _mainIslandTerrainProfile.heightOffsetAt(
@@ -2369,7 +2369,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final v = source.vertices[sourceIndex];
       final index = positions.length ~/ 3;
       vertexMap[sourceIndex] = index;
-      final editableSample = _mainIslandTerrainWorld.sampleAt(v.x, v.z);
+      // Keep the already-generated TerrainCore vertex/normal on the
+      // untouched production surface. Only pay for edited-surface sampling
+      // after a real sculpt stroke exists.
+      final hasTerrainEdits = _mainIslandTerrainWorld.edits.undoCount > 0;
+      final editableSample = hasTerrainEdits
+          ? _mainIslandTerrainWorld.sampleAt(v.x, v.z)
+          : null;
       final surfaceHeight = editableSample?.height ?? v.y;
       positions.addAll([v.x, surfaceHeight, v.z]);
       normals.addAll([
@@ -2788,8 +2794,8 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final outerAZ = az + outZ * shoulderWidth;
       final outerBX = bx + outX * shoulderWidth;
       final outerBZ = bz + outZ * shoulderWidth;
-      final sampleA = _mainIslandTerrainWorld.sampleAt(outerAX, outerAZ)?.height;
-      final sampleB = _mainIslandTerrainWorld.sampleAt(outerBX, outerBZ)?.height;
+      final sampleA = _mainIslandSurfaceHeightAt(outerAX, outerAZ);
+      final sampleB = _mainIslandSurfaceHeightAt(outerBX, outerBZ);
       if (_isProceduralMeadowPointFast(outerAX, outerAZ) ||
           _isProceduralMeadowPointFast(outerBX, outerBZ)) {
         rejectedByMask++;
@@ -2868,6 +2874,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       'walkable=$walkableTriangles edgeRejected=$rejectedShortOrLongEdges '
       'maskRejected=$rejectedByMask terrainRejected=$rejectedByTerrain',
     );
+  }
+
+  /// Height-only production query for geometry alignment. With no user edits,
+  /// use TerrainCore's indexed height query (no normal/biome work); after an
+  /// edit, resolve against the shared editable surface.
+  double? _mainIslandSurfaceHeightAt(double x, double z) {
+    if (_mainIslandTerrainWorld.edits.undoCount == 0) {
+      return _mainIslandTerrainCore.heightOnMeshAt(x, z);
+    }
+    return _mainIslandTerrainWorld.sampleAt(x, z)?.height;
   }
 
   /// Builds the visible meadow from one connected Terrain Core mesh.

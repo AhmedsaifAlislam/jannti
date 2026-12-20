@@ -161,6 +161,10 @@ class JannatiTerrainEditLayer {
 
   JannatiTerrainSample? sampleAt(double x, double z) {
     if (!base.containsPoint(x, z)) return null;
+    // The production scene performs thousands of alignment queries before
+    // the user makes the first edit. Preserve TerrainCore's indexed sampler
+    // in that state instead of evaluating five edited-height probes per vertex.
+    if (_history.isEmpty) return base.sampleAt(x, z);
     const epsilon = 0.35;
     final center = heightAt(x, z);
     final left = heightAt(x - epsilon, z);
