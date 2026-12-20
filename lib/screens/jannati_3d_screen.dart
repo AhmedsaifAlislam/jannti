@@ -36,6 +36,7 @@ import '../three/jannati_terrain_shell.dart';
 import '../three/main_island_terrain_profile.dart';
 import '../three/meadow_asset_strategy.dart';
 import '../three/nature_layout.dart';
+import '../three/meadow_path_geometry.dart';
 import '../three/procedural_paradise_prototype.dart';
 import '../utils/garden_assets.dart';
 import '../utils/number_formatter.dart';
@@ -1551,6 +1552,65 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final rows = rowsByMesh[i];
       if (rows == null || rows.isEmpty) continue;
       try {
+        if (groundOnly && i == 10) {
+          // Exact authored path geometry is embedded as data. Keep all 50
+          // placement matrices, their rotations/scales and the source mesh
+          // footprint, but eliminate both meadow-path GLB runtime loads.
+          final geometry = three.BufferGeometry()
+            ..setAttribute(
+              'position',
+              three.Float32BufferAttribute(
+                Float32Array.from(kMeadowPathPositions),
+                3,
+              ),
+            )
+            ..setAttribute(
+              'uv',
+              three.Float32BufferAttribute(
+                Float32Array.from(kMeadowPathUvs),
+                2,
+              ),
+            )
+            ..setIndex(kMeadowPathIndices)
+            ..computeVertexNormals();
+          final material = three.MeshBasicMaterial({
+            'color': kMainMeadowPathTint,
+            'side': three.DoubleSide,
+          });
+          final source = three.Mesh(geometry, material)
+            ..name = 'jannati_procedural_path_source';
+          for (final row in rows) {
+            final matrix = three.Matrix4();
+            final elements = matrix.elements;
+            for (var k = 0; k < 16; k++) {
+              elements[k] = row[k + 1];
+            }
+            for (final k in const [0, 1, 2, 4, 5, 6, 8, 9, 10]) {
+              elements[k] *= kMainMeadowPathFootprintScale;
+            }
+            final copy = three.Mesh(source.geometry, material);
+            copy.applyMatrix4(matrix);
+            copy.updateMatrixWorld(true);
+            await _sculptGroundInstance(
+              copy,
+              10,
+              ownedGeometries: ownedGroundGeometries,
+            );
+            copy.updateMatrixWorld(true);
+            pathBatchSources.add(copy);
+            await Future<void>.delayed(Duration.zero);
+            if (_disposed) return;
+          }
+          source.geometry?.dispose();
+          material.dispose();
+          _recordPrototypeDiagnostic(
+            'PROCEDURAL PATH SOURCE | instances=${rows.length} '
+            'sourceVertices=${kMeadowPathPositions.length ~/ 3} '
+            'sourceTriangles=${kMeadowPathIndices.length ~/ 3} '
+            'runtimeGLB=disabled layout=authored-placement-matrices',
+          );
+          continue;
+        }
         final originalPath = kNatureMeshPaths[i];
         final referencePath = groundOnly ? kReferenceMeadowAssetPath(i) : null;
         dynamic gltf;

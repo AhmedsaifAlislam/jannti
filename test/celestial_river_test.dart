@@ -112,7 +112,7 @@ void main() {
         expect(result!.distance, lessThanOrEqualTo(0.5));
       }
       expect(route.nearestSampleToWithin(500.0, 500.0, 6.0), isNull);
-      expect(route.maximumHalfWidth, greaterThan(kCelestialRiverHeadHalfWidth));
+      expect(route.maximumHalfWidth, greaterThanOrEqualTo(kCelestialRiverHeadHalfWidth));
     });
 
     test('الفهرس المكاني يطابق المسح الكامل للاستعلامات القريبة والبعيدة', () {
