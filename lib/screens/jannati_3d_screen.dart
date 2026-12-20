@@ -2978,6 +2978,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final shellEdgeLocations = <List<double>>[];
     final interiorLocations = <List<double>>[];
     final uncoveredEdgeSamples = <({double x, double z, double distance})>[];
+    final terrainCoreGapChecks = <({double x, double z, double? height})>[];
     final exclusionCounts = <String, int>{};
     final exclusionExamples = <String, List<String>>{};
     final coverage = _groundSurface!.auditCoverage(
@@ -2999,6 +3000,14 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         final edgeDistance =
             _groundSurface!.distanceToWalkableBoundary(x, z);
         uncoveredEdgeSamples.add((x: x, z: z, distance: edgeDistance));
+        // This audit samples imported walkable triangles, not the rendered
+        // procedural Terrain Core. Cross-check every legacy gap against the
+        // exact mesh currently drawing the meadow beneath it.
+        terrainCoreGapChecks.add((
+          x: x,
+          z: z,
+          height: _mainIslandTerrainCore.sampleAt(x, z)?.height,
+        ));
         if (MainIslandGroundSurface.distanceToBoundary(kNatureOutline, x, z) <= 5.0) {
           if (shellEdgeLocations.length < 12) shellEdgeLocations.add(point);
         } else if (interiorLocations.length < 12) {
@@ -3024,7 +3033,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       '(${sample.x.toStringAsFixed(0)},${sample.z.toStringAsFixed(0)}):'
       '${sample.distance.toStringAsFixed(1)}').join(' ');
     _groundCoverageStatus =
-        'MEADOW-BOUNDS ${(coverage.coverageRatio * 100).toStringAsFixed(1)}% '
+        'LEGACY WALKABLE COVERAGE ${(coverage.coverageRatio * 100).toStringAsFixed(1)}% '
         '· gaps ${coverage.uncoveredSamples}'
         ' · shell-edge ${coverage.shellEdgeUncoveredSamples}'
         ' · interior ${coverage.interiorUncoveredSamples}'
@@ -3044,11 +3053,27 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
             '(${point[0].toStringAsFixed(1)},${point[1].toStringAsFixed(1)})')
         .join(' ');
     _recordPrototypeDiagnostic(
-      'TERRAIN AUDIT | expected=${coverage.expectedSamples} '
+      'TERRAIN AUDIT | surface=legacy-walkable-sampler '
+      'expected=${coverage.expectedSamples} '
       'covered=${coverage.coveredSamples} gaps=${coverage.uncoveredSamples} '
       'interior=${coverage.interiorUncoveredSamples} '
       'shell=${coverage.shellEdgeUncoveredSamples} '
       'excluded[$exclusionSummary] interiorSamples[$gapExamples]',
+    );
+    final coreCovered = terrainCoreGapChecks
+        .where((sample) => sample.height != null)
+        .length;
+    final coreMissing = terrainCoreGapChecks.length - coreCovered;
+    final coreGapExamples = terrainCoreGapChecks
+        .take(8)
+        .map((sample) =>
+            '(${sample.x.toStringAsFixed(1)},${sample.z.toStringAsFixed(1)}):'
+            '${sample.height?.toStringAsFixed(3) ?? "missing"}')
+        .join(' ');
+    _recordPrototypeDiagnostic(
+      'TERRAIN CORE GAP CROSSCHECK | legacyUncovered=${terrainCoreGapChecks.length} '
+      'coreCovered=$coreCovered coreMissing=$coreMissing '
+      'samples[$coreGapExamples]',
     );
     if (reconcileObjects) _reconcileObjectsWithMainIslandGround();
     debugPrint(
