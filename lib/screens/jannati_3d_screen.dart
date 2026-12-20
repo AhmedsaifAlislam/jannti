@@ -2493,16 +2493,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   ) {
     final watch = Stopwatch()..start();
     parent.updateMatrixWorld(true);
-    final batches = <(
-      {Object material, bool hasUv, bool hasColor},
-      {
-        dynamic material,
-        List<double> positions,
-        List<double> uvs,
-        List<double> colors,
-        List<int> indices,
-      }
-    )>{};
+    final batches = <({Object material, bool hasUv, bool hasColor}), ({
+      dynamic material,
+      List<double> positions,
+      List<double> uvs,
+      List<double> colors,
+      List<int> indices,
+    })>{};
     var sourceVertices = 0;
     var sourceTriangles = 0;
     var fallbackMeshes = 0;
