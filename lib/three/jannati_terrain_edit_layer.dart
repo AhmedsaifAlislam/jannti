@@ -152,6 +152,7 @@ class JannatiTerrainEditLayer {
   double heightAt(double x, double z) {
     var height = base.heightAt(x, z);
     for (final stroke in _history) {
+      if (!stroke.bounds.contains(x, z)) continue;
       for (final stamp in stroke.stamps) {
         height = stamp.apply(height, x, z);
       }

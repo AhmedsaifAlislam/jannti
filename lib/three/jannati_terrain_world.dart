@@ -97,21 +97,6 @@ class JannatiTerrainWorld {
       return JannatiTerrainPathDefinition(id: p['id'] as String, width: (p['width'] as num).toDouble(), centerline: (p['centerline'] as List).map((v) => (v as List).map((n) => (n as num).toDouble()).toList()).toList());
     }));
   }
-  bool applyStroke({required JannatiTerrainEditMode mode, required List<List<double>> points, required double radius, double strength = 0.35, double targetHeight = 0}) {
-    _redoBasins.clear();
-    return edits.applyStroke(mode: mode, points: points, radius: radius, strength: strength, targetHeight: targetHeight);
-  }
-  bool undo() {
-    if (!edits.undo()) return false;
-    while (_basins.isNotEmpty && _basins.last.editIndex > edits.undoCount) _redoBasins.add(_basins.removeLast());
-    return true;
-  }
-  bool redo() {
-    if (!edits.redo()) return false;
-    while (_redoBasins.isNotEmpty && _redoBasins.last.editIndex <= edits.undoCount) _basins.add(_redoBasins.removeLast());
-    return true;
-  }
-
   bool carveBasin({required String id, required double x, required double z, required double radius,
     double shoreWidth = 4, required double waterLevel, double depth = 1.2}) {
     if (id.trim().isEmpty || ![x,z,radius,shoreWidth,waterLevel,depth].every((v)=>v.isFinite) ||
