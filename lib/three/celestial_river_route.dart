@@ -236,10 +236,23 @@ class CelestialRiverSample {
 /// منحنى النهر: عيّنات موزّعة على الطول + استعلام أقرب نقطة.
 class CelestialRiverRoute {
   CelestialRiverRoute._(this.samples) {
+    var minX = double.infinity, maxX = double.negativeInfinity;
+    var minZ = double.infinity, maxZ = double.negativeInfinity;
+    var maxWidth = 0.0;
     for (final sample in samples) {
       final key = _cellKey(_cell(sample.x), _cell(sample.z));
       (_sampleGrid[key] ??= <CelestialRiverSample>[]).add(sample);
+      minX = math.min(minX, sample.x);
+      maxX = math.max(maxX, sample.x);
+      minZ = math.min(minZ, sample.z);
+      maxZ = math.max(maxZ, sample.z);
+      maxWidth = math.max(maxWidth, halfWidthAt(sample.s));
     }
+    _minX = minX;
+    _maxX = maxX;
+    _minZ = minZ;
+    _maxZ = maxZ;
+    maximumHalfWidth = maxWidth;
   }
 
   /// Uniform spatial index: nearest-route queries inspect nearby buckets
@@ -254,6 +267,8 @@ class CelestialRiverRoute {
   int _cellKey(int x, int z) => x * 1000000 + z;
 
   final List<CelestialRiverSample> samples;
+  late final double _minX, _maxX, _minZ, _maxZ;
+  late final double maximumHalfWidth;
 
   double get length => samples.last.s;
 
@@ -369,6 +384,12 @@ class CelestialRiverRoute {
     double maxDistance,
   ) {
     if (!x.isFinite || !z.isFinite || !maxDistance.isFinite || maxDistance < 0) {
+      return null;
+    }
+    // Conservative broad phase: reject terrain vertices outside the route
+    // bounds before probing the spatial hash.
+    if (x < _minX - maxDistance || x > _maxX + maxDistance ||
+        z < _minZ - maxDistance || z > _maxZ + maxDistance) {
       return null;
     }
     final minX = _cell(x - maxDistance);

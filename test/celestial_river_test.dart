@@ -105,6 +105,16 @@ void main() {
       expect(first.tz, closeTo(0.6904, 0.001));
     });
 
+    test('حدود الفهرس تستبعد النقاط البعيدة وتحافظ على قرب عينات المسار', () {
+      for (final sample in route.samples) {
+        final result = route.nearestSampleToWithin(sample.x, sample.z, 0.5);
+        expect(result, isNotNull);
+        expect(result!.distance, lessThanOrEqualTo(0.5));
+      }
+      expect(route.nearestSampleToWithin(500.0, 500.0, 6.0), isNull);
+      expect(route.maximumHalfWidth, greaterThan(kCelestialRiverHeadHalfWidth));
+    });
+
     test('الفهرس المكاني يطابق المسح الكامل للاستعلامات القريبة والبعيدة', () {
       final probes = <List<double>>[
         <double>[-1.55, -36.10],

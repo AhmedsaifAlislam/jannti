@@ -603,11 +603,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     fineRelief: 0.04,
     coastDrop: 0.68,
     coastWidth: 10.5,
-    // Camera-scale terrain LOD: procedural material and vertex palette carry
-    // fine surface detail, so the full island needs no sub-4u triangles.
-    // Dense enough for the carved stream and both basin transitions; the
-    // hydrology deformation is baked into this same terrain mesh.
-    maxEdgeLength: 3.0,
+    // Camera-scale terrain LOD: the meadow material carries fine detail.
+    // Four-unit spacing preserves the continuous landform and water cuts
+    // while avoiding the disproportionate startup cost of a denser mesh.
+    maxEdgeLength: 4.0,
     lookupCellSize: 8.0,
     heightModifier: _mainIslandHydrologyField.deformHeightAt,
   );
@@ -1536,7 +1535,12 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       rowsByMesh.putIfAbsent(row[0].toInt(), () => <List<double>>[]).add(row);
     }
 
-    for (var i = 0; i < kNatureMeshPaths.length; i++) {
+    // Bring lake surfaces in first instead of waiting behind every
+    // sequential tree/rock GLB load.
+    final loadOrder = groundOnly
+        ? const <int>[10]
+        : const <int>[7, 6, 2, 3, 0, 1, 4, 5, 11, 12, 13, 14, 15, 16];
+    for (final i in loadOrder) {
       final isGroundMesh = i >= 8 && i <= 10;
       if (groundOnly != isGroundMesh) continue;
       // Meadow indices 8/9 are legacy repeated floor tiles. The visible
@@ -4813,8 +4817,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   /// والأرقام كلها في `celestial_river_route.dart`، فلا موضع مكتوب هنا.
   Future<void> _buildCelestialRiver() async {
     _recordPrototypeDiagnostic('HYDROLOGY BUILD START | terrainCore=ready');
+    final core = _mainIslandTerrainCore;
+    _recordPrototypeDiagnostic(
+      'TERRAIN CORE READY | buildMs=${core.constructionMilliseconds} '
+      'vertices=${core.mesh.vertexCount} triangles=${core.mesh.triangleCount}',
+    );
     final hydrology = JannatiHydrologyProfile(
-      terrain: _mainIslandTerrainCore,
+      terrain: core,
       field: _mainIslandHydrologyField,
     );
     final auditWatch = Stopwatch()..start();
