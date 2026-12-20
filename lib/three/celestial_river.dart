@@ -92,7 +92,7 @@ class CelestialRiver {
     river
       .._buildWater(water, hydrology)
       .._buildWetEdges()
-      .._buildKerbs(inlets)
+      .._buildKerbs(inlets, hydrology)
       .._buildMainFall(water)
       .._buildPlungePool(water)
       .._buildEdgeFall(water)
@@ -216,49 +216,56 @@ class CelestialRiver {
   /// القدم ينزل إلى −٠٫٨٥ لأن أرض الجزيرة ليست مستوية: المرج ≈ −٠٫٠٤ لكن
   /// حوض البحيرات ينزل إلى −٠٫٦، وقدم عند −٠٫٠٦ كان يترك الجدار معلّقًا في
   /// الفراغ عند المصبّين. الجزء الزائد مدفون حيث الأرض أعلى.
-  void _buildKerbs(List<_InletPlan> inlets) {
+  /// Organic banks transition from the wet edge back to the sampled terrain.
+  void _buildKerbs(
+    List<_InletPlan> inlets,
+    JannatiHydrologyProfile? hydrology,
+  ) {
     final material = three.MeshPhongMaterial({
-      "color": 0xA9A491,
-      "emissive": 0x0D0C08,
-      "specular": 0x4A4A42,
-      "shininess": 16,
+      "color": 0x69785A,
+      "emissive": 0x080D06,
+      "specular": 0x343D2D,
+      "shininess": 9,
       "flatShading": false,
     });
-
     for (final side in const <double>[1.0, -1.0]) {
       final rows = <List<double>>[];
       final uvs = <List<double>>[];
       for (final sample in _route.samples) {
         final hw = _route.halfWidthAt(sample.s);
-        // الفتحة عند المصبّ: أعلى الجدار يهبط تحت سطح الماء ٠٫٢٦ (٠٫٢٤)
-        // فيصبح فمًا ينسكب منه الماء بدل جدار يسدّه.
         final gap = _gapFactor(sample.s, side, inlets);
-        final height =
-            (kCelestialRiverKerbTopY - kCelestialRiverBedY) *
-            math.max(0.05, _route.kerbFactorAt(sample.s) * gap);
-        // صف واحد بثلاثة أعمدة: السرير المبلَّل ← أعلى الجدار ← القدم.
         final lateral = <double>[
           hw + kCelestialRiverBedEdge,
-          hw + kCelestialRiverKerbTopEdge,
-          hw + kCelestialRiverKerbFootEdge,
-        ];
-        final heights = <double>[
-          kCelestialRiverBedY,
-          kCelestialRiverBedY + height,
-          kCelestialRiverKerbFootY,
+          hw + 1.75,
+          hw + 3.0,
         ];
         final row = <double>[];
         for (var i = 0; i < lateral.length; i++) {
+          final x = sample.x + sample.nx * lateral[i] * side;
+          final z = sample.z + sample.nz * lateral[i] * side;
+          final profile = hydrology?.sampleRiverAtRoute(
+            x,
+            z,
+            routeSample: sample,
+          );
+          final naturalHeight = profile?.bankHeight ??
+              (i == 1 ? kCelestialRiverKerbTopY : kCelestialRiverBedY);
+          final height = kCelestialRiverBedY +
+              (naturalHeight - kCelestialRiverBedY) * gap;
           row
-            ..add(sample.x + sample.nx * lateral[i] * side)
-            ..add(heights[i])
-            ..add(sample.z + sample.nz * lateral[i] * side);
+            ..add(x)
+            ..add(height)
+            ..add(z);
         }
         rows.add(row);
-        final v = sample.s / 2.5;
+        final v = sample.s / 3.5;
         uvs.add(<double>[0.0, v, 0.55, v, 1.0, v]);
       }
-      group.add(_mesh(rows, uvs, material, flip: side > 0));
+      final bankMesh = _mesh(rows, uvs, material, flip: side > 0);
+      bankMesh.name = side > 0
+          ? 'CelestialRiverOrganicBankLeft'
+          : 'CelestialRiverOrganicBankRight';
+      group.add(bankMesh);
     }
   }
 
@@ -737,14 +744,24 @@ class CelestialRiver {
     final material = three.ShaderMaterial({
       'uniforms': _liquidUniforms,
       'vertexShader': '''
+        uniform float uTime;
         varying vec2 vLiquidUv;
         varying vec3 vLiquidNormal;
         varying vec3 vLiquidView;
         void main() {
           vLiquidUv = uv;
-          vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+          vec3 animatedPosition = position;
+          float flowWave = sin(uv.y * 31.0 - uTime * 1.35 + sin(uv.x * 8.0) * 0.8);
+          float crossWave = sin(uv.x * 47.0 + uTime * 0.82 + uv.y * 11.0);
+          animatedPosition.y += flowWave * 0.032 + crossWave * 0.014;
+          vec4 viewPosition = modelViewMatrix * vec4(animatedPosition, 1.0);
           vLiquidView = -viewPosition.xyz;
-          vLiquidNormal = normalize(normalMatrix * normal);
+          vec3 waveNormal = normal + vec3(
+            -cos(uv.y * 31.0 - uTime * 1.35) * 0.055,
+            0.0,
+            -cos(uv.x * 47.0 + uTime * 0.82) * 0.035
+          );
+          vLiquidNormal = normalize(normalMatrix * waveNormal);
           gl_Position = projectionMatrix * viewPosition;
         }
       ''',

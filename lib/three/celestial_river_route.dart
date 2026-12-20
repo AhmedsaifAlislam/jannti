@@ -321,11 +321,21 @@ class CelestialRiverRoute {
   }
 
   /// نصف عرض الماء عند [s] — أوسع عند قدم الشلال ليشمل بركة الاستقبال.
+  /// Width tapers after the waterfall, then opens gently at bends and inlets.
   double halfWidthAt(double s) {
     final t = (s / 6.0).clamp(0.0, 1.0);
-    final k = (1.0 - t) * (1.0 - t);
+    final head = (1.0 - t) * (1.0 - t);
+    double pool(double centre, double radius, double amplitude) {
+      final d = (s - centre) / radius;
+      return amplitude * math.exp(-(d * d));
+    }
+    final widening = pool(31.6, 5.2, 0.42) +
+        pool(58.0, 6.5, 0.24) +
+        pool(91.2, 5.8, 0.46) +
+        pool(112.5, 6.0, 0.22);
     return kCelestialRiverHalfWidth +
-        (kCelestialRiverHeadHalfWidth - kCelestialRiverHalfWidth) * k;
+        (kCelestialRiverHeadHalfWidth - kCelestialRiverHalfWidth) * head +
+        widening;
   }
 
   /// معامل ارتفاع الجدار: ٠ عند الطرفين (يغرق) و١ في الوسط.

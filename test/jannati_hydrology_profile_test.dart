@@ -65,7 +65,7 @@ void main() {
     expect(innerShore.bankHeight, closeTo(innerShore.bedHeight, 1e-6));
 
     final outerShore = hydrology.sampleLake(
-      lake[0] + lake[3] + 0.25,
+      lake[0] + lake[3] + hydrology.shoreTransitionWidth + 0.25,
       lake[1],
     )!;
     expect(outerShore.waterWeight, closeTo(0, 1e-6));

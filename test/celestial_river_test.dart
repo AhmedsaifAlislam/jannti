@@ -134,16 +134,18 @@ void main() {
       }
     });
 
-    test('عرض الماء ٤٫٧ عند القدم ثم ٣٫٢ بعد ست وحدات', () {
+    test('عرض الماء يتناقص بعد المنبع ويتوسع بانسيابية عند المنحنيات والمصبّات', () {
       expect(route.halfWidthAt(0), closeTo(kCelestialRiverHeadHalfWidth, 1e-9));
       expect(kCelestialRiverHeadHalfWidth, 2.35);
       expect(route.halfWidthAt(6.0), closeTo(kCelestialRiverHalfWidth, 1e-9));
-      expect(route.halfWidthAt(80.0), closeTo(kCelestialRiverHalfWidth, 1e-9));
-      // يتناقص بلا قفزات بين الطرفين.
-      var previous = double.infinity;
-      for (var s = 0.0; s < 6.0; s += 0.5) {
+      expect(route.halfWidthAt(80.0), greaterThan(kCelestialRiverHalfWidth));
+      expect(route.halfWidthAt(31.6), greaterThan(route.halfWidthAt(24.0)));
+      expect(route.halfWidthAt(91.2), greaterThan(route.halfWidthAt(82.0)));
+      // تغيّر العرض متصل بلا قفزات على طول المجرى.
+      var previous = route.halfWidthAt(0);
+      for (var s = 0.5; s <= route.length; s += 0.5) {
         final w = route.halfWidthAt(s);
-        expect(w, lessThanOrEqualTo(previous + 1e-9));
+        expect((w - previous).abs(), lessThan(0.12));
         previous = w;
       }
     });
