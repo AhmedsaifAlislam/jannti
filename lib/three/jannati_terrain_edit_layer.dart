@@ -252,6 +252,32 @@ class JannatiTerrainEditLayer {
     return true;
   }
 
+  /// Nine-point local average captured per brush stamp. Capturing the
+  /// target when the stroke is authored makes redo deterministic.
+  double _localAverageHeight(double x, double z, double radius) {
+    final offset = radius * 0.42;
+    final diagonal = offset * 0.7071067811865476;
+    final samples = <List<double>>[
+      [x, z],
+      [x + offset, z],
+      [x - offset, z],
+      [x, z + offset],
+      [x, z - offset],
+      [x + diagonal, z + diagonal],
+      [x + diagonal, z - diagonal],
+      [x - diagonal, z + diagonal],
+      [x - diagonal, z - diagonal],
+    ];
+    var total = 0.0;
+    var count = 0;
+    for (final point in samples) {
+      if (!base.containsPoint(point[0], point[1])) continue;
+      total += heightAt(point[0], point[1]);
+      count++;
+    }
+    return count == 0 ? heightAt(x, z) : total / count;
+  }
+
   bool undo() {
     if (_history.isEmpty) return false;
     final stroke = _history.removeLast();
