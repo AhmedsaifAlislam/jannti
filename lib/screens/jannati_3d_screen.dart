@@ -1524,6 +1524,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     final mountainTriangles = <MainIslandGroundTriangle>[];
     final lakeShoreTriangles = <MainIslandGroundTriangle>[];
     final lakeWaterTriangles = <MainIslandGroundTriangle>[];
+    // Path instances are collected after sculpting and converted to a small
+    // number of world-space batches. The source GLB remains a temporary shape
+    // reference; it no longer creates one render object per placement.
+    final pathBatchSources = <three.Mesh>[];
     final rowsByMesh = <int, List<List<double>>>{};
     for (final row in kNatureInstances) {
       rowsByMesh.putIfAbsent(row[0].toInt(), () => <List<double>>[]).add(row);
@@ -1790,14 +1794,16 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               );
             }
           }
-          if (i == 8 || i == 9 || i == 10) {
+          if (i == 10) {
+            copy.traverse((child) {
+              if (child is three.Mesh) pathBatchSources.add(child);
+            });
+          } else if (i == 8 || i == 9) {
             copy.traverse((child) {
               if (child is three.Mesh) {
                 _groundSurfaceMeshes.add((
                   mesh: child,
-                  kind: i == 10
-                      ? MainIslandGroundKind.path
-                      : MainIslandGroundKind.meadow,
+                  kind: MainIslandGroundKind.meadow,
                 ));
               }
             });
@@ -1814,7 +1820,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
               'animated=${_natureLakeWaterMaterial != null}',
             );
           }
-          parent.add(copy);
+          if (!(groundOnly && i == 10)) parent.add(copy);
           // Yield between placed path instances so browser input and paint can
           // run during the multi-instance sculpt pass.
           if (groundOnly && i == 10) {
@@ -1835,6 +1841,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       } catch (error, stack) {
         debugPrint('⚠️ nature island failed at mesh index $i: $error\n$stack');
       }
+    }
+    if (groundOnly && pathBatchSources.isNotEmpty) {
+      _buildBatchedMainIslandPaths(
+        parent,
+        pathBatchSources,
+        ownedGroundGeometries,
+      );
     }
     if (!groundOnly) {
       if (mountainTriangles.isNotEmpty) {
@@ -2468,6 +2481,161 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     debugPrint(message);
     _recordPrototypeDiagnostic(message);
     return mesh;
+  }
+
+  /// Converts the authored path placements into material-compatible
+  /// world-space batches. This preserves their sculpted footprint and UVs,
+  /// while removing dozens of per-placement Mesh draw submissions.
+  void _buildBatchedMainIslandPaths(
+    three.Group parent,
+    List<three.Mesh> sources,
+    Set<three.BufferGeometry>? ownedGeometries,
+  ) {
+    final watch = Stopwatch()..start();
+    parent.updateMatrixWorld(true);
+    final batches = <({
+      Object material,
+      bool hasUv,
+      bool hasColor,
+    }): ({
+      dynamic material,
+      List<double> positions,
+      List<double> uvs,
+      List<double> colors,
+      List<int> indices,
+    })>{};
+    var sourceVertices = 0;
+    var sourceTriangles = 0;
+    var fallbackMeshes = 0;
+    final disposedSources = <three.BufferGeometry>{};
+
+    for (final mesh in sources) {
+      final geometry = mesh.geometry;
+      final position = geometry?.getAttribute('position');
+      if (geometry == null || position == null || position.count < 3 ||
+          mesh.material == null || mesh.material is List) {
+        // Preserve unusual/multi-material meshes rather than flattening their
+        // material groups incorrectly.
+        mesh.updateMatrixWorld(true);
+        mesh.matrix.copy(mesh.matrixWorld);
+        mesh.matrixAutoUpdate = false;
+        parent.add(mesh);
+        _groundSurfaceMeshes.add((
+          mesh: mesh,
+          kind: MainIslandGroundKind.path,
+        ));
+        fallbackMeshes++;
+        continue;
+      }
+      mesh.updateMatrixWorld(true);
+      final world = mesh.matrixWorld.elements;
+      final uv = geometry.getAttribute('uv');
+      final color = geometry.getAttribute('color');
+      final key = (
+        material: mesh.material as Object,
+        hasUv: uv != null,
+        hasColor: color != null,
+      );
+      final batch = batches.putIfAbsent(
+        key,
+        () => (
+          material: mesh.material,
+          positions: <double>[],
+          uvs: <double>[],
+          colors: <double>[],
+          indices: <int>[],
+        ),
+      );
+      final baseVertex = batch.positions.length ~/ 3;
+      sourceVertices += position.count.toInt();
+      for (var vertex = 0; vertex < position.count; vertex++) {
+        final x = position.getX(vertex), y = position.getY(vertex);
+        final z = position.getZ(vertex);
+        batch.positions.addAll([
+          world[0] * x + world[4] * y + world[8] * z + world[12],
+          world[1] * x + world[5] * y + world[9] * z + world[13],
+          world[2] * x + world[6] * y + world[10] * z + world[14],
+        ]);
+        if (uv != null) {
+          batch.uvs.addAll([uv.getX(vertex), uv.getY(vertex)]);
+        }
+        if (color != null) {
+          batch.colors.addAll([
+            color.getX(vertex),
+            color.getY(vertex),
+            color.itemSize > 2 ? color.getZ(vertex) : 0.0,
+          ]);
+        }
+      }
+      final index = geometry.index;
+      final elementCount = index == null ? position.count : index.count;
+      sourceTriangles += elementCount.toInt() ~/ 3;
+      if (index == null) {
+        for (var vertex = 0; vertex < position.count; vertex++) {
+          batch.indices.add(baseVertex + vertex);
+        }
+      } else {
+        for (var offset = 0; offset < index.count; offset++) {
+          batch.indices.add(baseVertex + index.getX(offset)!.toInt());
+        }
+      }
+      if (disposedSources.add(geometry)) {
+        ownedGeometries?.remove(geometry);
+        geometry.dispose();
+      }
+    }
+
+    var outputMeshes = 0;
+    var outputVertices = 0;
+    var outputTriangles = 0;
+    for (final batch in batches.values) {
+      if (batch.indices.isEmpty) continue;
+      final geometry = three.BufferGeometry()
+        ..setAttribute(
+          'position',
+          three.Float32BufferAttribute(
+            Float32Array.from(batch.positions),
+            3,
+          ),
+        );
+      if (batch.uvs.isNotEmpty) {
+        geometry.setAttribute(
+          'uv',
+          three.Float32BufferAttribute(Float32Array.from(batch.uvs), 2),
+        );
+      }
+      if (batch.colors.isNotEmpty) {
+        geometry.setAttribute(
+          'color',
+          three.Float32BufferAttribute(Float32Array.from(batch.colors), 3),
+        );
+      }
+      geometry
+        ..setIndex(batch.indices)
+        ..computeVertexNormals()
+        ..computeBoundingBox()
+        ..computeBoundingSphere();
+      ownedGeometries?.add(geometry);
+      final merged = three.Mesh(geometry, batch.material)
+        ..name = 'jannati_batched_procedural_path';
+      parent.add(merged);
+      _groundSurfaceMeshes.add((
+        mesh: merged,
+        kind: MainIslandGroundKind.path,
+      ));
+      outputMeshes++;
+      outputVertices += batch.positions.length ~/ 3;
+      outputTriangles += batch.indices.length ~/ 3;
+    }
+    watch.stop();
+    final diagnostic =
+        'PATH BATCH | sourceMeshes=${sources.length} '
+        'sourceVertices=$sourceVertices sourceTriangles=$sourceTriangles '
+        'outputMeshes=$outputMeshes outputVertices=$outputVertices '
+        'outputTriangles=$outputTriangles fallbackMeshes=$fallbackMeshes '
+        'buildMs=${watch.elapsedMilliseconds}';
+    debugPrint(diagnostic);
+    _recordPrototypeDiagnostic(diagnostic);
   }
 
   /// Builds a narrow, continuous shoulder from the true outer boundary of
