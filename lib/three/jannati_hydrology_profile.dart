@@ -89,10 +89,18 @@ class JannatiHydrologyProfile {
     final shoreStart=math.max(lake[2],lake[3]-shoreTransitionWidth);
     final basinWeight=1-_smoothRange(lake[2]*0.72,lake[3],bestDistance);
     final shoreBlend=_smoothRange(shoreStart,lake[3],bestDistance);
-    final bed=ground.height-lakeDepth*basinWeight;
-    final water=lakeWaterHeight;
+    final water = lakeWaterHeight;
+    final waterWeight =
+        1 - _smoothRange(lake[2] * 0.92, lake[2], bestDistance);
+    // Keep the substrate below the authored lake datum wherever the visible
+    // water disk exists. The old fixed-depth cut left the lake water buried
+    // 0.516 units beneath the Terrain Core at the production centre.
+    final naturalBed = ground.height - lakeDepth * basinWeight;
+    final bed = math.min(
+      naturalBed,
+      water - 0.18 * waterWeight,
+    );
     final bank=bed+(ground.height-bed)*shoreBlend;
-    final waterWeight=1-_smoothRange(lake[2]*0.92,lake[2],bestDistance);
     return JannatiHydrologySample(groundHeight:ground.height,bedHeight:bed,waterHeight:water,bankHeight:bank,waterWeight:waterWeight,channelWeight:basinWeight);
   }
 
@@ -109,6 +117,12 @@ class JannatiHydrologyProfile {
     final lakeClearance = firstLake == null
         ? double.nan
         : firstLake.waterHeight - firstLake.bedHeight;
-    return 'HYDROLOGY PROFILE | river=$riverSamples missing=$riverMissing lakeCenters=$lakeSamples missing=$lakeMissing riverDepth=$riverDepth fade=$riverFadeWidth lakeDepth=$lakeDepth shoreTransition=$shoreTransitionWidth waterBedClearanceRiver=${riverClearance.toStringAsFixed(3)} lake=${lakeClearance.toStringAsFixed(3)}';
+    final secondLake = lakes.length < 2
+        ? null
+        : sampleLake(lakes[1][0], lakes[1][1], lakeIndex: 1);
+    final secondLakeClearance = secondLake == null
+        ? double.nan
+        : secondLake.waterHeight - secondLake.bedHeight;
+    return 'HYDROLOGY PROFILE | river=$riverSamples missing=$riverMissing lakeCenters=$lakeSamples missing=$lakeMissing riverDepth=$riverDepth fade=$riverFadeWidth lakeDepth=$lakeDepth shoreTransition=$shoreTransitionWidth waterBedClearanceRiver=${riverClearance.toStringAsFixed(3)} lake=${lakeClearance.toStringAsFixed(3)} lake2=${secondLakeClearance.toStringAsFixed(3)}';
   }
 }

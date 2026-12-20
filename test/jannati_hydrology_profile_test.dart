@@ -29,6 +29,7 @@ void main() {
     final centre = hydrology.sampleRiver(p.x, p.z)!;
     expect(centre.bedHeight, lessThan(centre.waterHeight));
     expect(centre.channelWeight, closeTo(1, 1e-6));
+    expect(centre.waterHeight - centre.bedHeight, greaterThanOrEqualTo(0.179));
     expect(centre.waterWeight, greaterThan(0.99));
     final lateral = p.offset(0.8);
     final direct = hydrology.sampleRiverAtRoute(
@@ -122,5 +123,6 @@ void main() {
     expect(summary, contains('missing=0'));
     expect(summary, contains('lakeCenters=2'));
     expect(summary, contains('waterBedClearanceRiver='));
+    expect(summary, contains('lake2='));
   });
 }

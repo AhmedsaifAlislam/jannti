@@ -620,6 +620,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   MainIslandGroundSurface? _natureLakeShoreSurface;
   MainIslandGroundSurface? _natureLakeWaterSurface;
   final List<three.Mesh> _natureLakeWaterMeshes = <three.Mesh>[];
+  three.Material? _natureLakeWaterMaterial;
   final List<({three.Object3D object, double offset})> _groundCoverObjects =
       <({three.Object3D object, double offset})>[];
   // Own only geometries cloned/generated for a replaceable ground group.
@@ -1513,6 +1514,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       _natureLakeShoreSurface = null;
       _natureLakeWaterSurface = null;
       _natureLakeWaterMeshes.clear();
+      _natureLakeWaterMaterial = null;
     }
     final mountainTriangles = <MainIslandGroundTriangle>[];
     final lakeShoreTriangles = <MainIslandGroundTriangle>[];
@@ -1797,8 +1799,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
           }
           if (!groundOnly && i == 7) {
             copy.traverse((node) {
-              if (node is three.Mesh) _natureLakeWaterMeshes.add(node);
+              if (node is! three.Mesh) return;
+              _natureLakeWaterMeshes.add(node);
+              final liquidMaterial = _natureLakeWaterMaterial;
+              if (liquidMaterial != null) node.material = liquidMaterial;
             });
+            _recordPrototypeDiagnostic(
+              'LAKE LIQUID ATTACH | meshes=${_natureLakeWaterMeshes.length} '
+              'animated=${_natureLakeWaterMaterial != null}',
+            );
           }
           parent.add(copy);
           // Yield between placed path instances so browser input and paint can
@@ -4595,9 +4604,13 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _celestialRiver = river;
     _recordPrototypeDiagnostic('RIVER SHADER READY | animated-liquid-material=created');
     final lakeLiquidMaterial = river.createLakeSurfaceMaterial(opacity: 0.86);
+    _natureLakeWaterMaterial = lakeLiquidMaterial;
     for (final mesh in _natureLakeWaterMeshes) {
       mesh.material = lakeLiquidMaterial;
     }
+    _recordPrototypeDiagnostic(
+      '${river.waterSurfaceAudit} | liquidMaterial=animated-shader',
+    );
     _recordPrototypeDiagnostic(
       'LIQUID SURFACE | river=animated-shader '
       'lakeMeshes=${_natureLakeWaterMeshes.length} '

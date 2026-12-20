@@ -65,6 +65,16 @@ class CelestialRiver {
   final List<_UvScroll> _scrolls = <_UvScroll>[];
   final List<_FoamBit> _foam = <_FoamBit>[];
   final math.Random _rng = math.Random(20261119);
+  int _waterSurfaceRows = 0;
+  int _waterSurfaceTriangles = 0;
+  double _waterSurfaceMinY = double.nan;
+  double _waterSurfaceMaxY = double.nan;
+
+  String get waterSurfaceAudit =>
+      'RIVER WATER SURFACE | rows=$_waterSurfaceRows '
+      'triangles=$_waterSurfaceTriangles '
+      'y=${_waterSurfaceMinY.toStringAsFixed(3)}..${_waterSurfaceMaxY.toStringAsFixed(3)}';
+
   final Map<String, dynamic> _liquidUniforms = <String, dynamic>{
     'uTime': <String, dynamic>{'value': 0.0},
     'uOpacity': <String, dynamic>{'value': 0.9},
@@ -118,6 +128,8 @@ class CelestialRiver {
   void _buildWater(three.Texture? map, JannatiHydrologyProfile? hydrology) {
     final rows = <List<double>>[];
     final uvs = <List<double>>[];
+    var minY = double.infinity;
+    var maxY = -double.infinity;
     for (final sample in _route.samples) {
       final hw = _route.halfWidthAt(sample.s);
       final v = sample.s / _kWaterVTile;
@@ -138,6 +150,8 @@ class CelestialRiver {
                   ?.sampleRiverAtRoute(right[0], right[1], routeSample: sample)
                   ?.waterHeight ??
           kCelestialRiverWaterY;
+      minY = math.min(minY, math.min(leftHeight, rightHeight));
+      maxY = math.max(maxY, math.max(leftHeight, rightHeight));
       rows.add(<double>[
         left[0],
         leftHeight,
@@ -148,9 +162,19 @@ class CelestialRiver {
       ]);
       uvs.add(<double>[0.0, v, 1.18, v]);
     }
-    group.add(
-      _mesh(rows, uvs, _waterMaterial(map), flip: false, scroll: _kWaterScroll),
+    final waterMesh = _mesh(
+      rows,
+      uvs,
+      _waterMaterial(map),
+      flip: false,
+      scroll: _kWaterScroll,
     );
+    waterMesh.name = 'CelestialRiverAnimatedWaterSurface';
+    group.add(waterMesh);
+    _waterSurfaceRows = rows.length;
+    _waterSurfaceTriangles = math.max(0, rows.length - 1) * 2;
+    _waterSurfaceMinY = minY;
+    _waterSurfaceMaxY = maxY;
   }
 
   /// شريط الحافة المبلَّلة: ٠٫٣٥ خارج الماء بانخفاض ٤ سم، يخفي حدّ الشريط.
