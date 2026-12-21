@@ -2435,28 +2435,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     return false;
   }
 
-  /// Classifies only solid landform footprints for meadow-mesh cutouts.
-  /// The river is intentionally not a cutout: HydrologyField already carves
-  /// its bed into Terrain Core and the animated water surface overlays it.
-  /// Keeping that continuous riverbed avoids a costly per-vertex polyline
-  /// projection and prevents an artificial dry trench beneath translucent
-  /// water.
-  bool _isProceduralMeadowLandformPointFast(double x, double z) {
-    for (final lake in kNatureLakes) {
-      final dx = x - lake[0], dz = z - lake[1];
-      final radius = lake[3] + 2.5;
-      if (dx * dx + dz * dz <= radius * radius) return true;
-    }
-    for (final mountain in kNatureMountains) {
-      final dx = x - mountain[0], dz = z - mountain[1];
-      final radius = mountain[2] + 2.5;
-      if (dx * dx + dz * dz <= radius * radius) return true;
-    }
-    final px = (x - _kPlateauX) / (_kPlateauRadiusX + 2.0);
-    final pz = (z - _kPlateauZ) / (_kPlateauRadiusZ + 2.0);
-    return px * px + pz * pz <= 1.0;
-  }
-
   Future<three.Mesh> _buildProceduralMeadowMesh(Set<three.BufferGeometry> ownedGeometries) async {
     final buildWatch = Stopwatch()..start();
     final source = _mainIslandTerrainCore.mesh;
@@ -2490,7 +2468,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       uvs.addAll([v.x / 34.0, v.z / 34.0]);
 
       final coast =
-          v.biome == JannatiTerrainBiome.coast;
+          _mainIslandTerrainCore.biomeAt(v.x, v.z) == JannatiTerrainBiome.coast;
       final elevation = ((v.y - _mainIslandTerrainCore.minimumHeight) /
               heightRange)
           .clamp(0.0, 1.0);
@@ -2526,98 +2504,22 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       return index;
     }
 
-    // Restore the proven #330 meadow footprint, but accelerate its river mask.
-    // A small spatial hash narrows each river query to nearby route segments;
-    // shared terrain vertices are classified once and reused by adjacent faces.
-    const riverCellSize = 8.0;
-    final riverClearance = kCelestialRiverHeadHalfWidth +
-        kCelestialRiverKerbFootEdge + 2.5;
-    final riverClearanceSquared = riverClearance * riverClearance;
-    String riverCellKey(int x, int z) => '$x:$z';
-    final riverSegmentsByCell = <String, List<int>>{};
-    for (var segment = 0;
-        segment < kCelestialRiverControlPoints.length - 1;
-        segment++) {
-      final a = kCelestialRiverControlPoints[segment];
-      final b = kCelestialRiverControlPoints[segment + 1];
-      final minX = ((min(a[0], b[0]) - riverClearance) / riverCellSize).floor();
-      final maxX = ((max(a[0], b[0]) + riverClearance) / riverCellSize).floor();
-      final minZ = ((min(a[1], b[1]) - riverClearance) / riverCellSize).floor();
-      final maxZ = ((max(a[1], b[1]) + riverClearance) / riverCellSize).floor();
-      for (var cellX = minX; cellX <= maxX; cellX++) {
-        for (var cellZ = minZ; cellZ <= maxZ; cellZ++) {
-          (riverSegmentsByCell[riverCellKey(cellX, cellZ)] ??= <int>[])
-              .add(segment);
-        }
-      }
-    }
-
-    bool isExcludedPoint(double x, double z) {
-      for (final lake in kNatureLakes) {
-        final dx = x - lake[0], dz = z - lake[1];
-        final radius = lake[3] + 2.5;
-        if (dx * dx + dz * dz <= radius * radius) return true;
-      }
-      for (final mountain in kNatureMountains) {
-        final dx = x - mountain[0], dz = z - mountain[1];
-        final radius = mountain[2] + 2.5;
-        if (dx * dx + dz * dz <= radius * radius) return true;
-      }
-      final px = (x - _kPlateauX) / (_kPlateauRadiusX + 2.0);
-      final pz = (z - _kPlateauZ) / (_kPlateauRadiusZ + 2.0);
-      if (px * px + pz * pz <= 1.0) return true;
-
-      final candidates = riverSegmentsByCell[riverCellKey(
-        (x / riverCellSize).floor(),
-        (z / riverCellSize).floor(),
-      )];
-      if (candidates == null) return false;
-      for (final segment in candidates) {
-        final a = kCelestialRiverControlPoints[segment];
-        final b = kCelestialRiverControlPoints[segment + 1];
-        final dx = b[0] - a[0], dz = b[1] - a[1];
-        final lengthSquared = dx * dx + dz * dz;
-        final t = lengthSquared <= 1e-12
-            ? 0.0
-            : (((x - a[0]) * dx + (z - a[1]) * dz) / lengthSquared)
-                .clamp(0.0, 1.0).toDouble();
-        final ox = x - (a[0] + t * dx);
-        final oz = z - (a[1] + t * dz);
-        if (ox * ox + oz * oz < riverClearanceSquared) return true;
-      }
-      return false;
-    }
-
-    final vertexExcluded = List<bool>.filled(source.vertices.length, false);
-    final vertexExclusionReady =
-        List<bool>.filled(source.vertices.length, false);
-    var exclusionVertexSamples = 0;
-    bool isExcludedVertex(int index) {
-      if (!vertexExclusionReady[index]) {
-        final vertex = source.vertices[index];
-        vertexExcluded[index] = isExcludedPoint(vertex.x, vertex.z);
-        vertexExclusionReady[index] = true;
-        exclusionVertexSamples++;
-      }
-      return vertexExcluded[index];
-    }
-
     var maskedFaces = 0;
-    final totalFaces = source.triangles.length;
-    for (var faceIndex = 0; faceIndex < totalFaces; faceIndex++) {
+    for (var faceIndex = 0; faceIndex < source.triangles.length; faceIndex++) {
       final face = source.triangles[faceIndex];
       final a = source.vertices[face.a];
       final b = source.vertices[face.b];
       final c = source.vertices[face.c];
-      // Keep the exact #330 four-sample cutout rule. Only test the centroid
-      // when all three memoized corners are already inside an exclusion.
-      if (isExcludedVertex(face.a) &&
-          isExcludedVertex(face.b) &&
-          isExcludedVertex(face.c) &&
-          isExcludedPoint(
-            (a.x + b.x + c.x) / 3,
-            (a.z + b.z + c.z) / 3,
-          )) {
+      final cx = (a.x + b.x + c.x) / 3;
+      final cz = (a.z + b.z + c.z) / 3;
+      // Keep boundary-straddling faces: dropping a face from its centroid
+      // alone creates a ring of uncovered ground outside the protected mask.
+      // Existing clearance around lakes, mountains, plateau and river
+      // absorbs this small overlap; fully masked faces are still removed.
+      if (_isProceduralMeadowPointFast(cx, cz) &&
+          _isProceduralMeadowPointFast(a.x, a.z) &&
+          _isProceduralMeadowPointFast(b.x, b.z) &&
+          _isProceduralMeadowPointFast(c.x, c.z)) {
         maskedFaces++;
         continue;
       }
@@ -2626,26 +2528,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         ..add(appendVertex(face.b))
         ..add(appendVertex(face.c));
       if ((faceIndex & 1023) == 1023) {
-        if ((faceIndex & 16383) == 16383) {
-          _recordPrototypeDiagnostic(
-            'TERRAIN MESH BUILD PROGRESS | faces=${faceIndex + 1}/$totalFaces '
-            'vertices=${positions.length ~/ 3} masked=$maskedFaces '
-            'cachedCornerTests=$exclusionVertexSamples '
-            'riverSpatialCells=${riverSegmentsByCell.length} '
-            'elapsedMs=${buildWatch.elapsedMilliseconds}',
-          );
-        }
         await Future<void>.delayed(Duration.zero);
         if (_disposed) throw StateError('terrain mesh build disposed');
       }
     }
-    _recordPrototypeDiagnostic(
-      'TERRAIN MESH MASK COMPLETE | faces=$totalFaces '
-      'vertices=${positions.length ~/ 3} masked=$maskedFaces '
-      'cachedCornerTests=$exclusionVertexSamples '
-      'riverSpatialCells=${riverSegmentsByCell.length} '
-      'elapsedMs=${buildWatch.elapsedMilliseconds}',
-    );
 
     final geometry = three.BufferGeometry();
     ownedGeometries.add(geometry);
@@ -2662,19 +2548,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       three.Float32BufferAttribute(Float32Array.from(uvs), 2),
     );
     geometry.setIndex(indices);
-    if (_mainIslandTerrainWorld.edits.undoCount == 0) {
-      // Reuse the normals already computed by Terrain Core.
-      final normals = <double>[];
-      for (final v in source.vertices) {
-        normals.addAll([v.normalX, v.normalY, v.normalZ]);
-      }
-      geometry.setAttribute(
-        'normal',
-        three.Float32BufferAttribute(Float32Array.from(normals), 3),
-      );
-    } else {
-      geometry.computeVertexNormals();
-    }
+    geometry.computeVertexNormals();
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
     buildWatch.stop();
@@ -3104,15 +2978,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _terrainWorldRestored = true;
     try {
       final saved = _storage.getTerrainWorldJson();
-      if (saved == null || saved.isEmpty) {
-        _recordPrototypeDiagnostic(
-          'TERRAIN WORLD RESTORE EMPTY | storageKey=jannati_terrain_world_v1',
-        );
-        return;
-      }
-      _recordPrototypeDiagnostic(
-        'TERRAIN WORLD RESTORE DATA FOUND | bytes=${utf8.encode(saved).length}',
-      );
+      if (saved == null || saved.isEmpty) return;
       final decoded = jsonDecode(saved);
       if (decoded is Map) {
         _mainIslandTerrainWorld.restoreFromJson(Map<String, dynamic>.from(decoded));

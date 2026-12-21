@@ -3,8 +3,7 @@ import 'dart:math' as math;
 enum JannatiTerrainBiome { meadow, coast, cliff }
 class JannatiTerrainVertex {
   final double x,y,z,normalX,normalY,normalZ;
-  final JannatiTerrainBiome biome;
-  const JannatiTerrainVertex({required this.x,required this.y,required this.z,required this.normalX,required this.normalY,required this.normalZ,this.biome=JannatiTerrainBiome.meadow});
+  const JannatiTerrainVertex({required this.x,required this.y,required this.z,required this.normalX,required this.normalY,required this.normalZ});
 }
 class JannatiTerrainTriangle { final int a,b,c; const JannatiTerrainTriangle(this.a,this.b,this.c); }
 class JannatiTerrainMesh {
@@ -88,16 +87,14 @@ class JannatiTerrainCore {
     return beach*(1-cliff)+terrace*cliff;
   }
   double coastOffsetAt(double x,double z)=>_coastOffsetAtDistance(x,z,signedDistanceAt(x,z));
-  double baseHeightAt(double x,double z)=>_baseHeightAtDistance(x,z,signedDistanceAt(x,z));
-  double _baseHeightAtDistance(double x,double z,double d){if(d<0)return baseHeight;final fineX=x+_noise(x-31.7,z+11.9,28.0)*1.8;final fineZ=z+_noise(x+7.3,z-43.1,28.0)*1.8;final broad=_noise(x,z,34)*broadRelief;final medium=_noise(x+17.3,z-9.1,13)*mediumRelief;final fine=_noise(fineX-23.7,fineZ+31.1,6.2)*fineRelief;return baseHeight+broad+medium+fine+_coastOffsetAtDistance(x,z,d);}
+  double baseHeightAt(double x,double z){final d=signedDistanceAt(x,z);if(d<0)return baseHeight;final fineX=x+_noise(x-31.7,z+11.9,28.0)*1.8;final fineZ=z+_noise(x+7.3,z-43.1,28.0)*1.8;final broad=_noise(x,z,34)*broadRelief;final medium=_noise(x+17.3,z-9.1,13)*mediumRelief;final fine=_noise(fineX-23.7,fineZ+31.1,6.2)*fineRelief;return baseHeight+broad+medium+fine+_coastOffsetAtDistance(x,z,d);}
   /// Final surface height; the optional modifier is also baked into mesh vertices.
   double heightAt(double x,double z){final natural=baseHeightAt(x,z);return heightModifier?.call(x,z,natural)??natural;}
-  JannatiTerrainBiome biomeAt(double x,double z)=>_biomeAtDistance(x,z,signedDistanceAt(x,z));
-  JannatiTerrainBiome _biomeAtDistance(double x,double z,double d){final localWidth=(coastWidth+coastWarpAt(x,z)).clamp(coastWidth*0.45,coastWidth*1.8).toDouble();return d<=0||d<localWidth*0.55?JannatiTerrainBiome.coast:JannatiTerrainBiome.meadow;}
+  JannatiTerrainBiome biomeAt(double x,double z){final d=signedDistanceAt(x,z);final localWidth=(coastWidth+coastWarpAt(x,z)).clamp(coastWidth*0.45,coastWidth*1.8).toDouble();return d<=0||d<localWidth*0.55?JannatiTerrainBiome.coast:JannatiTerrainBiome.meadow;}
   JannatiTerrainMesh _buildMesh(){
     var longest=0.0;for(final t in _sourceTriangles){final a=boundary[t.a],b=boundary[t.b],c=boundary[t.c];double edge(List<double>p,List<double>q)=>math.sqrt(math.pow(p[0]-q[0],2)+math.pow(p[1]-q[1],2));longest=math.max(longest,math.max(edge(a,b),math.max(edge(b,c),edge(c,a))));}
     final n=math.max(1,(longest/maxEdgeLength).ceil()),verts=<JannatiTerrainVertex>[],faces=<JannatiTerrainTriangle>[],lookup=<String,int>{},sums=<List<double>>[];
-    int add(double x,double z){final key=(x*1e6).round().toString()+':'+(z*1e6).round().toString(),found=lookup[key];if(found!=null)return found;final id=verts.length;final d=signedDistanceAt(x,z),natural=_baseHeightAtDistance(x,z,d);verts.add(JannatiTerrainVertex(x:x,y:heightModifier?.call(x,z,natural)??natural,z:z,normalX:0,normalY:0,normalZ:0,biome:_biomeAtDistance(x,z,d)));sums.add([0,0,0]);lookup[key]=id;return id;}
+    int add(double x,double z){final key=(x*1e6).round().toString()+':'+(z*1e6).round().toString(),found=lookup[key];if(found!=null)return found;final id=verts.length;verts.add(JannatiTerrainVertex(x:x,y:heightAt(x,z),z:z,normalX:0,normalY:0,normalZ:0));sums.add([0,0,0]);lookup[key]=id;return id;}
     for(final src in _sourceTriangles){final a=boundary[src.a],b=boundary[src.b],c=boundary[src.c],local=<String,int>{};
       int point(int i,int j){final key=i.toString()+':'+j.toString();return local.putIfAbsent(key,(){final u=i/n,v=j/n;return add(a[0]*(1-u-v)+b[0]*u+c[0]*v,a[1]*(1-u-v)+b[1]*u+c[1]*v);});}
       for(var i=0;i<n;i++){for(var j=0;j<n-i;j++){final p00=point(i,j),p10=point(i+1,j),p01=point(i,j+1);faces.add(JannatiTerrainTriangle(p00,p01,p10));if(i+j<=n-2){final p11=point(i+1,j+1);faces.add(JannatiTerrainTriangle(p10,p01,p11));}}}
@@ -106,7 +103,7 @@ class JannatiTerrainCore {
       var nx=aby*acz-abz*acy,ny=abz*acx-abx*acz,nz=abx*acy-aby*acx;final len=math.sqrt(nx*nx+ny*ny+nz*nz);if(!len.isFinite||len<=1e-12)continue;if(ny<0){nx=-nx;ny=-ny;nz=-nz;}
       for(final id in [f.a,f.b,f.c]){sums[id][0]+=nx;sums[id][1]+=ny;sums[id][2]+=nz;}
     }
-    final done=<JannatiTerrainVertex>[];for(var i=0;i<verts.length;i++){final s=sums[i],len=math.sqrt(s[0]*s[0]+s[1]*s[1]+s[2]*s[2]);done.add(JannatiTerrainVertex(x:verts[i].x,y:verts[i].y,z:verts[i].z,normalX:len>1e-12?s[0]/len:0,normalY:len>1e-12?s[1]/len:1,normalZ:len>1e-12?s[2]/len:0,biome:verts[i].biome));}
+    final done=<JannatiTerrainVertex>[];for(var i=0;i<verts.length;i++){final s=sums[i],len=math.sqrt(s[0]*s[0]+s[1]*s[1]+s[2]*s[2]);done.add(JannatiTerrainVertex(x:verts[i].x,y:verts[i].y,z:verts[i].z,normalX:len>1e-12?s[0]/len:0,normalY:len>1e-12?s[1]/len:1,normalZ:len>1e-12?s[2]/len:0));}
     return JannatiTerrainMesh(vertices:List.unmodifiable(done),triangles:List.unmodifiable(faces));
   }
   bool containsPoint(double x,double z){if(!x.isFinite||!z.isFinite)return false;var inside=false;for(var i=0,j=boundary.length-1;i<boundary.length;j=i++){final a=boundary[j],b=boundary[i];if((a[1]>z)!=(b[1]>z)){final cx=a[0]+(b[0]-a[0])*(z-a[1])/(b[1]-a[1]);if(x<cx)inside=!inside;}final cross=_cross(a[0],a[1],b[0],b[1],x,z),dot=(x-a[0])*(x-b[0])+(z-a[1])*(z-b[1]);if(cross.abs()<1e-6&&dot<=1e-6)return true;}return inside;}
