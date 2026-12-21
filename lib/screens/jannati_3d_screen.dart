@@ -2535,10 +2535,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       // removed only when its centroid and all three corners are excluded.
       // Corner classifications are memoized because Terrain Core triangles
       // share vertices; only the unique centroid still needs a fresh query.
-      if (_isProceduralMeadowPointFast(cx, cz) &&
-          isExcludedVertex(face.a) &&
+      // Test the three memoized shared corners first. Most meadow faces
+      // have at least one corner outside every exclusion region, so this
+      // ordering avoids the expensive river-polyline centroid query for
+      // almost every face. The predicate is logically identical: all four
+      // samples must still be excluded before a face is removed.
+      if (isExcludedVertex(face.a) &&
           isExcludedVertex(face.b) &&
-          isExcludedVertex(face.c)) {
+          isExcludedVertex(face.c) &&
+          _isProceduralMeadowPointFast(cx, cz)) {
         maskedFaces++;
         continue;
       }
