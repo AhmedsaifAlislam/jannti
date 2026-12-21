@@ -2436,9 +2436,10 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
   }
 
   Future<three.Mesh> _buildProceduralMeadowMesh(Set<three.BufferGeometry> ownedGeometries) async {
+    final buildWatch = Stopwatch()..start();
     final source = _mainIslandTerrainCore.mesh;
     final positions = <double>[];
-    final normals = <double>[];
+    _recordPrototypeDiagnostic('TERRAIN MESH BUILD START | sourceVertices=${source.vertexCount} restoredEdits=${_mainIslandTerrainWorld.edits.undoCount}');
     final colors = <double>[];
     final uvs = <double>[];
     final indices = <int>[];
@@ -2454,20 +2455,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       final v = source.vertices[sourceIndex];
       final index = positions.length ~/ 3;
       vertexMap[sourceIndex] = index;
-      // Keep the already-generated TerrainCore vertex/normal on the
-      // untouched production surface. Only pay for edited-surface sampling
-      // after a real sculpt stroke exists.
-      final hasTerrainEdits = _mainIslandTerrainWorld.edits.undoCount > 0;
-      final editableSample = hasTerrainEdits
-          ? _mainIslandTerrainWorld.sampleAt(v.x, v.z)
-          : null;
-      final surfaceHeight = editableSample?.height ?? v.y;
+      // Restore persisted height edits with one scalar query per vertex.
+      // sampleAt() also estimates five neighbouring heights for a normal;
+      // doing that for every vertex during startup multiplies the restored
+      // stroke-history cost and can stall the visible terrain build. Normals
+      // are rebuilt once from the completed indexed geometry below.
+      final surfaceHeight = _mainIslandTerrainWorld.edits.undoCount > 0
+          ? _mainIslandTerrainWorld.edits.heightAt(v.x, v.z)
+          : v.y;
       positions.addAll([v.x, surfaceHeight, v.z]);
-      normals.addAll([
-        editableSample?.normalX ?? v.normalX,
-        editableSample?.normalY ?? v.normalY,
-        editableSample?.normalZ ?? v.normalZ,
-      ]);
       // World-space UVs preserve one natural grass scale over the whole island.
       uvs.addAll([v.x / 34.0, v.z / 34.0]);
 
@@ -2544,10 +2540,6 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       three.Float32BufferAttribute(Float32Array.from(positions), 3),
     );
     geometry.setAttribute(
-      'normal',
-      three.Float32BufferAttribute(Float32Array.from(normals), 3),
-    );
-    geometry.setAttribute(
       'color',
       three.Float32BufferAttribute(Float32Array.from(colors), 3),
     );
@@ -2556,6 +2548,11 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       three.Float32BufferAttribute(Float32Array.from(uvs), 2),
     );
     geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    buildWatch.stop();
+    _recordPrototypeDiagnostic('TERRAIN MESH BUILD COMPLETE | vertices=${positions.length ~/ 3} triangles=${indices.length ~/ 3} restoredEdits=${_mainIslandTerrainWorld.edits.undoCount} buildMs=${buildWatch.elapsedMilliseconds}');
 
     final material = three.MeshPhongMaterial({
       'vertexColors': true,
