@@ -2526,24 +2526,124 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       return index;
     }
 
-    // Recovery path: render the already carved, continuous Terrain Core
-    // directly. Do not run a second spatial exclusion pass over every face:
-    // it blocks the entire island from appearing until the pass completes.
-    // The core already contains the river/lake bed and the landform relief.
-    // Existing mountain and plateau objects remain in the scene.
+    // Restore the proven #330 meadow footprint, but accelerate its river mask.
+    // A small spatial hash narrows each river query to nearby route segments;
+    // shared terrain vertices are classified once and reused by adjacent faces.
+    const riverCellSize = 8.0;
+    final riverClearance = kCelestialRiverHeadHalfWidth +
+        kCelestialRiverKerbFootEdge + 2.5;
+    final riverClearanceSquared = riverClearance * riverClearance;
+    String riverCellKey(int x, int z) => '$x:$z';
+    final riverSegmentsByCell = <String, List<int>>{};
+    for (var segment = 0;
+        segment < kCelestialRiverControlPoints.length - 1;
+        segment++) {
+      final a = kCelestialRiverControlPoints[segment];
+      final b = kCelestialRiverControlPoints[segment + 1];
+      final minX = ((min(a[0], b[0]) - riverClearance) / riverCellSize).floor();
+      final maxX = ((max(a[0], b[0]) + riverClearance) / riverCellSize).floor();
+      final minZ = ((min(a[1], b[1]) - riverClearance) / riverCellSize).floor();
+      final maxZ = ((max(a[1], b[1]) + riverClearance) / riverCellSize).floor();
+      for (var cellX = minX; cellX <= maxX; cellX++) {
+        for (var cellZ = minZ; cellZ <= maxZ; cellZ++) {
+          (riverSegmentsByCell[riverCellKey(cellX, cellZ)] ??= <int>[])
+              .add(segment);
+        }
+      }
+    }
+
+    bool isExcludedPoint(double x, double z) {
+      for (final lake in kNatureLakes) {
+        final dx = x - lake[0], dz = z - lake[1];
+        final radius = lake[3] + 2.5;
+        if (dx * dx + dz * dz <= radius * radius) return true;
+      }
+      for (final mountain in kNatureMountains) {
+        final dx = x - mountain[0], dz = z - mountain[1];
+        final radius = mountain[2] + 2.5;
+        if (dx * dx + dz * dz <= radius * radius) return true;
+      }
+      final px = (x - _kPlateauX) / (_kPlateauRadiusX + 2.0);
+      final pz = (z - _kPlateauZ) / (_kPlateauRadiusZ + 2.0);
+      if (px * px + pz * pz <= 1.0) return true;
+
+      final candidates = riverSegmentsByCell[riverCellKey(
+        (x / riverCellSize).floor(),
+        (z / riverCellSize).floor(),
+      )];
+      if (candidates == null) return false;
+      for (final segment in candidates) {
+        final a = kCelestialRiverControlPoints[segment];
+        final b = kCelestialRiverControlPoints[segment + 1];
+        final dx = b[0] - a[0], dz = b[1] - a[1];
+        final lengthSquared = dx * dx + dz * dz;
+        final t = lengthSquared <= 1e-12
+            ? 0.0
+            : (((x - a[0]) * dx + (z - a[1]) * dz) / lengthSquared)
+                .clamp(0.0, 1.0).toDouble();
+        final ox = x - (a[0] + t * dx);
+        final oz = z - (a[1] + t * dz);
+        if (ox * ox + oz * oz < riverClearanceSquared) return true;
+      }
+      return false;
+    }
+
+    final vertexExcluded = List<bool>.filled(source.vertices.length, false);
+    final vertexExclusionReady =
+        List<bool>.filled(source.vertices.length, false);
+    var exclusionVertexSamples = 0;
+    bool isExcludedVertex(int index) {
+      if (!vertexExclusionReady[index]) {
+        final vertex = source.vertices[index];
+        vertexExcluded[index] = isExcludedPoint(vertex.x, vertex.z);
+        vertexExclusionReady[index] = true;
+        exclusionVertexSamples++;
+      }
+      return vertexExcluded[index];
+    }
+
+    var maskedFaces = 0;
     final totalFaces = source.triangles.length;
-    for (var i = 0; i < source.vertices.length; i++) {
-      appendVertex(i);
+    for (var faceIndex = 0; faceIndex < totalFaces; faceIndex++) {
+      final face = source.triangles[faceIndex];
+      final a = source.vertices[face.a];
+      final b = source.vertices[face.b];
+      final c = source.vertices[face.c];
+      // Keep the exact #330 four-sample cutout rule. Only test the centroid
+      // when all three memoized corners are already inside an exclusion.
+      if (isExcludedVertex(face.a) &&
+          isExcludedVertex(face.b) &&
+          isExcludedVertex(face.c) &&
+          isExcludedPoint(
+            (a.x + b.x + c.x) / 3,
+            (a.z + b.z + c.z) / 3,
+          )) {
+        maskedFaces++;
+        continue;
+      }
+      indices
+        ..add(appendVertex(face.a))
+        ..add(appendVertex(face.b))
+        ..add(appendVertex(face.c));
+      if ((faceIndex & 1023) == 1023) {
+        if ((faceIndex & 16383) == 16383) {
+          _recordPrototypeDiagnostic(
+            'TERRAIN MESH BUILD PROGRESS | faces=${faceIndex + 1}/$totalFaces '
+            'vertices=${positions.length ~/ 3} masked=$maskedFaces '
+            'cachedCornerTests=$exclusionVertexSamples '
+            'riverSpatialCells=${riverSegmentsByCell.length} '
+            'elapsedMs=${buildWatch.elapsedMilliseconds}',
+          );
+        }
+        await Future<void>.delayed(Duration.zero);
+        if (_disposed) throw StateError('terrain mesh build disposed');
+      }
     }
-    for (final face in source.triangles) {
-      indices.add(face.a);
-      indices.add(face.b);
-      indices.add(face.c);
-    }
-    const maskedFaces = 0;
     _recordPrototypeDiagnostic(
-      'TERRAIN DIRECT CORE | vertices=${positions.length ~/ 3} '
-      'faces=$totalFaces exclusionPass=disabled '
+      'TERRAIN MESH MASK COMPLETE | faces=$totalFaces '
+      'vertices=${positions.length ~/ 3} masked=$maskedFaces '
+      'cachedCornerTests=$exclusionVertexSamples '
+      'riverSpatialCells=${riverSegmentsByCell.length} '
       'elapsedMs=${buildWatch.elapsedMilliseconds}',
     );
 
