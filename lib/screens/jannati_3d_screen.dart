@@ -2490,7 +2490,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       uvs.addAll([v.x / 34.0, v.z / 34.0]);
 
       final coast =
-          _mainIslandTerrainCore.biomeAt(v.x, v.z) == JannatiTerrainBiome.coast;
+          v.biome == JannatiTerrainBiome.coast;
       final elevation = ((v.y - _mainIslandTerrainCore.minimumHeight) /
               heightRange)
           .clamp(0.0, 1.0);
