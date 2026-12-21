@@ -2435,6 +2435,28 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     return false;
   }
 
+  /// Classifies only solid landform footprints for meadow-mesh cutouts.
+  /// The river is intentionally not a cutout: HydrologyField already carves
+  /// its bed into Terrain Core and the animated water surface overlays it.
+  /// Keeping that continuous riverbed avoids a costly per-vertex polyline
+  /// projection and prevents an artificial dry trench beneath translucent
+  /// water.
+  bool _isProceduralMeadowLandformPointFast(double x, double z) {
+    for (final lake in kNatureLakes) {
+      final dx = x - lake[0], dz = z - lake[1];
+      final radius = lake[3] + 2.5;
+      if (dx * dx + dz * dz <= radius * radius) return true;
+    }
+    for (final mountain in kNatureMountains) {
+      final dx = x - mountain[0], dz = z - mountain[1];
+      final radius = mountain[2] + 2.5;
+      if (dx * dx + dz * dz <= radius * radius) return true;
+    }
+    final px = (x - _kPlateauX) / (_kPlateauRadiusX + 2.0);
+    final pz = (z - _kPlateauZ) / (_kPlateauRadiusZ + 2.0);
+    return px * px + pz * pz <= 1.0;
+  }
+
   Future<three.Mesh> _buildProceduralMeadowMesh(Set<three.BufferGeometry> ownedGeometries) async {
     final buildWatch = Stopwatch()..start();
     final source = _mainIslandTerrainCore.mesh;
@@ -2515,7 +2537,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       if (!vertexExclusionReady[index]) {
         final vertex = source.vertices[index];
         vertexExcluded[index] =
-            _isProceduralMeadowPointFast(vertex.x, vertex.z);
+            _isProceduralMeadowLandformPointFast(vertex.x, vertex.z);
         vertexExclusionReady[index] = true;
         exclusionVertexSamples++;
       }
@@ -2543,7 +2565,7 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       if (isExcludedVertex(face.a) &&
           isExcludedVertex(face.b) &&
           isExcludedVertex(face.c) &&
-          _isProceduralMeadowPointFast(cx, cz)) {
+          _isProceduralMeadowLandformPointFast(cx, cz)) {
         maskedFaces++;
         continue;
       }
