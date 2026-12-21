@@ -2504,7 +2504,20 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       return index;
     }
 
+    // Adjacent triangles reuse vertices. Cache their expensive meadow-mask
+    // result instead of repeating the river-segment clearance scan per face.
+    final maskedVertexCache = List<bool?>.filled(source.vertices.length, null);
+    bool isMaskedVertex(int index) {
+      final cached = maskedVertexCache[index];
+      if (cached != null) return cached;
+      final vertex = source.vertices[index];
+      final result = _isProceduralMeadowPointFast(vertex.x, vertex.z);
+      maskedVertexCache[index] = result;
+      return result;
+    }
+
     var maskedFaces = 0;
+    var testedFaces = 0;
     for (var faceIndex = 0; faceIndex < source.triangles.length; faceIndex++) {
       final face = source.triangles[faceIndex];
       final a = source.vertices[face.a];
@@ -2517,17 +2530,21 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       // Existing clearance around lakes, mountains, plateau and river
       // absorbs this small overlap; fully masked faces are still removed.
       if (_isProceduralMeadowPointFast(cx, cz) &&
-          _isProceduralMeadowPointFast(a.x, a.z) &&
-          _isProceduralMeadowPointFast(b.x, b.z) &&
-          _isProceduralMeadowPointFast(c.x, c.z)) {
+          isMaskedVertex(face.a) &&
+          isMaskedVertex(face.b) &&
+          isMaskedVertex(face.c)) {
         maskedFaces++;
         continue;
       }
+      testedFaces++;
       indices
         ..add(appendVertex(face.a))
         ..add(appendVertex(face.b))
         ..add(appendVertex(face.c));
       if ((faceIndex & 1023) == 1023) {
+        if ((faceIndex & 16383) == 16383) {
+          _recordPrototypeDiagnostic('TERRAIN MESH BUILD PROGRESS | faces=$testedFaces/' + source.triangles.length.toString() + ' masked=$maskedFaces');
+        }
         await Future<void>.delayed(Duration.zero);
         if (_disposed) throw StateError('terrain mesh build disposed');
       }
