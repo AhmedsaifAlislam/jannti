@@ -2526,70 +2526,24 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       return index;
     }
 
-    // Cache the expensive spatial exclusion test per shared Terrain Core
-    // vertex. The old face loop repeated the same three vertex tests for every
-    // adjacent triangle (plus its centroid), causing hundreds of thousands
-    // of redundant river-segment scans on the browser main thread.
-    final vertexExcluded = List<bool>.filled(source.vertices.length, false);
-    final vertexExclusionReady = List<bool>.filled(source.vertices.length, false);
-    var exclusionVertexSamples = 0;
-    bool isExcludedVertex(int index) {
-      if (!vertexExclusionReady[index]) {
-        final vertex = source.vertices[index];
-        vertexExcluded[index] =
-            _isProceduralMeadowLandformPointFast(vertex.x, vertex.z);
-        vertexExclusionReady[index] = true;
-        exclusionVertexSamples++;
-      }
-      return vertexExcluded[index];
-    }
-
-    var maskedFaces = 0;
+    // Recovery path: render the already carved, continuous Terrain Core
+    // directly. Do not run a second spatial exclusion pass over every face:
+    // it blocks the entire island from appearing until the pass completes.
+    // The core already contains the river/lake bed and the landform relief.
+    // Existing mountain and plateau objects remain in the scene.
     final totalFaces = source.triangles.length;
-    for (var faceIndex = 0; faceIndex < totalFaces; faceIndex++) {
-      final face = source.triangles[faceIndex];
-      final a = source.vertices[face.a];
-      final b = source.vertices[face.b];
-      final c = source.vertices[face.c];
-      final cx = (a.x + b.x + c.x) / 3;
-      final cz = (a.z + b.z + c.z) / 3;
-      // Preserve the original four-point mask semantics exactly: a face is
-      // removed only when its centroid and all three corners are excluded.
-      // Corner classifications are memoized because Terrain Core triangles
-      // share vertices; only the unique centroid still needs a fresh query.
-      // Test the three memoized shared corners first. Most meadow faces
-      // have at least one corner outside every exclusion region, so this
-      // ordering avoids the expensive river-polyline centroid query for
-      // almost every face. The predicate is logically identical: all four
-      // samples must still be excluded before a face is removed.
-      if (isExcludedVertex(face.a) &&
-          isExcludedVertex(face.b) &&
-          isExcludedVertex(face.c) &&
-          _isProceduralMeadowLandformPointFast(cx, cz)) {
-        maskedFaces++;
-        continue;
-      }
-      indices
-        ..add(appendVertex(face.a))
-        ..add(appendVertex(face.b))
-        ..add(appendVertex(face.c));
-      if ((faceIndex & 1023) == 1023) {
-        if ((faceIndex & 16383) == 16383) {
-          _recordPrototypeDiagnostic(
-            'TERRAIN MESH BUILD PROGRESS | faces=${faceIndex + 1}/$totalFaces '
-            'vertices=${positions.length ~/ 3} masked=$maskedFaces '
-            'cachedCornerTests=$exclusionVertexSamples '
-            'elapsedMs=${buildWatch.elapsedMilliseconds}',
-          );
-        }
-        await Future<void>.delayed(Duration.zero);
-        if (_disposed) throw StateError('terrain mesh build disposed');
-      }
+    for (var i = 0; i < source.vertices.length; i++) {
+      appendVertex(i);
     }
+    for (final face in source.triangles) {
+      indices.add(face.a);
+      indices.add(face.b);
+      indices.add(face.c);
+    }
+    const maskedFaces = 0;
     _recordPrototypeDiagnostic(
-      'TERRAIN MESH MASK COMPLETE | faces=$totalFaces '
-      'vertices=${positions.length ~/ 3} masked=$maskedFaces '
-      'cachedCornerTests=$exclusionVertexSamples '
+      'TERRAIN DIRECT CORE | vertices=${positions.length ~/ 3} '
+      'faces=$totalFaces exclusionPass=disabled '
       'elapsedMs=${buildWatch.elapsedMilliseconds}',
     );
 
@@ -2608,7 +2562,19 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       three.Float32BufferAttribute(Float32Array.from(uvs), 2),
     );
     geometry.setIndex(indices);
-    geometry.computeVertexNormals();
+    if (_mainIslandTerrainWorld.edits.undoCount == 0) {
+      // Reuse the normals already computed by Terrain Core.
+      final normals = <double>[];
+      for (final v in source.vertices) {
+        normals.addAll([v.normalX, v.normalY, v.normalZ]);
+      }
+      geometry.setAttribute(
+        'normal',
+        three.Float32BufferAttribute(Float32Array.from(normals), 3),
+      );
+    } else {
+      geometry.computeVertexNormals();
+    }
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
     buildWatch.stop();
