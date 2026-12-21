@@ -2504,22 +2504,41 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
       return index;
     }
 
+    // Cache the expensive spatial exclusion test per shared Terrain Core
+    // vertex. The old face loop repeated the same three vertex tests for every
+    // adjacent triangle (plus its centroid), causing hundreds of thousands
+    // of redundant river-segment scans on the browser main thread.
+    final vertexExcluded = List<bool>.filled(source.vertices.length, false);
+    final vertexExclusionReady = List<bool>.filled(source.vertices.length, false);
+    var exclusionVertexSamples = 0;
+    bool isExcludedVertex(int index) {
+      if (!vertexExclusionReady[index]) {
+        final vertex = source.vertices[index];
+        vertexExcluded[index] =
+            _isProceduralMeadowPointFast(vertex.x, vertex.z);
+        vertexExclusionReady[index] = true;
+        exclusionVertexSamples++;
+      }
+      return vertexExcluded[index];
+    }
+
     var maskedFaces = 0;
-    for (var faceIndex = 0; faceIndex < source.triangles.length; faceIndex++) {
+    final totalFaces = source.triangles.length;
+    for (var faceIndex = 0; faceIndex < totalFaces; faceIndex++) {
       final face = source.triangles[faceIndex];
       final a = source.vertices[face.a];
       final b = source.vertices[face.b];
       final c = source.vertices[face.c];
       final cx = (a.x + b.x + c.x) / 3;
       final cz = (a.z + b.z + c.z) / 3;
-      // Keep boundary-straddling faces: dropping a face from its centroid
-      // alone creates a ring of uncovered ground outside the protected mask.
-      // Existing clearance around lakes, mountains, plateau and river
-      // absorbs this small overlap; fully masked faces are still removed.
+      // Preserve the original four-point mask semantics exactly: a face is
+      // removed only when its centroid and all three corners are excluded.
+      // Corner classifications are memoized because Terrain Core triangles
+      // share vertices; only the unique centroid still needs a fresh query.
       if (_isProceduralMeadowPointFast(cx, cz) &&
-          _isProceduralMeadowPointFast(a.x, a.z) &&
-          _isProceduralMeadowPointFast(b.x, b.z) &&
-          _isProceduralMeadowPointFast(c.x, c.z)) {
+          isExcludedVertex(face.a) &&
+          isExcludedVertex(face.b) &&
+          isExcludedVertex(face.c)) {
         maskedFaces++;
         continue;
       }
@@ -2528,10 +2547,24 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
         ..add(appendVertex(face.b))
         ..add(appendVertex(face.c));
       if ((faceIndex & 1023) == 1023) {
+        if ((faceIndex & 16383) == 16383) {
+          _recordPrototypeDiagnostic(
+            'TERRAIN MESH BUILD PROGRESS | faces=${faceIndex + 1}/$totalFaces '
+            'vertices=${positions.length ~/ 3} masked=$maskedFaces '
+            'cachedCornerTests=$exclusionVertexSamples '
+            'elapsedMs=${buildWatch.elapsedMilliseconds}',
+          );
+        }
         await Future<void>.delayed(Duration.zero);
         if (_disposed) throw StateError('terrain mesh build disposed');
       }
     }
+    _recordPrototypeDiagnostic(
+      'TERRAIN MESH MASK COMPLETE | faces=$totalFaces '
+      'vertices=${positions.length ~/ 3} masked=$maskedFaces '
+      'cachedCornerTests=$exclusionVertexSamples '
+      'elapsedMs=${buildWatch.elapsedMilliseconds}',
+    );
 
     final geometry = three.BufferGeometry();
     ownedGeometries.add(geometry);
@@ -2978,7 +3011,15 @@ class _Jannati3DScreenState extends State<Jannati3DScreen>
     _terrainWorldRestored = true;
     try {
       final saved = _storage.getTerrainWorldJson();
-      if (saved == null || saved.isEmpty) return;
+      if (saved == null || saved.isEmpty) {
+        _recordPrototypeDiagnostic(
+          'TERRAIN WORLD RESTORE EMPTY | storageKey=jannati_terrain_world_v1',
+        );
+        return;
+      }
+      _recordPrototypeDiagnostic(
+        'TERRAIN WORLD RESTORE DATA FOUND | bytes=${utf8.encode(saved).length}',
+      );
       final decoded = jsonDecode(saved);
       if (decoded is Map) {
         _mainIslandTerrainWorld.restoreFromJson(Map<String, dynamic>.from(decoded));
